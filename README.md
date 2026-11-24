@@ -73,6 +73,7 @@ pnpm db:generate    # generate the client into apps/api/src/generated/prisma
 pnpm db:migration   # create-only → normalise collation → apply  (use this for new migrations)
 pnpm db:deploy      # apply committed migrations (CI/CD, staging, production)
 pnpm db:seed        # tenant, 12 roles, 37 permissions, role bundles, BI workflow, document types (idempotent)
+pnpm db:check       # server version, collation, sql_mode, time zone — proves this machine matches production
 pnpm db:studio
 ```
 

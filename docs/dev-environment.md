@@ -71,29 +71,34 @@ setup for signing off a report total or a migration gate.
 
 ## Option B — portable MySQL 8, no Docker
 
-Exact parity, no admin rights, no service install. Download the `mysql-8.0.x-winx64.zip` community archive once:
+Exact parity, no admin rights, no service install, no Docker. One download per machine.
+
+### 1. Download and extract
+
+From <https://dev.mysql.com/downloads/mysql/> take **MySQL Community Server 8.0.x → Windows (x86, 64-bit) → ZIP
+Archive** (the "no thanks, just start my download" link). Extract to `C:\mysql8`, so `C:\mysql8\bin\mysqld.exe` exists.
+
+### 2. Initialise the data directory
 
 ```powershell
-# extract to C:\mysql8, then:
 cd C:\mysql8
-bin\mysqld --initialize-insecure --datadir=C:\mysql8\data
-bin\mysqld --datadir=C:\mysql8\data --port=3307 --console
+bin\mysqld --initialize-insecure --lower-case-table-names=0 --datadir=C:\mysql8\data
 ```
 
-First start runs the server on 3307, so it coexists with XAMPP on 3306. In a second terminal:
+- `--initialize-insecure` creates `root` with **no password** (local dev only; the port is bound to 127.0.0.1).
+- `--lower-case-table-names=0` must be given **at initialisation**. MySQL cannot change it later without a fresh data
+  directory, and production runs 0. If you omit it, Windows defaults to 1 — harmless here because every identifier is
+  lower-case, but `pnpm db:check` will warn.
+- If the Docker container is still running, stop it first: they both want port 3307. `docker stop aasb-mysql8`.
 
-```sql
-mysql -u root -P 3307 -h 127.0.0.1
-CREATE DATABASE aasbtech_app_v1 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-```
+### 3. Configure
 
-`.env` becomes `DATABASE_URL="mysql://root@127.0.0.1:3307/aasbtech_app_v1"`, then `pnpm db:deploy && pnpm db:seed`.
-
-To match production exactly, add a `C:\mysql8\my.ini`:
+Create `C:\mysql8\my.ini`:
 
 ```ini
 [mysqld]
 port=3307
+bind-address=127.0.0.1
 datadir=C:\mysql8\data
 character-set-server=utf8mb4
 collation-server=utf8mb4_0900_ai_ci
@@ -102,7 +107,57 @@ sql_mode=ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERR
 lower_case_table_names=0
 ```
 
-and start with `bin\mysqld --defaults-file=C:\mysql8\my.ini --console`.
+### 4. Start it
+
+```powershell
+C:\mysql8\bin\mysqld --defaults-file=C:\mysql8\my.ini --console
+```
+
+Leave that window open, or register it as a scheduled task at logon if you want it always running. It does not touch
+the XAMPP service.
+
+### 5. Create the schema and point the app at it
+
+```powershell
+C:\mysql8\bin\mysql -u root -P 3307 -h 127.0.0.1
+```
+
+```sql
+CREATE DATABASE aasbtech_app_v1 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+```
+
+`.env` (note: no password, because of `--initialize-insecure`):
+
+```env
+DATABASE_URL="mysql://root@127.0.0.1:3307/aasbtech_app_v1"
+```
+
+```bash
+pnpm db:deploy
+pnpm db:seed
+pnpm db:check     # must print "parity check passed"
+```
+
+### 6. Prove it on every machine
+
+`pnpm db:check` prints the server version, collation, `sql_mode`, time zone, `lower_case_table_names`, a UTF-8
+round-trip and the table count, and exits non-zero if anything that changes behaviour differs from production. Run it
+after setting up a machine and after any server upgrade.
+
+```
+server 8.0.46
+
+ok    MySQL 8                  8.0.46
+ok    collation (database)     utf8mb4_0900_ai_ci
+ok    sql_mode has ONLY_FULL_GROUP_BY yes
+ok    sql_mode has STRICT_TRANS_TABLES yes
+ok    time_zone                +00:00
+ok    lower_case_table_names   0
+ok    utf8mb4 round-trip       ä
+info  tables in schema         42
+
+parity check passed
+```
 
 ## Where the V3 data lives
 

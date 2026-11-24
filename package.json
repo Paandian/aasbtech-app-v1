@@ -23,7 +23,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:check": "tsx scripts/db/check-parity.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

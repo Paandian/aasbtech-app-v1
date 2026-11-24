@@ -1,10 +1,13 @@
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
+import { authenticate } from './auth/authenticate.js';
+import { authRouter } from './auth/routes.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
 import { healthRouter } from './routes/health.js';
 
+import type { AuthDeps } from './auth/routes.js';
 import type { PrismaClient } from './generated/prisma/client.js';
 import type { IncomingMessage } from 'node:http';
 import type { Logger } from 'pino';
@@ -12,6 +15,7 @@ import type { Logger } from 'pino';
 export type AppDeps = {
   prisma: PrismaClient;
   logger: Logger;
+  auth: AuthDeps;
 };
 
 type MaybeIdentified = IncomingMessage & { requestId?: string };
@@ -20,7 +24,7 @@ type MaybeIdentified = IncomingMessage & { requestId?: string };
  * Builds the Express app without binding a port, so tests can drive it with Supertest and the worker (P3-12) can reuse
  * the same middleware chain.
  */
-export function createApp({ prisma, logger }: AppDeps): Express {
+export function createApp({ prisma, logger, auth }: AppDeps): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -39,7 +43,11 @@ export function createApp({ prisma, logger }: AppDeps): Express {
 
   app.use(healthRouter(prisma));
 
-  // Feature routers mount under /api/v1 from P3-10 onward. Until then, everything below is a standard 404.
+  // Public: sign-in, refresh, logout.
+  app.use('/api/v1/auth', authRouter(auth));
+
+  // Everything else under /api/v1 requires a verified access token. Feature routers mount below this line.
+  app.use('/api/v1', authenticate(prisma, auth.service.verifyAccessToken));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

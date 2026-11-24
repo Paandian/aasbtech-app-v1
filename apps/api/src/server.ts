@@ -1,12 +1,16 @@
 import './env-file.js';
 
 import { createApp } from './app.js';
+import { createAuthService } from './auth/service.js';
+import { authSettingsFromEnv } from './auth/settings.js';
 import { env } from './config.js';
 import { createPrismaClient } from './db/prisma.js';
 import { logger } from './logger.js';
 
 const prisma = createPrismaClient();
-const app = createApp({ prisma, logger });
+const authSettings = authSettingsFromEnv(env);
+const auth = createAuthService({ prisma, logger, settings: authSettings });
+const app = createApp({ prisma, logger, auth: { service: auth, settings: authSettings } });
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'api listening');

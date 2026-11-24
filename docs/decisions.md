@@ -173,3 +173,52 @@ does not run on an RC. 7.10.1 is the current stable (`prev` dist-tag).
 
 **Cost to reverse.** Nothing structural: the schema language is compatible. Revisit when 8.0.0 is stable and its upgrade
 guide has been read.
+
+---
+
+## 10. Session tokens: jose, 15-minute access, rotating refresh cookie
+
+**Decision.** `jose` signs HS256 access tokens (15 minutes, `Authorization: Bearer`) with `JWT_SECRET`, `iss` and `aud`.
+The refresh token is 256 random bits, stored only as SHA-256 in `refresh_token`, sent in an `httpOnly`, `SameSite=Lax`
+cookie scoped to `/api/v1/auth` (`Secure` in production), and rotated on every use. Reusing a rotated token revokes the
+whole `family_id`, and logout revokes the family. Sign-in is by email, per `srs/03-functional-spec/01`, replacing the
+P3-08 contract's `username` field.
+
+**Why.** The SRS fixes the 15-minute access token and the cookie attributes. `jose` is ESM-native and has no native
+dependency, so it behaves identically on Windows development and the Ubuntu production host; the alternative
+(`jsonwebtoken`) is CommonJS and would need interop handling. Hashing the refresh token means a database dump contains
+no live sessions, and storing `family_id`/`replaced_by_id` is what makes replay detection possible.
+
+**Cost to reverse.** The token service is one module (`apps/api/src/auth/tokens.ts`) and the cookie is one route helper.
+Switching libraries, lifetimes or to RS256 is contained; rotating `JWT_SECRET` invalidates every access token at once.
+
+---
+
+## 11. Passwords stay bcrypt; new hashes at cost 10
+
+**Decision.** Hash new passwords with `bcryptjs` at cost 10, and verify existing hashes at whatever cost they carry.
+Keep bcrypt for the migration rather than switching to argon2id.
+
+**Why.** V3 hashed with `bcryptjs` at cost 8 (`app/controllers/auth.controller.js`), and Phase 4 copies `user.password`
+verbatim. Argon2id would be stronger, but every migrated user would need a forced password reset or a dual-algorithm
+verifier anyway. `bcryptjs` is pure JavaScript (no build step on Windows or Ubuntu) and cost 10 is the OWASP floor.
+`PASSWORD_COST` is the one place to change.
+
+**Cost to reverse.** Verify-then-rehash: when a hash's prefix is not bcrypt, verify with the new algorithm and rewrite
+the row on success. No schema change.
+
+---
+
+## 12. Encrypted fields: AES-256-GCM, one key, versioned values
+
+**Decision.** Encrypt `mfa_secret_enc` (this increment's successor) and `nric_enc` (P5-02) with AES-256-GCM under one
+`APP_ENCRYPTION_KEY` (32 bytes, base64, from the host environment). Each value uses a random 96-bit IV and is stored as
+`v1.<iv>.<tag>.<ciphertext>` (base64url). The caller supplies an AAD context (`mfa:<user_id>`, `nric:<user_id>`) that is
+authenticated but not stored, so a ciphertext copied to another row fails to open.
+
+**Why.** Both fields are optional and few, so a single key is enough; the version prefix means a rotation or a move to a
+KMS-managed key does not require guessing at old ciphertexts. Application-level encryption is the SRS Q-5 assumption,
+and keeping the key out of the database is the point.
+
+**Cost to reverse.** Re-encrypt rows under the new key/format using the embedded version; nothing else reads the
+ciphertext. Moving to per-purpose keys keeps the same storage format with a different prefix.

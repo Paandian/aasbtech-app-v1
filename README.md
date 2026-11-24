@@ -3,15 +3,16 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 3 in progress** — P3-01 … P3-10 complete (scaffold, schema, seed, contracts, API skeleton, permissions
-and row scope). Implementation state, task board and known gaps: **`docs/progress.md`**.
+**Status: Phase 3 in progress** — P3-01 … P3-11 (core session) complete (scaffold, schema, seed, contracts, API skeleton,
+permissions and row scope, sign-in/refresh/logout). Implementation state, task board and known gaps:
+**`docs/progress.md`**.
 
 |                         |                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
 | V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
 | V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | P3-11 — authentication (JWT, refresh rotation, logout, reset, optional TOTP)         |
+| Next task               | Finish P3-11 — password change/reset and optional TOTP                               |
 | Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
 
 ## Stack
@@ -59,6 +60,10 @@ cp .env.example .env          # DATABASE_URL points at 127.0.0.1:3307
 docker compose -f docker-compose.dev.yml up -d
 ```
 
+Then set `JWT_SECRET` and `APP_ENCRYPTION_KEY` in `.env` (generation commands are in `.env.example`). The optional
+`SEED_ADMIN_EMAIL` / `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` keys make `pnpm db:seed` create a development
+sign-in account once; leave them unset on shared machines.
+
 **Working on a machine without Docker?** XAMPP's MariaDB is supported for day-to-day work, with three rules that keep
 the schema honest — see `docs/dev-environment.md`. The short version: apply committed migrations (`pnpm db:deploy`) on
 either server, but author them only on MySQL 8 (`pnpm db:migration` refuses on MariaDB).
@@ -74,7 +79,7 @@ pnpm db:validate    # prisma validate
 pnpm db:generate    # generate the client into apps/api/src/generated/prisma
 pnpm db:migration   # create-only → normalise collation → apply  (use this for new migrations)
 pnpm db:deploy      # apply committed migrations (CI/CD, staging, production)
-pnpm db:seed        # tenant, 12 roles, 37 permissions, role bundles, BI workflow, document types (idempotent)
+pnpm db:seed        # tenant, 12 roles, 37 permissions, role bundles, BI workflow, document types, optional admin user
 pnpm db:check       # server version, collation, sql_mode, time zone — proves this machine matches production
 pnpm db:studio
 ```

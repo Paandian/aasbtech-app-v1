@@ -33,10 +33,10 @@ function fakePrisma(user: typeof ACTIVE_USER | null): PrismaClient {
 
 const verify: TokenVerifier = async (token) => (token === 'good-token' ? { user_id: 5n } : null);
 
-function appWith(prisma: PrismaClient): Express {
+function appWith(prisma: PrismaClient, verifier: TokenVerifier = verify): Express {
   const app = express();
   app.use(requestId);
-  app.get('/me', authenticate(prisma, verify), (req, res) => {
+  app.get('/me', authenticate(prisma, verifier), (req, res) => {
     res.json({
       user_id: String(req.auth?.user_id),
       permissions: req.auth?.permissions ?? [],
@@ -75,6 +75,14 @@ describe('authenticate', () => {
       .set('authorization', 'Bearer good-token');
     expect(response.status).toBe(401);
     expect(response.body.error.message).toMatch(/not active/i);
+  });
+
+  it('reports an expired token distinctly from an invalid one', async () => {
+    const response = await request(appWith(fakePrisma(ACTIVE_USER), async () => ({ expired: true })))
+      .get('/me')
+      .set('authorization', 'Bearer stale-token');
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('TOKEN_EXPIRED');
   });
 
   it('resolves roles, permissions and branches from the database', async () => {

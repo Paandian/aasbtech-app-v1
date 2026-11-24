@@ -18,6 +18,24 @@ export type AuthContext = {
   branch_ids: bigint[];
 };
 
+/** The shape of the `user_roles` selection: role code plus the role's permission codes. */
+type RoleRows = ReadonlyArray<{
+  role: { code: string; role_permissions: ReadonlyArray<{ permission: { code: string } }> };
+}>;
+
+/**
+ * The database is the vocabulary's owner: role and permission codes are seeded from packages/contracts. Shared by the
+ * per-request context loader and by sign-in, which needs the same reduction for the session payload.
+ */
+export function rolesAndPermissions(userRoles: RoleRows): { roles: RoleCode[]; permissions: PermissionCode[] } {
+  const roles = userRoles.map((row) => row.role.code as RoleCode);
+  const permissions = [
+    ...new Set(userRoles.flatMap((row) => row.role.role_permissions.map((rp) => rp.permission.code))),
+  ] as PermissionCode[];
+
+  return { roles, permissions };
+}
+
 /**
  * Roles and permissions are read from the database, not the token, so revoking a role takes effect on the next request
  * rather than when a 15-minute token expires.
@@ -46,17 +64,10 @@ export async function loadAuthContext(prisma: PrismaClient, userId: bigint): Pro
 
   if (!user) return null;
 
-  // The database is the vocabulary's owner: role and permission codes are seeded from packages/contracts.
-  const roles = user.user_roles.map((row) => row.role.code as RoleCode);
-  const permissions = [
-    ...new Set(user.user_roles.flatMap((row) => row.role.role_permissions.map((rp) => rp.permission.code))),
-  ] as PermissionCode[];
-
   return {
     user_id: user.id,
     tenant_id: user.tenant_id,
-    roles,
-    permissions,
+    ...rolesAndPermissions(user.user_roles),
     branch_ids: user.user_branches.map((row) => row.branch_id),
   };
 }

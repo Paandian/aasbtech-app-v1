@@ -3,9 +3,12 @@ import { z } from 'zod';
 import { IdSchema } from './common.js';
 import { PermissionCodeSchema, RoleCodeSchema } from './permissions.js';
 
-/** srs/to-be/02 "Authentication". Sign-in errors are generic; the client never learns whether the user exists. */
+/**
+ * srs/to-be/02 "Authentication" and 03-functional-spec/01: sign-in is by email, not username. Sign-in errors are
+ * generic; the client never learns whether the user exists.
+ */
 export const SignInRequestSchema = z.strictObject({
-  username: z.string().min(1).max(80),
+  email: z.email().max(160),
   password: z.string().min(1).max(200),
   totp_code: z
     .string()

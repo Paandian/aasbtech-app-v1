@@ -14,6 +14,7 @@
 
 import { PERMISSION_CODES, PERMISSION_DESCRIPTIONS, PHASES } from '@aasb/contracts';
 
+import { hashPassword } from '../apps/api/src/auth/password.js';
 import { createPrismaClient } from '../apps/api/src/db/prisma.js';
 
 import type { CaseActionCode } from '@aasb/contracts';
@@ -572,6 +573,46 @@ async function main(): Promise<void> {
         data: { name_en: type.name_en, is_active: true },
       });
     }
+  }
+
+  // Development sign-in account. No credentials means no account: production must never seed one from a template.
+  const adminEmail = process.env['SEED_ADMIN_EMAIL']?.trim();
+  const adminPassword = process.env['SEED_ADMIN_PASSWORD'];
+  const adminUsername = process.env['SEED_ADMIN_USERNAME']?.trim() || 'admin';
+
+  if (adminEmail && adminPassword) {
+    if (adminPassword.length < 8) {
+      throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters');
+    }
+
+    const existingAdmin = await prisma.user.findUnique({
+      where: { tenant_id_email: { tenant_id: tenant.id, email: adminEmail } },
+    });
+
+    if (!existingAdmin) {
+      const superAdmin = await prisma.role.findUnique({
+        where: { tenant_id_code: { tenant_id: tenant.id, code: 'super_admin' } },
+      });
+      if (!superAdmin) {
+        throw new Error('super_admin role is missing; run the role seed first');
+      }
+
+      const admin = await prisma.user.create({
+        data: {
+          tenant_id: tenant.id,
+          username: adminUsername,
+          email: adminEmail,
+          full_name: 'AASB Administrator',
+          password_hash: await hashPassword(adminPassword),
+          is_active: true,
+        },
+      });
+      await prisma.userRole.create({ data: { user_id: admin.id, role_id: superAdmin.id } });
+    }
+
+    console.log(`  admin user ${adminEmail} ${existingAdmin ? 'already present' : 'created'}`);
+  } else {
+    console.log('  admin user skipped (set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create one)');
   }
 
   const [roles, permissions, phases, transitionCount, documentTypes] = await Promise.all([

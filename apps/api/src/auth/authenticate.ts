@@ -3,10 +3,11 @@ import { AppError } from '../http/errors.js';
 import { loadAuthContext } from './context.js';
 
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { TokenVerification } from './tokens.js';
 import type { RequestHandler } from 'express';
 
-/** Verifies an access token and returns the user id it belongs to, or null. Implemented in P3-11 (JWT). */
-export type TokenVerifier = (token: string) => Promise<{ user_id: bigint } | null>;
+/** Verifies an access token: a user id, an explicit expiry, or null for anything unacceptable. */
+export type TokenVerifier = (token: string) => Promise<TokenVerification | null>;
 
 function bearerToken(header: string | undefined): string | null {
   if (!header) return null;
@@ -27,6 +28,7 @@ export function authenticate(prisma: PrismaClient, verify: TokenVerifier): Reque
 
     const claims = await verify(token);
     if (!claims) throw AppError.unauthenticated('Session expired, sign in again');
+    if ('expired' in claims) throw new AppError('TOKEN_EXPIRED', 'Session expired, sign in again');
 
     const auth = await loadAuthContext(prisma, claims.user_id);
     if (!auth) throw AppError.unauthenticated('This account is not active');

@@ -21,6 +21,13 @@ describe('password hashing', () => {
     await expect(verifyPassword('legacy-password', legacy)).resolves.toBe(true);
   });
 
+  it('verifies the $2a$ variant V3 actually stores', async () => {
+    const legacy = (await bcryptHash('legacy-password', 8)).replace('$2b$', '$2a$');
+
+    expect(legacy).toMatch(/^\$2a\$08\$/);
+    await expect(verifyPassword('legacy-password', legacy)).resolves.toBe(true);
+  });
+
   it('spends time on an unknown account without revealing anything', async () => {
     await expect(dummyPasswordCheck('anything')).resolves.toBeUndefined();
   });

@@ -47,21 +47,53 @@ Restored from production. Exact counts:
 | Masters    | 13 branches, 4 departments, 25 classifications, 15 states, 155 districts, 26 insurers, 390 handlers, 108 TAT thresholds           |
 | Other      | 1,634 comments, 1,647 monthly notes, 202 Merimen rows, 1,666 refresh tokens (dropped)                                             |
 
+**Docs volume (confirmed 2026-11-25):** `/mnt/volume_sgp1_01/aasb/docs`, flat, **194,637 files**, 149 GB, owner
+`paandian:paandian`, mode `775`. The database has 193,633 rows and 192,676 distinct names, so at least 1,961 files do not
+match a row by name; the manifest will separate real orphans from missing files. The V4 process user must be able to read
+this directory (add `aasb` to the `paandian` group or grant an ACL) without copying it.
+
 The file names in `documents.name` contain no slashes, so the docs directory is flat (confirm on the droplet). Eleven
 missing passwords, duplicate usernames and 957 duplicate document-name rows are handled as follows; each becomes a
 `migration_issue` row, never a silent fix:
 
-| Finding                                                            | Proposed handling                                                                                            |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| 16 districts and 9 casefiles reference branch `1`, which is absent | Insert a `Legacy branch 1` (`code=LEGACY-1`) so the links survive; flag `MISSING_REFERENCE` for owner review |
-| 1 handler references a missing insurer                             | Quarantine the handler; do not invent an insurer                                                             |
-| 15 documents have no casefile, 1 claim has no casefile             | Quarantine; a document without a casefile is already an orphan in V3                                         |
-| 2 duplicate `username` values (`SIMON `, `Shashi`)                 | Keep the first, suffix the later rows with `-<id>`, flag `DUPLICATE`; sign-in is by email                    |
-| 9 users have NULL password (6 active)                              | Store a valid unusable bcrypt hash, keep `is_active`, flag `NULL_REQUIRED`; they must use password reset     |
-| 957 rows share a document name (790 name groups)                   | Allowed; `document.storage_key` is not unique. The file manifest compares distinct names to files            |
+| Finding                                                                                              | Proposed handling                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 16 districts (15 at branch 1, 1 at branch 15) and 9 casefiles at branch 1 reference missing branches | Insert `LEGACY-1` and `LEGACY-15` placeholders so the links survive; flag `MISSING_REFERENCE` for owner review                                                                  |
+| 1 handler references a missing insurer                                                               | Quarantine the handler; do not invent an insurer                                                                                                                                |
+| 15 documents have no casefile, 1 claim has no casefile                                               | Quarantine; a document without a casefile is already an orphan in V3                                                                                                            |
+| 2 duplicate `username` values (`SIMON `, `Shashi`)                                                   | Keep the first, suffix the later rows with `-<id>`, flag `DUPLICATE`; sign-in is by email                                                                                       |
+| 9 users have NULL password (6 active)                                                                | Store a valid unusable bcrypt hash, keep `is_active`, flag `NULL_REQUIRED`; they must use password reset                                                                        |
+| 957 rows share a document name (790 name groups)                                                     | Preserve valid rows and flag `DUPLICATE`; 8 NULL/empty-name rows and 15 orphan rows are quarantined. Dedupe the 572 same-case/same-section groups after UAT with owner approval |
 
 Still needed from the droplet: the docs root and its file count/layout (flat vs nested) because gate G7 compares
 `documents.name` to files. A production dump, the manifest and a rehearsal are stage 2, not today.
+
+### What the duplicate document names are
+
+`documents.name` is the uploaded file's generated disk name (`file-<epoch>-<random>.<ext>`), not a title. A repeated
+name means multiple metadata rows refer to the same physical file:
+
+| Groups | Pattern                                 | Reading                                                                          |
+| ------ | --------------------------------------- | -------------------------------------------------------------------------------- |
+| 572    | same casefile, same section             | Almost certainly an upload/UI retry loop: repeated metadata inserts for one file |
+| 207    | same file name on different casefiles   | A shared/copied file, or casefile cloning; preserve                              |
+| 10     | same casefile, different sections       | Possibly intentional reuse; preserve                                             |
+| 8 rows | NULL/empty name, NULL case/section/user | Empty test rows; quarantine                                                      |
+
+Example: `file-1722331634597.pdf` has 13 rows on casefile `202318`, section 4, uploader 40, all between
+2024-07-30 09:27:15 and 09:27:44; the first two carry the type, the rest are blank. `file-1720684605743.doc` has 12 rows on
+casefile `200531`, section 3, in six seconds. That is a metadata loop, not 13 documents.
+
+**Naming history.** The old uploader generated `file-<epoch>.<ext>` with no random suffix; two uploads in the same
+millisecond produced the same name. Of the 789 duplicate-name groups, **788 use that old form**, with 1,569 duplicate
+rows created in 2024 and 47 in 2023. The current uploader appends `-<4 digits>`; only **one** new-format group collides
+(two rows, 2026-02-24, likely a retry). That matches the timestamp-collision bug you already fixed. The old groups are
+historical and will be preserved and flagged; the owner can review the cross-case ones (207 groups) after UAT.
+
+Default for the ETL: **preserve every valid row** (the migration is lossless), point all of them at the same
+`storage_key`, and write one `migration_issue` per duplicate group with decision `PRESERVE`. After UAT, the owner can
+dedupe the 572 accidental groups in V4; doing it during the migration would change ids and counts and needs an explicit
+decision. The manifest compares **distinct names** to files, so these rows do not inflate the file count.
 
 ## 3. Stage 0 — confirm the droplet facts
 
@@ -106,6 +138,20 @@ transform, once.
 
 Exit criteria: every gate passes on the snapshot, the quarantine list is explainable, and the run is repeatable from a
 clean schema.
+
+**Progress 2026-11-25.** The first slice is in `scripts/migrate-v3/` and has run against `v3_raw`:
+
+- `config.ts` (source/target schemas, guarded target, UTC), `db.ts`, `helpers.ts` (case-insensitive usernames, +08→UTC).
+- `steps/reference.ts` and `steps/users.ts`, with `reset-target.ts` (drops/recreates the target, applies migrations and
+  seeds reference data **without** the development admin) and `gates.ts`.
+- Loaded: 15 branches (13 + `LEGACY-1`/`LEGACY-15`), 4 departments, 25 classifications, 15 states, 155 districts,
+  26 insurers, 389 valid handlers, 108 TAT rows, 191 users, 212 role links, 201 branch links, 488 department links.
+- Gates pass: counts, password hashes (0 mismatches), every user has a role. The 6 active NULL-password users have an
+  unusable hash and a `NULL_REQUIRED` issue; the duplicate usernames were suffixed and flagged.
+- `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
+  existing V3 password. The wrong-password path was verified live (403, not 500).
+
+Next: casefiles → assignments/events → documents (metadata + manifest) → claims/monthly → settings, then the full G1–G13.
 
 ## 5. Stage 2 — rehearse on a production dump
 

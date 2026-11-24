@@ -5,18 +5,18 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 3 in progress** — P3-01 … P3-15 complete as scripts (scaffold, schema, seed, contracts, API skeleton,
-permissions and row scope, authentication and sessions, worker and outbox, web shell and login, CI, staging deploy
-scripts). The first staging run is pending a host. Phase 4's migration and cutover path is documented in
-**`docs/migration-plan.md`**; the ETL is next. Implementation state, task board and known gaps: **`docs/progress.md`**.
+**Status: Phase 4 stage 1 in progress** — Phase 3 is complete as scripts (P3-01 … P3-15; first staging run pending a
+host). The V3→V4 ETL loads reference data and all 191 users from `v3_raw`; casefiles and the rest are next. Deployment
+and cutover are documented in `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps:
+**`docs/progress.md`**.
 
-|                         |                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
-| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
-| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | Phase 4 — ETL + gates (`docs/migration-plan.md`); staging run when the host is ready |
-| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
+|                         |                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                          |
+| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here   |
+| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                              |
+| Next task               | Phase 4 — casefiles, assignments, events, documents, claims (`docs/migration-plan.md`) |
+| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker         |
 
 ## Stack
 
@@ -88,6 +88,10 @@ pnpm db:deploy      # apply committed migrations (CI/CD, staging, production)
 pnpm db:seed        # tenant, 12 roles, 37 permissions, role bundles, BI workflow, document types, optional admin user
 pnpm db:check       # server version, collation, sql_mode, time zone — proves this machine matches production
 pnpm db:studio
+
+# V3 → V4 ETL (local; the reset is destructive on the target schema only)
+pnpm migrate-v3:reset -- --yes
+pnpm migrate-v3
 ```
 
 The API, the worker and the web client are separate processes: `pnpm --filter @aasb/api dev`,

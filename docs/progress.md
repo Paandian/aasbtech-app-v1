@@ -1,8 +1,8 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-25
-**Status:** Phase 3 complete as scripts. P3-01 … P3-15 done (first staging run pending a host); Phase 4's migration and
-cutover path is documented in `docs/migration-plan.md`, and the ETL is next.
+**Status:** Phase 3 complete as scripts. P3-01 … P3-15 done (first staging run pending a host). Phase 4 stage 1 is in
+progress: `scripts/migrate-v3/` loads reference data and users from `v3_raw`; casefiles and the rest are next.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -105,13 +105,15 @@ than informational.
 
 ### Phase 4 planning
 
-| Task                   | Evidence                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–23 |
-| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 116 API tests  |
+| Task                   | Evidence                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–23                 |
+| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API tests                  |
+| Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users}.ts`; 191 users, 212 roles, 201 branches, 488 depts; gates pass |
 
-The plan is documentation only; `scripts/migrate-v3/` does not exist yet. V4 currently has no Merimen, claim-cron or TAT
-code, which is why the local run is isolated: the only email path is password reset and the default transport is `log`.
+The ETL now exists and has run against the local `v3_raw`; casefiles and the rest are next. V4 still has no Merimen,
+claim-cron or TAT code, which is why the local run is isolated: the only email path is password reset and the default
+transport is `log`.
 
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
@@ -197,10 +199,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Phase 4, stage 1** — build `scripts/migrate-v3/` against the local `auth_crud` snapshot: the 22 load steps, the
-   file manifest, gates G1–G13, and a one-command reset of the local V4 schema. The full path is
-   `docs/migration-plan.md`.
-2. **Phase 4, stage 2** — rehearse on a restored production dump. Read-only source; no writes to `aasbtech`.
+1. **Phase 4 stage 1, next slice** — casefiles, assignments and events from `v3_raw`. Then documents (metadata and
+   manifest), claims/monthly groups, settings, and the full G1–G13.
+2. **Rerun against a fresh production dump** when the dump is newer; the same ETL, no code change.
 3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load the restored dump, run the UAT matrix
    with all jobs off and email on a test sink.
 4. **Feature parity** (Phase 5/6) before any cutover date is set.
@@ -219,6 +220,10 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
 pnpm --filter @aasb/api worker                   # outbox worker, separate process
 pnpm --filter @aasb/web dev                      # http://localhost:5173 (proxies to 8080)
+
+# Phase 4 ETL (local; destructive on the target schema only)
+pnpm migrate-v3:reset -- --yes                   # drop/recreate target, seed without admin
+pnpm migrate-v3                                  # v3_raw -> target (DATABASE_URL)
 ```
 
 `.env` needs `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots (see `.env.example` for the generation
@@ -256,37 +261,36 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (116 API +
-18 web), `pnpm build` green. Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment
-scripts exist but have not touched a real host. The migration and cutover path is written down in
-**`docs/migration-plan.md`**, and production facts are recorded there. Decisions 10–23 record the session design, bcrypt,
-encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
-shape and the per-connection UTC rule.
+**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 is in progress. `pnpm typecheck`,
+`pnpm lint`, `pnpm test` (117 API + 18 web), `pnpm build` green. The ETL loads reference data and all 191 users from
+`v3_raw`; gates pass and the super-admin account resolves all 37 permissions. The correct-password sign-in is the manual
+check. Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment scripts exist but have
+not touched a real host. Decisions 10–23 record the session design, bcrypt, encryption, reset links, TOTP, worker, session
+endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover shape and the per-connection UTC rule.
 
-### First task: Phase 4, stage 1 — build the ETL locally
+### First task: Phase 4 stage 1, next slice
 
-Read `docs/migration-plan.md` and `srs/to-be/03-migration-execution.md`, then build `scripts/migrate-v3/` against the
-local `auth_crud` snapshot:
+Already in place:
 
-1. Load `auth_crud` into a local `v3_raw` schema.
-2. Implement the 22 load steps, the file manifest/reconciliation, and gates G1–G13.
-3. Keep a one-command reset for the local V4 schema (`aasbtech_app_v1`): drop/recreate, `db:deploy`, `db:seed`.
-4. Record counts, timings and every unresolved row in `migration_issue`.
+- `scripts/migrate-v3/` with `config.ts`, `db.ts`, `helpers.ts`, `reset-target.ts`, `gates.ts`, `run.ts`, and the
+  reference/users loaders.
+- `pnpm migrate-v3:reset -- --yes` drops/recreates the target and seeds reference data without an admin; `pnpm migrate-v3`
+  loads `v3_raw` and runs the gates.
+- The local target now holds 191 V3 users and no local admin. `m.paandian@gmail.com` is the super-admin login.
 
-`auth_crud` is development data. The cutover source is production `aasbtech`; stage 2 repeats the run on a restored
-production dump. Nothing writes to `auth_crud` or `aasbtech`.
+Next, in order:
 
-### Local run now (tonight)
+1. Casefiles (`casefiles` → `casefile`), assignments and backfilled events.
+2. Documents metadata (preserve duplicate names, quarantine NULL/orphan rows) and the manifest/G7.
+3. Claims → `legacy_claim` + latest `casefile_claim`; monthly groups/lines/notes.
+4. Settings (secrets removed), Merimen rows, `migration_issue` summary.
+5. Full G1–G13, then a fresh production-dump rehearsal.
 
-`docs/migration-plan.md` §14 has the commands. The short version: start local MySQL on 3307, confirm `.env` is local and
-`MAIL_TRANSPORT` is unset (log), then run the API, worker and web in three terminals and open
-<http://localhost:5173>. V4 has no Merimen, claim-cron or TAT code yet, so nothing fires at midnight; the worker idles
-unless a notification row exists. The only email path is password reset, and it is log-only.
+### Local login
 
-### Deferred
-
-- Staging/UAT on `v4.aasbtech.com` once the host is confirmed (stages 3–4 in the plan).
-- Feature parity (Phase 5/6) before any cutover date.
+The API and web dev servers were started for verification: <http://localhost:5173>, `m.paandian@gmail.com` with the
+existing V3 password. If the ports are taken, stop the background processes or use your own terminals. The local DB is
+`aasbtech_app_v1`; the source `v3_raw` is untouched.
 
 ### Rules that must not break
 

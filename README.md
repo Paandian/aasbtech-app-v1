@@ -7,9 +7,10 @@ production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repositor
 
 **Status: Phase 4 stage 1 complete locally** — Phase 3 is complete as scripts (P3-01 … P3-15; first staging run pending
 a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference data, 191 users, 45,626 casefiles with holders and
-timeline, 193,618 document rows reconciled against the 194,638-file volume, 43,013 archived claims, 2,307 monthly
-groups, settings and 171 pending Merimen rows. Remaining before cutover: staging/UAT, feature parity, the overnight hash
-file, and owner review of 45 missing / 2,015 orphan files. Deployment and cutover are documented in
+timeline, 193,618 document rows reconciled against the 194,638-file volume (193,569 size+SHA-256 verified), 43,013
+archived claims, 2,307 monthly groups, settings and 171 pending Merimen rows. Remaining before cutover: staging/UAT,
+feature parity, and owner review of 2,015 orphan files; the 45 missing files are accepted broken links. Deployment and
+cutover are documented in
 `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps: **`docs/progress.md`**.
 
 |                         |                                                                                      |

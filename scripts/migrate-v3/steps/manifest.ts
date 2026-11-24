@@ -198,8 +198,8 @@ export async function loadManifest(connection: EtlConnection, config: EtlConfig)
           'documents',
           row.path.slice(0, 64),
           'MISSING_FILE',
-          `Document key ${row.path} has ${String(row.row_count)} metadata row(s) but no file in the manifest.`,
-          'REVIEW',
+          `Document key ${row.path} has ${String(row.row_count)} metadata row(s) but no file in the manifest; kept as a flagged broken link (owner-approved 2026-11-25).`,
+          'BROKEN_LINK',
         ] as const,
     ),
   );

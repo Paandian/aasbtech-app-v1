@@ -231,6 +231,77 @@ localhost, or stop it when phpMyAdmin is not in use.
 
 ## Where the V3 data lives
 
-XAMPP on 3306 holds the V3 snapshot in `auth_crud` (31 tables, 44,204 casefiles — the SRS baseline). It stays there on
-every machine; V4 never writes to it. The Phase 4 ETL reads it into a `v3_raw` schema and transforms into the V4 schema,
-which is why both servers can coexist on one machine.
+The cutover source is **`v3_raw` on the portable MySQL 8 server (port 3307)**, restored from a production dump. The
+ETL reads `v3_raw` and writes only the target schema (`aasbtech_app_v1` locally, `v4` on staging).
+
+`auth_crud` in XAMPP (port 3306) is the older development snapshot and the SRS baseline. It is not the cutover source
+and V4 never writes to it. Keeping both servers is what lets the UI run on MariaDB while the ETL and gates run on MySQL 8.
+
+A consistent handoff dump of the exact snapshot used for the local ETL is `data/v3_raw-20261125.sql` (65 MB,
+`mysqldump --single-transaction`). Production keeps changing; take a fresh dump and manifest at the cutover freeze.
+
+## Moving to a new Windows 11 machine
+
+The repository alone is not enough. Carry these five things:
+
+| #   | Item                                                | Why                                                                                                     |
+| --- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | The repository (`git clone` or a copy)              | Code, migrations, `docs/`, `scripts/`                                                                   |
+| 2   | `.env`                                              | Gitignored. `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `V3_RAW_SCHEMA`, `V3_TIME_ZONE`, `MAIL_TRANSPORT=log` |
+| 3   | `data/v3_raw-20261125.sql`                          | The V3 source snapshot, 65 MB. `data/` is gitignored                                                    |
+| 4   | `data/docs-manifest.tsv.gz`, `data/docs-sha256.txt` | Document reconciliation, 2.1 MB + 18.9 MB. Also gitignored                                              |
+| 5   | `aasbtech-v3/` or at least `aasbtech-v3/srs/`       | Read-only V3/SRS reference, gitignored. Without it only the summaries in `docs/` remain                 |
+
+Steps:
+
+1. Install Node 22 and pnpm; extract portable MySQL 8 to `C:\mysql8` and follow Option B above (initialize, `my.ini`,
+   start on 3307). `lower_case_table_names=1` must be set before initialization.
+2. Restore the source. The dump contains `CREATE DATABASE v3_raw` and `USE v3_raw`:
+
+   ```powershell
+   C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root < data\v3_raw-20261125.sql
+   ```
+
+   If you prefer an explicit empty schema first:
+
+   ```sql
+   DROP DATABASE IF EXISTS v3_raw;
+   CREATE DATABASE v3_raw CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+   ```
+
+3. Copy `.env`. For a fresh ETL any valid 32-byte base64 `APP_ENCRYPTION_KEY` works because NRICs are re-encrypted; use
+   the same key only if you also restore an already-migrated target.
+4. Install and verify:
+
+   ```powershell
+   pnpm install
+   pnpm db:generate
+   pnpm typecheck
+   pnpm lint
+   pnpm test
+   pnpm build
+   pnpm db:check                 # must print "parity check passed"
+   ```
+
+5. Rebuild the target from `v3_raw`. This is destructive on `aasbtech_app_v1` only:
+
+   ```powershell
+   pnpm migrate-v3:reset -- --yes
+   pnpm migrate-v3
+   ```
+
+   Expected: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with size and
+   SHA-256), 43,013 legacy claims, 2,307 monthly groups, 171 Merimen rows. Every gate passes; G7 reports 45 accepted
+   broken links and 2,015 orphan files for review.
+
+6. Start the API, worker and web in separate terminals:
+
+   ```powershell
+   pnpm --filter @aasb/api dev
+   pnpm --filter @aasb/api worker
+   pnpm --filter @aasb/web dev
+   ```
+
+   Sign in at <http://localhost:5173> with `m.paandian@gmail.com` and the existing V3 password.
+
+Numbers will change when you restore a newer production dump; the gates are the authority, not this list.

@@ -498,3 +498,20 @@ the same Merimen claim be approved twice; V4 already enforces one pending row pe
 **Cost to reverse.** SMTP must be configured in the environment before staging mail works; this was already required.
 If the original SFTP file is needed for audit, it is not recoverable from V3 — the batch hash identifies the imported
 payloads, and the raw refetches remain in `v3_raw` while the archive exists.
+
+---
+
+## 28. The 45 files missing from the V3 volume stay as flagged broken links
+
+**Decision.** The 49 document rows behind the 45 manifest keys with no file are kept. Their `size_bytes` and `sha256`
+stay NULL, and each key has a `MISSING_FILE` issue with decision `BROKEN_LINK` (owner-approved 2026-11-25). No row is
+deleted, hidden or moved to another casefile.
+
+**Why.** The metadata is the evidence that the file existed and which casefile and section it belonged to; deleting it
+would be irreversible and would silently change the case history. The files are all 2024–early-2025 uploads, and a
+backup may still hold them. Keeping the rows lets a later restore fill size/hash without a schema or id change. The UI
+must render a clear "file unavailable" state for these rows rather than a generic download failure.
+
+**Cost to reverse.** If the files are confirmed unrecoverable and the owner later wants the rows gone, they can be
+deleted by the 45 keys in one statement, but that loses the historical record. If a backup is restored, rerun the
+manifest step; no code change is needed.

@@ -111,11 +111,12 @@ than informational.
 | Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API + 22 web tests                                                                                                                                                                                    |
 | Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users,casefiles,documents,claims,settings,merimen,manifest}.ts`; 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 claims, 2,307 monthly groups, 171 Merimen rows; all gates pass with G7 review items |
 
-The ETL now loads every V3 slice from `v3_raw` in about 145 seconds, including the 194k-line document manifest. The
-manifest found **45 document keys with no file** (49 rows, all 2024–early-2025 uploads) and **2,015 files with no
-document row**; both lists are in `migration_issue` for owner review. The hash file is still being generated on the
-droplet; the same step will fill `sha256` when it arrives. V4 still has no Merimen, claim-cron or TAT code, which is why
-the local run is isolated: the only email path is password reset and the default transport is `log`.
+The ETL now loads every V3 slice from `v3_raw` in about 195 seconds, including the 194k-line manifest and hash file.
+The manifest found **45 document keys with no file** (49 rows, all 2024–early-2025 uploads) and **2,015 files with no
+document row**. The 45 are owner-approved broken links (decision 28); the orphan files are still for review. All
+193,569 downloadable rows carry both size and SHA-256 (192,623 distinct keys). V4 still has no Merimen, claim-cron or
+TAT code, which is why the local run is isolated: the only email path is password reset and the default transport is
+`log`.
 
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
@@ -219,13 +220,18 @@ cp .env.example .env
 pnpm db:generate && pnpm db:deploy && pnpm db:seed
 pnpm db:check
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
-pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
-pnpm --filter @aasb/api worker                   # outbox worker, separate process
-pnpm --filter @aasb/web dev                      # http://localhost:5173 (proxies to 8080)
+
+# On a new machine, first restore the source snapshot (data/ is gitignored):
+#   C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root < data\v3_raw-20261125.sql
+# and copy data\docs-manifest.tsv.gz + data\docs-sha256.txt (or re-copy from the droplet).
 
 # Phase 4 ETL (local; destructive on the target schema only)
 pnpm migrate-v3:reset -- --yes                   # drop/recreate target, seed without admin
 pnpm migrate-v3                                  # v3_raw -> target (DATABASE_URL)
+
+pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
+pnpm --filter @aasb/api worker                   # outbox worker, separate process
+pnpm --filter @aasb/web dev                      # http://localhost:5173 (proxies to 8080)
 ```
 
 `.env` needs `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots (see `.env.example` for the generation
@@ -237,9 +243,10 @@ creates that development account once, with the `super_admin` role. Leave them u
 - The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
 - The UAT job switches (`jobs.email`, `jobs.tat_alerts`, `jobs.merimen`, `jobs.claims`) are specified in
   `docs/migration-plan.md` but not implemented; they arrive with the scheduler/admin screens.
-- No ETL exists yet. `scripts/migrate-v3/` and gates G1–G13 are Phase 4's work.
-- Playwright is not wired. CI covers Vitest and Supertest (131 tests); a browser smoke test should come with the first
-  casefile screen.
+- The ETL and gates run locally. Still open: owner review of the 2,015 orphan files, a fresh dump+manifest+hash at one
+  freeze, and G9–G13 once the casefile screens and reports exist.
+- Playwright is not wired. CI covers Vitest and Supertest (117 API + 22 web tests); a browser smoke test should come
+  with the first casefile screen.
 - The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required
   checks are not configured.
 - Password-reset mail and outbox EMAIL use the development log senders unless `MAIL_TRANSPORT=smtp`; staging must set it.
@@ -265,14 +272,15 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 **State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
 `pnpm lint`, `pnpm test` (117 API + 22 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
-every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 legacy
-claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,335 recorded issues. G7 has review items, not
-errors: 45 missing files and 2,015 orphan files. The super-admin account resolves all 37 permissions; the
+every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with
+size and hash), 43,013 legacy claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,335 recorded issues.
+G7 has review items, not errors: 45 accepted broken links (decision 28) and 2,015 orphan files awaiting the owner. The
+super-admin account resolves all 37 permissions; the
 correct-password sign-in is the manual check. Authentication, TOTP, the outbox worker, the login shell and CI are in
-place; the deployment scripts exist but have not touched a real host. Decisions 10–27 record the session design, bcrypt,
+place; the deployment scripts exist but have not touched a real host. Decisions 10–28 record the session design, bcrypt,
 encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
 shape, the per-connection UTC rule, the non-unique document key, the assignment history loss, the claim-note/approval
-handling and the SMTP/Merimen import rules.
+handling, the SMTP/Merimen import rules and the broken-link decision.
 
 ### First task: Phase 4 stage 1, next slice
 
@@ -286,16 +294,31 @@ Already in place:
 
 Next, in order:
 
-1. Copy `docs-sha256.txt.gz` when the overnight hash job finishes and rerun; the manifest step fills `sha256` and the
-   G7 hash gate checks coverage.
-2. Review the 45 `MISSING_FILE` and 2,015 `ORPHAN_FILE` issues with the owner (import/ignore/delete decisions).
-3. Fresh production-dump rehearsal, then G1–G13 end to end (G9–G13 need the casefile screens and reports).
+1. Review the 2,015 `ORPHAN_FILE` groups with the owner (import/ignore/delete decisions); the 45 `MISSING_FILE` links
+   are already accepted.
+2. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
+3. G1–G13 end to end (G9–G13 need the casefile screens and reports).
 
 ### Local login
 
 The API and web dev servers were started for verification: <http://localhost:5173>, `m.paandian@gmail.com` with the
 existing V3 password. If the ports are taken, stop the background processes or use your own terminals. The local DB is
 `aasbtech_app_v1`; the source `v3_raw` is untouched.
+
+### Carry to the new machine
+
+The repository is not enough. Copy these outside git; `data/` and `aasbtech-v3/` are gitignored:
+
+| Item                                   | Size    | Why                                                                                         |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `.env`                                 | small   | `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `V3_RAW_SCHEMA`, `V3_TIME_ZONE`, `MAIL_TRANSPORT=log` |
+| `data/v3_raw-20261125.sql`             | 65 MB   | Exact V3 source snapshot used by the local ETL                                              |
+| `data/docs-manifest.tsv.gz`            | 2.1 MB  | File list and sizes for G7                                                                  |
+| `data/docs-sha256.txt`                 | 18.9 MB | Hash fill for G7                                                                            |
+| `aasbtech-v3/` (or `aasbtech-v3/srs/`) | —       | Read-only V3/SRS reference; not in git                                                      |
+
+The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, verification) is in
+**`docs/dev-environment.md` → “Moving to a new Windows 11 machine”**.
 
 ### Rules that must not break
 
@@ -306,4 +329,4 @@ existing V3 password. If the ports are taken, stop the background processes or u
 
 ### Then
 
-Finish Phase 4 (claims/monthly, settings, manifest, G1–G13), then Phase 5 casefile screens on the migrated data.
+Finish Phase 4 (orphan-file decisions, staging rehearsal, G1–G13), then Phase 5 casefile screens on the migrated data.

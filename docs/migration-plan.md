@@ -157,7 +157,7 @@ clean schema.
   `casefile:<id>:<field>`.
 - `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
   existing V3 password. The wrong-password path was verified live (403, not 500).
-- A local run takes ~145 seconds (including the 194k-line manifest) and writes **3,335** `migration_issue` rows:
+- A local run takes ~195 seconds (including the 194k-line manifest and hash file) and writes **3,335** `migration_issue` rows:
   2,015 orphan files, 789 duplicate document groups, 360 orphaned monthly notes, 50 department/classification
   mismatches, 45 missing files, 31 dropped Merimen refetches, 15 quarantined documents, 9 NULL-password users,
   8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 placeholder branches, 2 suffixed usernames,
@@ -176,19 +176,24 @@ clean schema.
 - `steps/manifest.ts`: streams `data/docs-manifest.tsv.gz` into a temporary table, fills `size_bytes` on every matched
   document row and reconciles both directions. Confirmed 2026-11-25: **194,638** files, **192,668** document keys,
   **192,623** matched, **45** missing, **2,015** orphan files. The 49 metadata rows behind the 45 missing keys are kept
-  and flagged `MISSING_FILE`; the orphan files are listed one per `ORPHAN_FILE`. Size is filled on 193,569 of 193,618
-  rows; the remaining 49 are exactly the missing files.
+  and flagged `MISSING_FILE`; the 45 are owner-approved broken links (decision 28). The orphan files are listed one per
+  `ORPHAN_FILE`. Size and SHA-256 are filled on 193,569 of 193,618 rows; the remaining 49 are exactly the missing files.
+- The hash file (`data/docs-sha256.txt`, 194,638 lines, 18.9 MB) loaded in the same step: **192,623** distinct keys
+  have a hash, and spot checks match the manifest lines. Size and hash are both NULL or both present (0 mismatches).
+  Content hashing also shows **15,927 groups of different filenames with identical bytes** — a post-UAT dedupe
+  candidate, not a migration error.
 
 Known loss: the branch holder (BRANCH assignment role) is not in V3. It is not invented; see decision 25. A claim note
 loses its claim pointer but keeps its group, author, text and time.
 
 G7 review items: the 45 missing keys are all 2024–early-2025 uploads with no file on the volume and no renamed match
-under the newer `-<4 digits>` scheme. They look like files removed after the row was written. The 2,015 orphan files
-include 2026 uploads made after the database dump and a `Sample-Bulk-Create.xlsx` template; the owner must decide
-import/ignore for each group.
+under the newer `-<4 digits>` scheme. They look like files removed after the row was written; the owner accepted them
+as flagged broken links (decision 28). The 2,015 orphan files include 2026 uploads made after the database dump and a
+`Sample-Bulk-Create.xlsx` template; the owner still needs to decide import/ignore for each group. At the real cutover the
+dump, manifest and hash must be taken at the same freeze, which removes the post-dump uploads from the orphan count.
 
-Next: the hash file when the overnight job finishes (`sha256` is already wired into the same step), then a fresh
-production-dump rehearsal and the full G1–G13, especially G9–G13 on screens and reports.
+Next: owner review of the orphan-file groups, then a fresh production-dump rehearsal and the full G1–G13, especially
+G9–G13 on screens and reports.
 
 ### File manifest handoff (do not paste the list)
 

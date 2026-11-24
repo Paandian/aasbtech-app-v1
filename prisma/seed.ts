@@ -12,7 +12,11 @@
  * Run with `pnpm db:seed`. A second run must change nothing (upserts + a set diff on role_permission).
  */
 
+import { PERMISSION_CODES, PERMISSION_DESCRIPTIONS, PHASES } from '@aasb/contracts';
+
 import { createPrismaClient } from '../apps/api/src/db/prisma.js';
+
+import type { CaseActionCode } from '@aasb/contracts';
 
 const prisma = createPrismaClient();
 
@@ -22,52 +26,10 @@ const TENANT = { code: 'AASB', name: 'AASB Adjusters' } as const;
 // Permissions — srs/to-be/02, "Permissions". Roles are bundles of these; a route checks a permission, never a role.
 // ---------------------------------------------------------------------------------------------------------------
 
-const PERMISSIONS: ReadonlyArray<{ code: string; description: string }> = [
-  { code: 'casefile.read.all', description: 'Read every casefile in the tenant' },
-  { code: 'casefile.read.branch', description: "Read casefiles in the user's branches" },
-  { code: 'casefile.read.assigned', description: 'Read casefiles where the user is the active assignee' },
-  { code: 'casefile.create', description: 'Register a new casefile' },
-  { code: 'casefile.update', description: 'Edit casefile fields (never phase or work_state)' },
-
-  { code: 'casefile.transition.investigate', description: 'Accept an investigation and complete it' },
-  { code: 'casefile.transition.edit', description: 'Accept editing and complete it' },
-  { code: 'casefile.transition.approve', description: 'Hold, approve, re-investigate or re-edit a report' },
-  { code: 'casefile.transition.format', description: 'Accept formatting and complete it' },
-  { code: 'casefile.transition.invoice', description: 'Capture the invoice and finalise it' },
-  { code: 'casefile.transition.dispatch', description: 'Dispatch the file' },
-  { code: 'casefile.transition.close', description: 'Confirm dispatch or close the file' },
-  { code: 'casefile.cancel', description: 'Cancel a casefile with a reason' },
-
-  { code: 'casefile.assign.branch', description: 'Assign the branch' },
-  { code: 'casefile.assign.adjuster', description: 'Accept a branch and assign the adjuster' },
-  { code: 'casefile.assign.editor', description: 'Assign the editor' },
-  { code: 'casefile.assign.clerk', description: 'Assign the formatting clerk' },
-  { code: 'casefile.transfer', description: 'Transfer an existing branch, adjuster or clerk assignment' },
-
-  { code: 'document.read', description: 'Download casefile documents' },
-  { code: 'document.upload', description: 'Upload casefile documents' },
-  { code: 'document.delete', description: 'Delete a casefile document' },
-
-  { code: 'claim.read.own', description: "Read the user's own monthly claim groups" },
-  { code: 'claim.read.all', description: 'Read every monthly claim group' },
-  { code: 'claim.submit', description: 'Submit an investigation claim and a monthly group' },
-  { code: 'claim.review.manager', description: 'Manager review of a monthly claim group' },
-  { code: 'claim.review.payroll_clerk', description: 'First payroll review of a monthly claim group' },
-  { code: 'claim.review.payroll_manager', description: 'Second payroll review of a monthly claim group' },
-  { code: 'claim.pay', description: 'Record and cancel payment receipts' },
-
-  { code: 'report.view', description: 'View reports and the report catalogue' },
-  { code: 'report.export', description: 'Start an asynchronous report export' },
-
-  { code: 'admin.users', description: 'Manage users, roles and assignments' },
-  { code: 'admin.masterdata', description: 'Manage branches, departments, insurers, handlers, TAT and lookups' },
-  { code: 'admin.settings', description: 'Read and write system settings' },
-  { code: 'admin.jobs', description: 'Run jobs and read job history' },
-  { code: 'admin.audit', description: 'Read the global audit log' },
-
-  { code: 'integration.view', description: 'View Merimen batches and rows' },
-  { code: 'integration.approve', description: 'Approve or reject an integration row into a casefile' },
-];
+const PERMISSIONS = PERMISSION_CODES.map((code) => ({
+  code,
+  description: PERMISSION_DESCRIPTIONS[code],
+}));
 
 const ALL_CODES = PERMISSIONS.map((p) => p.code);
 
@@ -151,26 +113,8 @@ const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: Readonl
 // BI workflow — 9 phases, 7 work states, reversible 1:1 onto the 18 legacy stage codes.
 // ---------------------------------------------------------------------------------------------------------------
 
-const PHASES: ReadonlyArray<{
-  code: string;
-  name_en: string;
-  sort_order: number;
-  is_terminal: boolean;
-  is_archived: boolean;
-}> = [
-  { code: 'INTAKE', name_en: 'Intake', sort_order: 10, is_terminal: false, is_archived: false },
-  { code: 'INVESTIGATION', name_en: 'Investigation', sort_order: 20, is_terminal: false, is_archived: false },
-  { code: 'EDITING', name_en: 'Editing', sort_order: 30, is_terminal: false, is_archived: false },
-  { code: 'APPROVAL', name_en: 'Approval', sort_order: 40, is_terminal: false, is_archived: false },
-  { code: 'FORMATTING', name_en: 'Formatting', sort_order: 50, is_terminal: false, is_archived: false },
-  { code: 'INVOICING', name_en: 'Invoicing', sort_order: 60, is_terminal: false, is_archived: false },
-  { code: 'DISPATCH', name_en: 'Dispatch', sort_order: 70, is_terminal: false, is_archived: false },
-  { code: 'CLOSED', name_en: 'Closed', sort_order: 80, is_terminal: true, is_archived: true },
-  { code: 'CANCELLED', name_en: 'Cancelled', sort_order: 90, is_terminal: true, is_archived: true },
-];
-
 type TransitionSeed = {
-  action_code: string;
+  action_code: CaseActionCode;
   from_phase: string;
   from_state: string;
   to_phase: string;
@@ -450,6 +394,14 @@ async function main(): Promise<void> {
     throw new Error(`permissions not persisted: ${missing.map((p) => p.code).join(', ')}`);
   }
 
+  const permissionIdOf = (code: string): bigint => {
+    const id = permissionIdByCode.get(code);
+    if (id === undefined) {
+      throw new Error(`unknown permission: ${code}`);
+    }
+    return id;
+  };
+
   // Roles and their bundles
   for (const roleSeed of ROLES) {
     const unknown = roleSeed.permissions.filter((code) => !permissionIdByCode.has(code));
@@ -478,17 +430,15 @@ async function main(): Promise<void> {
       });
     }
 
-    const desired = new Set(roleSeed.permissions.map((code) => String(permissionIdByCode.get(code))));
+    const desired = new Set(roleSeed.permissions.map((code) => String(permissionIdOf(code))));
     const current = await prisma.rolePermission.findMany({ where: { role_id: role.id } });
     const currentIds = new Set(current.map((row) => String(row.permission_id)));
 
     const toAdd = roleSeed.permissions
-      .filter((code) => !currentIds.has(String(permissionIdByCode.get(code))))
-      .map((code) => ({ role_id: role.id, permission_id: permissionIdByCode.get(code)! }));
+      .filter((code) => !currentIds.has(String(permissionIdOf(code))))
+      .map((code) => ({ role_id: role.id, permission_id: permissionIdOf(code) }));
 
-    const toRemove = current
-      .filter((row) => !desired.has(String(row.permission_id)))
-      .map((row) => row.permission_id);
+    const toRemove = current.filter((row) => !desired.has(String(row.permission_id))).map((row) => row.permission_id);
 
     if (toAdd.length > 0) {
       await prisma.rolePermission.createMany({ data: toAdd });
@@ -546,23 +496,24 @@ async function main(): Promise<void> {
     }
   }
 
-  const transitions: TransitionSeed[] = [
-    ...TRANSITION_SEEDS,
-    ...CANCELLABLE_STATES.map(([fromPhase, fromState]) => ({
-      action_code: 'CANCEL',
-      from_phase: fromPhase,
-      from_state: fromState,
-      to_phase: 'CANCELLED',
-      to_state: 'DONE',
-      required_permission: 'casefile.cancel',
-      requires_comment: true,
-    })),
-  ];
+  const cancelTransitions: TransitionSeed[] = CANCELLABLE_STATES.map(([fromPhase, fromState]) => ({
+    action_code: 'CANCEL',
+    from_phase: fromPhase,
+    from_state: fromState,
+    to_phase: 'CANCELLED',
+    to_state: 'DONE',
+    required_permission: 'casefile.cancel',
+    requires_comment: true,
+  }));
 
-  const knownPermissions = new Set(PERMISSIONS.map((p) => p.code));
+  const transitions: TransitionSeed[] = [...TRANSITION_SEEDS, ...cancelTransitions];
+
+  const knownPermissions = new Set<string>(PERMISSIONS.map((p) => p.code));
   for (const transition of transitions) {
     if (!knownPermissions.has(transition.required_permission)) {
-      throw new Error(`transition ${transition.action_code} requires unknown permission ${transition.required_permission}`);
+      throw new Error(
+        `transition ${transition.action_code} requires unknown permission ${transition.required_permission}`,
+      );
     }
     const data = {
       required_permission: transition.required_permission,
@@ -643,10 +594,7 @@ async function main(): Promise<void> {
 }
 
 /** Distinct action codes, reported so a missing action is visible in the seed output. */
-const TRANSITIONS_BY_ACTION = new Set([
-  ...TRANSITION_SEEDS.map((t) => t.action_code),
-  'CANCEL',
-]).size;
+const TRANSITIONS_BY_ACTION = new Set([...TRANSITION_SEEDS.map((t) => t.action_code), 'CANCEL']).size;
 
 main()
   .then(async () => {

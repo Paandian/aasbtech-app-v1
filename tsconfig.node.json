@@ -7,5 +7,5 @@
     "incremental": false,
     "types": ["node"]
   },
-  "include": ["prisma/**/*.ts"]
+  "include": ["prisma/**/*.ts", "scripts/**/*.ts"]
 }

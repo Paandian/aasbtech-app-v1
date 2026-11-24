@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml
+
+# Generated
+apps/api/src/generated/
+prisma/migrations/
+
+# Not ours to reformat
+aasbtech-v3/
+do-backend-v3/
+do-client-v3/
+Resources/

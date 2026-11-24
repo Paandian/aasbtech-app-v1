@@ -48,4 +48,6 @@ for (const file of files) {
   }
 }
 
-console.log(changed === 0 ? 'nothing to do — no hard-coded collation found' : `${changed} migration file(s) normalised`);
+console.log(
+  changed === 0 ? 'nothing to do — no hard-coded collation found' : `${changed} migration file(s) normalised`,
+);

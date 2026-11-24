@@ -15,10 +15,10 @@ model expressed as `CHECK` constraints or a generated column live in Zod schemas
 
 Specifically:
 
-| Target model said | V4 does |
-|---|---|
-| `tat_threshold` `CHECK (alert_days <= max_days)` | Zod refinement on create/update |
-| Amounts `>= 0`, phase-dependent nullability | Zod + service invariant, tested |
+| Target model said                                 | V4 does                                                                                         |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `tat_threshold` `CHECK (alert_days <= max_days)`  | Zod refinement on create/update                                                                 |
+| Amounts `>= 0`, phase-dependent nullability       | Zod + service invariant, tested                                                                 |
 | `casefile_assignment.active_key` generated column | Plain nullable `active_key` written by the assignment service; `UNIQUE` still enforced by MySQL |
 
 **Why.** Prisma cannot describe either construct, so both would have to be hand-written SQL appended to a migration. That
@@ -87,11 +87,11 @@ components in SQL, which is one expression, not a maintenance burden.
 
 ## 5. Tables added beyond `srs/to-be/00`
 
-| Table | Source | Why it exists |
-|---|---|---|
-| `idempotency_key` | `to-be/02` idempotency rule | The contract requires `Idempotency-Key` on transitions, uploads and payments and says the key and response are stored for 24 hours. No table was specified. |
-| `migration_issue` | `to-be/03` quarantine | Specified as a table in the migration plan but absent from the data model. Needed by P4-11/P4-15. |
-| `legacy_claim` | `to-be/00` migration mapping | Named as the archive target for the 41,616 V3 `claims` rows; columns mirror `db:claims`. |
+| Table             | Source                       | Why it exists                                                                                                                                               |
+| ----------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idempotency_key` | `to-be/02` idempotency rule  | The contract requires `Idempotency-Key` on transitions, uploads and payments and says the key and response are stored for 24 hours. No table was specified. |
+| `migration_issue` | `to-be/03` quarantine        | Specified as a table in the migration plan but absent from the data model. Needed by P4-11/P4-15.                                                           |
+| `legacy_claim`    | `to-be/00` migration mapping | Named as the archive target for the 41,616 V3 `claims` rows; columns mirror `db:claims`.                                                                    |
 
 `legacy_claim` has no foreign keys and no relations on purpose: the source contains an orphan `caseId`, and the archive's
 job is to preserve rows, not to repair them.
@@ -131,6 +131,13 @@ version), `utf8mb4_0900_ai_ci`, `ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES`, `time_
 
 **Cost to reverse.** Change `DATABASE_URL`; the schema uses no MySQL-8-only features.
 
+**Machines without Docker.** XAMPP's MariaDB 10.4 is a supported fallback for day-to-day work — verified: the committed
+migration applies cleanly (41 tables, all 58 FKs), `ONLY_FULL_GROUP_BY` and `STRICT_ALL_TABLES` are available, and
+Prisma round-trips JSON through the `LONGTEXT` fallback. What differs: collation (`utf8mb4_general_ci`), JSON storage
+type, and a non-strict default `sql_mode` that must be set in `my.ini`. The rule that keeps this safe is that migrations
+are **authored** on MySQL 8 only; `pnpm db:migration` refuses to run against MariaDB. Full setup, measurements and the
+portable-MySQL-8 alternative are in `docs/dev-environment.md`.
+
 ---
 
 ## 8. Transfers are assignment operations, not transitions
@@ -139,7 +146,7 @@ version), `utf8mb4_0900_ai_ci`, `ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES`, `time_
 `casefile_assignment` and open another through `POST /casefiles/:id/assignments` and `.../assignments/:aid/end`, guarded
 by `casefile.transfer`.
 
-By contrast, the assigning actions that *do* move the file — `ASSIGN_BRANCH`, `ASSIGN_EDITOR`, `ASSIGN_CLERK` — have
+By contrast, the assigning actions that _do_ move the file — `ASSIGN_BRANCH`, `ASSIGN_EDITOR`, `ASSIGN_CLERK` — have
 transition rows, so the assignment endpoint runs the same transition engine as every other workflow write.
 
 **Why.** V3's transfers reset the phase (`INFI` went back to clerk acceptance) and overwrote the previous holder. The

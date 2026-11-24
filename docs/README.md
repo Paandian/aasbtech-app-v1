@@ -3,13 +3,13 @@
 The specification is **not vendored** in this repository. It is a separate git repository and is treated as a frozen
 input to the V4 build.
 
-| | |
-|---|---|
-| Repository | `https://github.com/Paandian/srs.git` |
-| Branch | `main` |
-| **Baseline commit this code is written against** | `ae59511` — *docs(srs): handoff — progress, task backlog, start-here guidance* |
-| Baseline pinned | 2026-11-23 |
-| Local working copy | `D:\GitHub\aasbtech-v3\srs` (next to `do-backend-v3` and `do-client-v3`) |
+|                                                  |                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Repository                                       | `https://github.com/Paandian/srs.git`                                          |
+| Branch                                           | `main`                                                                         |
+| **Baseline commit this code is written against** | `ae59511` — _docs(srs): handoff — progress, task backlog, start-here guidance_ |
+| Baseline pinned                                  | 2026-11-23                                                                     |
+| Local working copy                               | `D:\GitHub\aasbtech-v3\srs` (next to `do-backend-v3` and `do-client-v3`)       |
 
 ## Getting it on a new machine
 

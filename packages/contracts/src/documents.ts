@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+import { IdSchema, IsoDateTimeSchema } from './common.js';
+
+export const DOCUMENT_SECTION_CODES = ['INITIAL', 'ADJUSTER', 'EDITED', 'FINAL'] as const;
+export type DocumentSectionCode = (typeof DOCUMENT_SECTION_CODES)[number];
+export const DocumentSectionCodeSchema = z.enum(DOCUMENT_SECTION_CODES);
+
+/** Metadata the client sends alongside the multipart file; size and hash are computed by the server. */
+export const DocumentUploadRequestSchema = z.strictObject({
+  section_code: DocumentSectionCodeSchema,
+  document_type_id: IdSchema.optional(),
+});
+export type DocumentUploadRequest = z.infer<typeof DocumentUploadRequestSchema>;
+
+export const DocumentSchema = z.object({
+  id: IdSchema,
+  casefile_id: IdSchema,
+  section_code: DocumentSectionCodeSchema,
+  document_type_id: IdSchema.nullable(),
+  original_name: z.string(),
+  mime_type: z.string().nullable(),
+  size_bytes: z.number().int().nonnegative().nullable(),
+  sha256: z.string().length(64).nullable(),
+  uploaded_by: IdSchema.nullable(),
+  uploaded_at: IsoDateTimeSchema,
+});
+export type Document = z.infer<typeof DocumentSchema>;

@@ -5,26 +5,26 @@ production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repositor
 
 **Status: Phase 3 (scaffold).** Workspaces, TypeScript base and repository conventions exist. No feature code yet.
 
-| | |
-|---|---|
-| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511` |
-| V3 backend | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
-| V3 client | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence |
-| Next task | `srs/task.md` → P3-03 (TypeScript base), then P3-05 (`prisma/schema.prisma`) |
+|                         |                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
+| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
+| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
+| Next task               | `srs/task.md` → P3-03 (TypeScript base), then P3-05 (`prisma/schema.prisma`)         |
 
 ## Stack
 
 Fixed by `srs/progress.md` §5. Do not change without owner approval.
 
-| Layer | Choice |
-|---|---|
+| Layer    | Choice                                                                           |
+| -------- | -------------------------------------------------------------------------------- |
 | Language | TypeScript, `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` |
-| Runtime | Node 22 LTS (production runs 22.23.4) |
-| API | Express 5, Zod validation, Prisma, MySQL 8 |
-| Reports | Hand-written SQL in `reports/` |
-| Web | Vue 3, Vite, Pinia, TanStack Query, custom CSS (no UI framework) |
-| Jobs | MySQL outbox + separate worker process (`SKIP LOCKED`) |
-| Tests | Vitest, Supertest, Playwright |
+| Runtime  | Node 22 LTS (production runs 22.23.4)                                            |
+| API      | Express 5, Zod validation, Prisma, MySQL 8                                       |
+| Reports  | Hand-written SQL in `reports/`                                                   |
+| Web      | Vue 3, Vite, Pinia, TanStack Query, custom CSS (no UI framework)                 |
+| Jobs     | MySQL outbox + separate worker process (`SKIP LOCKED`)                           |
+| Tests    | Vitest, Supertest, Playwright                                                    |
 
 ## Layout
 
@@ -36,7 +36,7 @@ prisma/                schema.prisma + migrations (P3-05, P3-06)
 prisma.config.ts       Prisma 7 CLI config (schema path, migrations path, DATABASE_URL)
 scripts/db/            migration helpers (collation normaliser)
 scripts/migrate-v3/    ETL, manifest reconciliation, gates G1–G13 (Phase 4)
-docs/                  spec pointer, baseline pin, decisions
+docs/                  spec pointer, baseline pin, decisions, local environment notes
 docker-compose.dev.yml local MySQL 8 with production settings
 ```
 
@@ -56,6 +56,10 @@ part of this repository.
 cp .env.example .env          # DATABASE_URL points at 127.0.0.1:3307
 docker compose -f docker-compose.dev.yml up -d
 ```
+
+**Working on a machine without Docker?** XAMPP's MariaDB is supported for day-to-day work, with three rules that keep
+the schema honest — see `docs/dev-environment.md`. The short version: apply committed migrations (`pnpm db:deploy`) on
+either server, but author them only on MySQL 8 (`pnpm db:migration` refuses on MariaDB).
 
 ## Commands
 
@@ -94,7 +98,7 @@ The SRS target model asks for two things Prisma cannot describe: MySQL `CHECK` c
 rule is still enforced by the database via `UNIQUE (active_key)`, maintained by the assignment service. The result is a
 schema that fully describes the database, with no hand-written DDL in migrations.
 
-Other standing decisions: `snake_case` field names (so Prisma output *is* the API JSON), no FK on actor columns, and
+Other standing decisions: `snake_case` field names (so Prisma output _is_ the API JSON), no FK on actor columns, and
 `casefile_claim.total` computed rather than stored. Rationale and reversal cost for each: `docs/decisions.md`.
 
 ## Licence

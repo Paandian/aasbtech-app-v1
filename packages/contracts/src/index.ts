@@ -1,7 +1,14 @@
 /**
- * Single definition of every enum code, permission name and DTO shared by the API and the web client.
+ * The single definition of every enum, permission, action code and DTO shared by the API and the web client.
  *
- * Placeholder until P3-08 lands the Zod schemas. Nothing may be imported from here that duplicates a literal
- * defined elsewhere — that is the rule this package exists to enforce.
+ * A route validates its body/query with these schemas; the client imports the same types. Nothing may re-declare a
+ * literal that lives here — that rule is the reason this package exists (srs/to-be/01 "Repository layout").
  */
-export const CONTRACTS_VERSION = '0.0.0';
+export * from './auth.js';
+export * from './casefile.js';
+export * from './claims.js';
+export * from './common.js';
+export * from './documents.js';
+export * from './errors.js';
+export * from './permissions.js';
+export * from './workflow.js';

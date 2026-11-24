@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@aasb/contracts": "workspace:*",
-    "@prisma/client": "7.10.1"
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "mariadb": "^3.5.5"
   }
 }

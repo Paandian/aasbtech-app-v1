@@ -133,7 +133,31 @@ version), `utf8mb4_0900_ai_ci`, `ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES`, `time_
 
 ---
 
-## 8. Prisma 7, not 8
+## 8. Transfers are assignment operations, not transitions
+
+**Decision.** The three V3 transfer actions (branch, adjuster, clerk) have no row in `workflow_transition`. They end one
+`casefile_assignment` and open another through `POST /casefiles/:id/assignments` and `.../assignments/:aid/end`, guarded
+by `casefile.transfer`.
+
+By contrast, the assigning actions that *do* move the file — `ASSIGN_BRANCH`, `ASSIGN_EDITOR`, `ASSIGN_CLERK` — have
+transition rows, so the assignment endpoint runs the same transition engine as every other workflow write.
+
+**Why.** V3's transfers reset the phase (`INFI` went back to clerk acceptance) and overwrote the previous holder. The
+redesign's stated goal is that a transfer keeps history and does not reset the phase
+(`srs/10-workflow-redesign-proposal.md`). Modelling a transfer as a transition would reintroduce exactly that behaviour.
+Keeping `ASSIGN_*` in the transition table preserves the "one write path" rule from `to-be/02` without needing a special
+case.
+
+**Cancel.** `CANCEL` has 16 rows, one per live `(phase, work_state)` pair, instead of the V3 "any except `CLO`/`CANC`"
+guard. The set is data, so an audit can enumerate exactly which positions may be cancelled, and a new phase cannot
+silently become cancellable.
+
+**Cost to reverse.** Add three transition rows per transfer and delete the phase-preserving branch in the assignment
+service.
+
+---
+
+## 9. Prisma 7, not 8
 
 **Decision.** Pin `prisma@7.10.1` and `@prisma/client@7.10.1`.
 

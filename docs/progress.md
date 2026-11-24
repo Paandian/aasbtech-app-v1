@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
-**Last updated:** 2026-11-24
-**Status:** Phase 3 in progress. P3-01 … P3-12 complete; P3-13 next.
+**Last updated:** 2026-11-25
+**Status:** Phase 3 in progress. P3-01 … P3-13 complete; P3-14 next.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -75,27 +75,44 @@ row for a user without an email was claimed, failed, got `last_error` and a retr
 claimed nothing, and a row forced to `SENDING` was requeued at boot. The continuous worker picked up a new row within one
 five-second poll.
 
+### Web
+
+| Task                  | Evidence                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-13 shell and login | Vite 8 + Vue 3.5 + Pinia 4 + TanStack Query 5; `App.vue`, `router/`, `stores/auth.ts`, `api/{client,auth}.ts`, `views/{Login,ForgotPassword,ResetPassword,Home}`, `components/{AuthLayout,BrandMark}`; 18 tests |
+
+P3-13 verified in a real browser (headless Chromium at 1440×900 and 390×844) against the running API:
+
+- wrong password shows one generic message; the right one lands on the shell;
+- a full reload restores the session from the refresh cookie and `GET /auth/session` without a visible flash;
+- sign-out returns to `/login`;
+- `/forgot` answers with the neutral panel; `/reset` without a token explains that; a bogus token is rejected by the API
+  and rendered as "invalid or has expired";
+- the MFA branch was exercised end to end: enabling it returned ten recovery codes, signing in with only a password
+  revealed the six-digit field, and the TOTP code completed the sign-in. MFA was then disabled again for the local admin.
+- no console errors on either breakpoint; the table collapses to three columns on mobile.
+
 ---
 
 ## 2. Task board (Phase 3)
 
-| ID    | Task                                                         | Status                             |
-| ----- | ------------------------------------------------------------ | ---------------------------------- |
-| P3-01 | Create the monorepo                                          | done                               |
-| P3-02 | pnpm workspaces                                              | done                               |
-| P3-03 | TypeScript base config                                       | done                               |
-| P3-04 | ESLint + Prettier + import order                             | done                               |
-| P3-05 | `prisma/schema.prisma`                                       | done                               |
-| P3-06 | First migration                                              | done                               |
-| P3-07 | Idempotent seed                                              | done                               |
-| P3-08 | `packages/contracts`                                         | done                               |
-| P3-09 | API skeleton                                                 | done                               |
-| P3-10 | Permission middleware + scope resolver                       | done                               |
-| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done                               |
-| P3-12 | Worker + outbox poller + `job_run`                           | done                               |
-| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | **next**                           |
-| P3-14 | CI                                                           | not started (Vitest already wired) |
-| P3-15 | Staging deploy script                                        | not started                        |
+| ID    | Task                                                         | Status      |
+| ----- | ------------------------------------------------------------ | ----------- |
+| P3-01 | Create the monorepo                                          | done        |
+| P3-02 | pnpm workspaces                                              | done        |
+| P3-03 | TypeScript base config                                       | done        |
+| P3-04 | ESLint + Prettier + import order                             | done        |
+| P3-05 | `prisma/schema.prisma`                                       | done        |
+| P3-06 | First migration                                              | done        |
+| P3-07 | Idempotent seed                                              | done        |
+| P3-08 | `packages/contracts`                                         | done        |
+| P3-09 | API skeleton                                                 | done        |
+| P3-10 | Permission middleware + scope resolver                       | done        |
+| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done        |
+| P3-12 | Worker + outbox poller + `job_run`                           | done        |
+| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | done        |
+| P3-14 | CI                                                           | **next**    |
+| P3-15 | Staging deploy script                                        | not started |
 
 Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
@@ -103,7 +120,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds fifteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds seventeen decisions with alternatives and reversal cost. The ones that will surprise a reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -123,23 +140,24 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 | Local DB (portable, no Docker) | portable MySQL 8.0.46 on 3307, `lower_case_table_names=1` — `docs/dev-environment.md`                    |
 | V3 snapshot                    | XAMPP MariaDB on 3306, database `auth_crud` (31 tables, 44,204 casefiles) — **forever read-only for V4** |
 | Parity check                   | `pnpm db:check` — version, collation, `sql_mode`, time zone, `lower_case_table_names`                    |
+| Web dev                        | Vite on <http://localhost:5173>, proxying `/api`, `/healthz` and `/readyz` to the API on 8080            |
 | Node                           | 22.23.4 (production runs the same)                                                                       |
 
 ---
 
 ## 5. Open questions (from the SRS, still owned by the project lead)
 
-| #   | Question                                                                                   | Blocks                          |
-| --- | ------------------------------------------------------------------------------------------ | ------------------------------- |
-| Q-1 | Does a transfer after invoicing move the claim month? Assumption: no.                      | claims slice (P5-08)            |
-| Q-2 | Is a volume ratio (closed ÷ received) wanted as a report?                                  | compliance design               |
-| Q-3 | Should "unrated" be a visible column?                                                      | compliance design               |
-| Q-4 | Keep `reference_no` nullable and unused? Recommendation: yes.                              | already implemented as nullable |
-| Q-5 | NRIC encryption at application level? Fields exist (`*_nric_enc`); no encryption code yet. | P3-11 / P5-02                   |
-| Q-6 | Who signs the printed acknowledgement letter and claim form?                               | reports                         |
-| Q-7 | Migration weekend date; host resize approval.                                              | Phase 4                         |
-| Q-8 | Decision on the 1,003 unmatched files.                                                     | Phase 4                         |
-| Q-9 | Execute the V3 hotfix backlog or wait for V4?                                              | operations                      |
+| #   | Question                                                                                             | Blocks                          |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Q-1 | Does a transfer after invoicing move the claim month? Assumption: no.                                | claims slice (P5-08)            |
+| Q-2 | Is a volume ratio (closed ÷ received) wanted as a report?                                            | compliance design               |
+| Q-3 | Should "unrated" be a visible column?                                                                | compliance design               |
+| Q-4 | Keep `reference_no` nullable and unused? Recommendation: yes.                                        | already implemented as nullable |
+| Q-5 | NRIC encryption at application level? `secret-box` seals TOTP now; NRIC read/write lands with P5-02. | P5-02                           |
+| Q-6 | Who signs the printed acknowledgement letter and claim form?                                         | reports                         |
+| Q-7 | Migration weekend date; host resize approval.                                                        | Phase 4                         |
+| Q-8 | Decision on the 1,003 unmatched files.                                                               | Phase 4                         |
+| Q-9 | Execute the V3 hotfix backlog or wait for V4?                                                        | operations                      |
 
 New for the implementation: **Malay translations** (`name_ms`) for phases, roles and document types are null until the
 owner signs off wording.
@@ -148,9 +166,10 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **P3-13** — web shell: Vite, Pinia, TanStack Query, login screen, route guard. The design language is taken from
-   `Resources/interfere-design-md-full.md`; an HTML mockup precedes the Vue port.
-2. **P3-14 / P3-15** — CI and the staging deploy script.
+1. **P3-14** — CI: install from the lockfile, MySQL 8 service, apply migrations, seed, typecheck, lint, both test suites,
+   build, and a published artifact. Decide the provider (GitHub Actions is the default assumption) and branch rules.
+2. **P3-15** — staging deploy: PM2 for API and worker, Nginx for the built SPA and the `/api` proxy, environment/secrets,
+   `prisma migrate deploy`, and SMTP to replace both log senders.
 
 ---
 
@@ -165,6 +184,7 @@ pnpm db:check
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
 pnpm --filter @aasb/api worker                   # outbox worker, separate process
+pnpm --filter @aasb/web dev                      # http://localhost:5173 (proxies to 8080)
 ```
 
 `.env` needs `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots (see `.env.example` for the generation
@@ -185,11 +205,10 @@ creates that development account once, with the `super_admin` role. Leave them u
   `mfa_secret_enc` and the recovery rows is a manual admin action until account administration exists.
 - Rate limiting is account lockout only (5 failures, 15 minutes). A per-IP limiter needs shared state and belongs with
   the P3-14 deployment work, not an in-memory per-process map.
-- **No session/profile endpoint.** `/auth/refresh` returns an access token but not the user, so after a full page reload
-  the client must keep the non-secret session payload (roles, permissions, name) or P3-13 must add a `GET` session route.
-  Decide with the web shell rather than guessing now.
+- The shell has no account pages yet: change password and MFA enrol/disable exist in the API but have no UI. Account
+  settings belong with the user-administration screens.
+- The casefile table is a deliberate placeholder; casefile data arrives with the casefile module (Phase 5).
 - Claims contracts cover groups and receipts only; line-level DTOs come with P5-08.
-- `apps/web` is a placeholder that typechecks; no Vite, no Vue, no CSS tokens yet.
 - The Prisma CLI's `migrate dev` hangs after applying on this machine; `db:migration` (create-only → normalise →
   apply) and `db:deploy` both work.
 
@@ -197,34 +216,33 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-24):** P3-01 … P3-12 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (96 tests),
-`pnpm build` green. Authentication, password reset, TOTP and the outbox worker are verified live against the portable
-server. Decisions 10–15 record the session design, bcrypt, encryption key, reset links, TOTP and the worker.
+**State at handoff (2026-11-25):** P3-01 … P3-13 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (100 API + 18 web),
+`pnpm build` green. Authentication, TOTP, the outbox worker and the login shell are verified live. Decisions 10–17 record
+the session design, bcrypt, encryption, reset links, TOTP, worker, session endpoint and client token handling.
 
-### First task: P3-13 — web shell and login
+### First task: P3-14 — CI
 
 Already in place:
 
-- `apps/web` is a single `src/index.ts` that typechecks; `package.json` builds with `tsc --noEmit` until Vite is wired.
-- The API surface the shell needs: `POST /api/v1/auth/signin`, `/refresh`, `/logout`, `/password/forgot`, `/reset`,
-  and the signed-in `/password/change`, `/mfa/enrol`, `/mfa/verify`.
-- `packages/contracts` already defines the request/response shapes, `SessionUser`, role and permission codes — import
-  them, do not restate them.
-- Access tokens are held in memory; the refresh token is an `httpOnly` cookie, so client code never sees it.
-- The design language is `Resources/interfere-design-md-full.md`; the SRS login screen is
-  `03-functional-spec/01-authentication.md` (`/login`, `/forgot`, `/reset`).
+- `pnpm install --frozen-lockfile` is the repo's gate; the lockfile has a supply-chain check.
+- `apps/api` tests expect `DATABASE_URL`, `JWT_SECRET` and `APP_ENCRYPTION_KEY`; `src/test/setup-env.ts` supplies test
+  defaults for the last two. API tests are unit/route tests with fakes — no database required.
+- `apps/web` tests run under `happy-dom`; the build needs the contracts package built first (the script does it).
+- `pnpm db:deploy` applies migrations; `pnpm db:check` proves server parity. The seed is idempotent and creates the
+  admin only when `SEED_ADMIN_*` is set (leave it unset in CI).
+- MySQL 8.0.46 is the target. `docker-compose.dev.yml` is the local shape; CI should use `mysql:8.0`.
 
 Work, in order:
 
-1. Wire Vite + Vue 3 + Pinia + TanStack Query in `apps/web`, keeping `pnpm build` as the gate (`vite build` replaces
-   `tsc --noEmit`).
-2. Axios/fetch wrapper: attach the in-memory access token, retry once after `/auth/refresh` on `401`, and send the user
-   back to `/login` when refresh fails. Never put tokens in `localStorage`.
-3. Login, forgot and reset screens against the existing endpoints; surface `MFA_REQUIRED` as a code field, and
-   `INVALID_CREDENTIALS` as one generic message.
-4. Route guard on the session payload; hide controls by permission, never by role name.
-5. Resolve the reload gap: keep the non-secret session payload, or add `GET /api/v1/auth/session` with a contract and a
-   test. Record the choice.
+1. Choose the runner (GitHub Actions assumed) and add a workflow: checkout → Node 22 → corepack/pnpm → MySQL 8 service →
+   `pnpm install --frozen-lockfile` → `pnpm db:generate && pnpm db:deploy` → `pnpm db:check` → `pnpm typecheck` →
+   `pnpm lint` → `pnpm test` → `pnpm build`.
+2. Provide the CI env file: `DATABASE_URL` to the service, random `JWT_SECRET`, 32-byte base64 `APP_ENCRYPTION_KEY`.
+   Never commit them; use workflow-level values or secrets.
+3. Decide whether `format:check` runs in CI. It uses `endOfLine: lf`; a Windows checkout with `core.autocrlf=true`
+   fails it locally, while a Linux runner is clean. Fix the checkout setting rather than the config.
+4. Add a short README section and update the task board. If Playwright smoke is included now, keep it to the login flow
+   and the health endpoints; casefile screens do not exist yet.
 
 ### Rules that must not break
 
@@ -235,4 +253,4 @@ Work, in order:
 
 ### Then
 
-P3-14 CI → P3-15 staging deploy.
+P3-15 staging deploy: PM2 (API + worker), Nginx (SPA + `/api` proxy), secrets, migrations, SMTP.

@@ -283,3 +283,34 @@ SMTP yet, so the sender logs a masked address and the template code; P3-15 repla
 **Cost to reverse.** A lease column (`claimed_at`) plus a claim timeout would allow multiple workers without requeueing
 at boot; the claim SQL and the startup hook are the only places to change. Swapping the sender for SMTP or an HTTP
 provider is one file.
+
+---
+
+## 16. `GET /auth/session` exists so a reload has an authoritative user
+
+**Decision.** Add `GET /api/v1/auth/session` behind `authenticate`. It returns the same `SessionUser` shape as sign-in:
+id, username, full name, roles and permissions, read from the database on every call.
+
+**Why.** The access token is held in memory and the refresh cookie survives a reload, but `/auth/refresh` returns only a
+new token — not who the user is. Without a session endpoint the client would have to keep roles and permissions in
+storage and render from a stale copy after a role change. This is a deliberate addition to the `to-be/02` authentication
+table: one extra request on restore, and the payload always reflects the database the next time the tab is opened.
+
+**Cost to reverse.** Delete one route and one client call; the sign-in response is unchanged. The alternative (persist
+the session payload) is also supported by the existing response shape if the extra round trip ever matters.
+
+---
+
+## 17. The web client never persists a token
+
+**Decision.** The access token lives in a module-level variable in `apps/web/src/api/client.ts` and is never written to
+Pinia, `localStorage` or `sessionStorage`. The refresh token stays in the server's `httpOnly` cookie. `sessionStorage`
+holds one non-secret hint (`aasb.session = 1`) so a first visit does not fire a refresh that cannot succeed. Concurrent
+401s share one refresh promise, and only one retry follows it.
+
+**Why.** This is the client half of decisions 10 and 12 and the direct fix for V3's AUTH-03 (tokens in `localStorage`).
+Keeping the token out of Pinia also means devtools, a state dump or a future persistence plugin cannot leak it by
+accident. The hint is not a credential: clearing it only costs one extra 401.
+
+**Cost to reverse.** Putting the token in Pinia would make it visible to every component and any devtools extension;
+moving it to storage would reintroduce the XSS exposure. The refresh endpoint and cookie do not change either way.

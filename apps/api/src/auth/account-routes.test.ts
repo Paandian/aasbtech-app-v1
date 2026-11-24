@@ -50,6 +50,13 @@ function makeService() {
     otpauth_url: 'otpauth://totp/AASB:manager@aasb.local?secret=JBSWY3DPEHPK3PXP&issuer=AASB',
   }));
   const confirmMfaEnrolment = vi.fn(async () => ({ recovery_codes: ['ABCDE-FGHIJ'] }));
+  const getSession = vi.fn(async () => ({
+    id: 7,
+    username: 'manager',
+    full_name: 'Manager',
+    roles: ['manager' as const],
+    permissions: [] as [],
+  }));
   const verifyAccessToken = vi.fn(async () => null);
 
   const service: AuthService = {
@@ -61,6 +68,7 @@ function makeService() {
     resetPassword,
     startMfaEnrolment,
     confirmMfaEnrolment,
+    getSession,
     verifyAccessToken,
   };
 
@@ -69,6 +77,7 @@ function makeService() {
     changePassword,
     startMfaEnrolment,
     confirmMfaEnrolment,
+    getSession,
   };
 }
 
@@ -161,5 +170,30 @@ describe('account routes', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
     expect(confirmMfaEnrolment).not.toHaveBeenCalled();
+  });
+
+  it('returns the session payload to a signed-in caller', async () => {
+    const { service, getSession } = makeService();
+
+    const response = await request(makeApp(service, true)).get('/api/v1/auth/session');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      id: 7,
+      username: 'manager',
+      full_name: 'Manager',
+      roles: ['manager'],
+      permissions: [],
+    });
+    expect(getSession).toHaveBeenCalledWith(7n);
+  });
+
+  it('refuses the session route without an auth context', async () => {
+    const { service } = makeService();
+
+    const response = await request(makeApp(service, false)).get('/api/v1/auth/session');
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('UNAUTHENTICATED');
   });
 });

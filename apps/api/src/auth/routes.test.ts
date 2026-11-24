@@ -61,6 +61,13 @@ function makeService() {
   const confirmMfaEnrolment = vi.fn(async (_userId: bigint, _code: string, _context: RequestContext) => ({
     recovery_codes: ['ABCDE-FGHIJ'],
   }));
+  const getSession = vi.fn(async (_userId: bigint) => ({
+    id: 7,
+    username: 'manager',
+    full_name: 'Manager',
+    roles: ['manager' as const],
+    permissions: ['casefile.create' as const],
+  }));
   const verifyAccessToken = vi.fn(async () => null);
 
   const service: AuthService = {
@@ -72,6 +79,7 @@ function makeService() {
     resetPassword,
     startMfaEnrolment,
     confirmMfaEnrolment,
+    getSession,
     verifyAccessToken,
   };
   return {
@@ -84,6 +92,7 @@ function makeService() {
     resetPassword,
     startMfaEnrolment,
     confirmMfaEnrolment,
+    getSession,
   };
 }
 

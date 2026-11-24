@@ -689,3 +689,24 @@ describe('two-factor enrolment', () => {
     expect(audits).toContainEqual(expect.objectContaining({ action: 'AUTH_MFA_ENABLED' }));
   });
 });
+
+describe('session payload', () => {
+  it('returns the roles and permissions for an active user', async () => {
+    const user = await makeUser();
+    const { service } = serviceFor(user);
+
+    await expect(service.getSession(user.id)).resolves.toEqual({
+      id: 7,
+      username: 'manager',
+      full_name: 'Manager',
+      roles: ['manager'],
+      permissions: ['casefile.create', 'casefile.read.all'],
+    });
+  });
+
+  it('returns null when the account no longer exists or is inactive', async () => {
+    const { service } = serviceFor(null);
+
+    await expect(service.getSession(7n)).resolves.toBeNull();
+  });
+});

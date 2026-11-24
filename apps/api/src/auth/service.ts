@@ -59,6 +59,8 @@ export type AuthService = {
   resetPassword(input: ResetPasswordRequest, context: RequestContext): Promise<void>;
   startMfaEnrolment(userId: bigint): Promise<MfaEnrolResult>;
   confirmMfaEnrolment(userId: bigint, code: string, context: RequestContext): Promise<{ recovery_codes: string[] }>;
+  /** The session payload for a token holder; null when the account has since been disabled. */
+  getSession(userId: bigint): Promise<SessionUser | null>;
   verifyAccessToken(token: string): Promise<TokenVerification | null>;
 };
 
@@ -80,6 +82,23 @@ function addMinutes(from: Date, minutes: number): Date {
 
 function clip(value: string | undefined, max: number): string | null {
   return value ? value.slice(0, max) : null;
+}
+
+type SessionUserRow = {
+  id: bigint;
+  username: string;
+  full_name: string;
+  user_roles: Parameters<typeof rolesAndPermissions>[0];
+};
+
+/** One shape for sign-in and session restore, so the two can never drift. */
+function toSessionUser(user: SessionUserRow): SessionUser {
+  return {
+    id: Number(user.id),
+    username: user.username,
+    full_name: user.full_name,
+    ...rolesAndPermissions(user.user_roles),
+  };
 }
 
 /** One message for every sign-in failure that is about identity, so an attacker learns nothing from it. */
@@ -288,12 +307,7 @@ export function createAuthService({
         access_token: access.token,
         expires_in: access.expiresIn,
         refresh_token: refreshToken,
-        user: {
-          id: Number(user.id),
-          username: user.username,
-          full_name: user.full_name,
-          ...rolesAndPermissions(user.user_roles),
-        },
+        user: toSessionUser(user),
       };
     },
 
@@ -637,6 +651,29 @@ export function createAuthService({
       });
 
       return { recovery_codes: recoveryCodes };
+    },
+
+    async getSession(userId) {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, is_active: true, deleted_at: null },
+        select: {
+          id: true,
+          username: true,
+          full_name: true,
+          user_roles: {
+            select: {
+              role: {
+                select: {
+                  code: true,
+                  role_permissions: { select: { permission: { select: { code: true } } } },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      return user ? toSessionUser(user) : null;
     },
 
     verifyAccessToken(token) {

@@ -10,7 +10,7 @@
     "sourceMap": false,
     "incremental": false,
     "jsx": "preserve",
-    "types": []
+    "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue"]
 }

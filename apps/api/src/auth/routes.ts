@@ -131,5 +131,14 @@ export function accountRouter({ service, settings }: AuthDeps): Router {
     res.status(200).json(await service.confirmMfaEnrolment(auth.user_id, input.code, requestContext(req)));
   });
 
+  // The shell calls this after a refresh on reload; it is the authoritative roles/permissions payload.
+  router.get('/session', async (req, res) => {
+    const auth = requireAuth(req);
+    const user = await service.getSession(auth.user_id);
+
+    if (!user) throw AppError.unauthenticated('This account is not active');
+    res.status(200).json(user);
+  });
+
   return router;
 }

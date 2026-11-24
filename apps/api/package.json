@@ -10,6 +10,9 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
+    "worker": "tsx watch src/worker/worker.ts",
+    "worker:once": "tsx src/worker/worker.ts --once",
+    "worker:start": "node dist/worker/worker.js",
     "test": "pnpm --filter @aasb/contracts build && vitest run"
   },
   "dependencies": {

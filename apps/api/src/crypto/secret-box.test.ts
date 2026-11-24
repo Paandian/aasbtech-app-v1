@@ -27,7 +27,9 @@ describe('secret box', () => {
 
     const parts = sealed.split('.');
     const tag = parts[2] ?? '';
-    const tampered = [parts[0], parts[1], `${tag.slice(0, -1)}${tag.endsWith('A') ? 'B' : 'A'}`, parts[3]].join('.');
+    // Flip the first tag character: changing the last one can leave the decoded bytes identical (base64url padding).
+    const flipped = `${tag.charAt(0) === 'A' ? 'B' : 'A'}${tag.slice(1)}`;
+    const tampered = [parts[0], parts[1], flipped, parts[3]].join('.');
     expect(() => box.open(tampered, 'mfa:7')).toThrow();
   });
 

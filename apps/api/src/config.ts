@@ -24,6 +24,11 @@ const EnvSchema = z.object({
   APP_WEB_URL: z.url().default('http://localhost:5173'),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(30),
 
+  /** Worker: how often the outbox is polled, how many rows one batch takes, and when a notification gives up. */
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(300_000).default(5_000),
+  OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+
   /** AES-256-GCM key (32 bytes, base64). Seals TOTP secrets now and NRIC values from P5-02. */
   APP_ENCRYPTION_KEY: z.string().refine((value) => {
     try {

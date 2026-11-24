@@ -263,3 +263,23 @@ and a compromised authenticator is otherwise a permanent lockout.
 
 **Cost to reverse.** Swap the issuer/digits/period in `auth/totp.ts` (existing secrets would need re-enrolment). Removing
 `MFA_REQUIRED` is a client-visible contract change, so it waits for a major version.
+
+---
+
+## 15. The outbox worker is one MySQL-backed process
+
+**Decision.** `apps/api/src/worker` runs as its own process (`worker` / `worker:start`). Every poll claims up to
+`OUTBOX_BATCH_SIZE` EMAIL notifications whose `scheduled_at <= UTC_TIMESTAMP(3)` and `attempts < OUTBOX_MAX_ATTEMPTS`
+with `SELECT … FOR UPDATE SKIP LOCKED`, marks them `SENDING` and increments `attempts` in the same transaction, then
+delivers one at a time. Success is `SENT` + `sent_at`; failure is `FAILED` + `last_error` and a retry at 1, 2, 4, 8 …
+minutes, capped at an hour. Each non-empty batch writes one `job_run` with counts. At boot any `SENDING` row is requeued,
+because the SRS fixes one worker instance. BELL rows are left untouched; the client owns the in-app feed.
+
+**Why.** The SRS rejects Redis on a 3.8 GB host and asks for at-least-once delivery with `job_run` history.
+Incrementing `attempts` at claim time means a crash still counts against the retry budget, and `SKIP LOCKED` keeps a
+mistaken second process from double-sending. Claiming EMAIL only keeps the bell out of the delivery path. There is no
+SMTP yet, so the sender logs a masked address and the template code; P3-15 replaces it without touching the queue.
+
+**Cost to reverse.** A lease column (`claimed_at`) plus a claim timeout would allow multiple workers without requeueing
+at boot; the claim SQL and the startup hook are the only places to change. Swapping the sender for SMTP or an HTTP
+provider is one file.

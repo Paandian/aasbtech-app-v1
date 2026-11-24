@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-24
-**Status:** Phase 3 in progress. P3-01 … P3-11 complete; P3-12 next.
+**Status:** Phase 3 in progress. P3-01 … P3-12 complete; P3-13 next.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -47,6 +47,7 @@ no FK on actor columns, five added tables (`idempotency_key`, `migration_issue`,
 | P3-09 skeleton              | `apps/api/src/app.ts` (factory), `server.ts`, `config.ts`, `logger.ts`, `http/`; `/healthz`, `/readyz`; 404 and errors in the standard envelope with a request id                                                    |
 | P3-10 permissions and scope | `auth/context.ts`, `auth/authenticate.ts`, `auth/require-permission.ts`, `scope/casefile-scope.ts`; 18 unit/integration tests                                                                                        |
 | P3-11 session and account   | `auth/{tokens,password,refresh-token,cookies,audit,service,routes,totp,recovery-codes,mailer}.ts`, `crypto/secret-box.ts`; 87 tests; live sign-in, rotation, reuse, logout, change-password, reset and TOTP verified |
+| P3-12 worker and outbox     | `worker/{worker,outbox,sender}.ts`; `SKIP LOCKED` claim, retry/backoff, boot requeue, `job_run` per batch; 96 tests; live success, failure, retry and continuous polling verified                                    |
 
 Verified behaviour of P3-09 by live request: `GET /api/v1/nope` → `404 {"error":{"code":"NOT_FOUND",...},"request_id":"…"}`
 with the same id in the `x-request-id` header; `/readyz` → `{"status":"ready","checks":{"db":"ok"}}`.
@@ -68,6 +69,12 @@ P3-11 verified by live requests against the portable server:
 - `audit_event` holds `AUTH_SIGNIN`, `AUTH_FAILED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_CHANGED`, `AUTH_RESET` and
   `AUTH_MFA_ENABLED`; the seeded admin hash is `$2b$10$`.
 
+P3-12 verified against the portable server: a queued EMAIL row was claimed, delivered and marked `SENT` with `sent_at`; a
+row for a user without an email was claimed, failed, got `last_error` and a retry one minute later; a BELL row was left
+`QUEUED`. The batch wrote one `job_run` with status `FAILED` and `{claimed: 2, sent: 1, failed: 1}`; an immediate re-run
+claimed nothing, and a row forced to `SENDING` was requeued at boot. The continuous worker picked up a new row within one
+five-second poll.
+
 ---
 
 ## 2. Task board (Phase 3)
@@ -85,8 +92,8 @@ P3-11 verified by live requests against the portable server:
 | P3-09 | API skeleton                                                 | done                               |
 | P3-10 | Permission middleware + scope resolver                       | done                               |
 | P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done                               |
-| P3-12 | Worker + outbox poller + `job_run`                           | **next**                           |
-| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | not started                        |
+| P3-12 | Worker + outbox poller + `job_run`                           | done                               |
+| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | **next**                           |
 | P3-14 | CI                                                           | not started (Vitest already wired) |
 | P3-15 | Staging deploy script                                        | not started                        |
 
@@ -96,7 +103,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds fourteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds fifteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -141,10 +148,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **P3-12** — worker process, outbox poller with `SKIP LOCKED`, `job_run` history.
-2. **P3-13** — web shell: Vite, Pinia, TanStack Query, login screen, route guard. The design language is taken from
+1. **P3-13** — web shell: Vite, Pinia, TanStack Query, login screen, route guard. The design language is taken from
    `Resources/interfere-design-md-full.md`; an HTML mockup precedes the Vue port.
-3. **P3-14 / P3-15** — CI and the staging deploy script.
+2. **P3-14 / P3-15** — CI and the staging deploy script.
 
 ---
 
@@ -158,17 +164,23 @@ pnpm db:generate && pnpm db:deploy && pnpm db:seed
 pnpm db:check
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
+pnpm --filter @aasb/api worker                   # outbox worker, separate process
 ```
 
-`.env` needs `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API boots (see `.env.example` for the generation
+`.env` needs `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots (see `.env.example` for the generation
 commands). `SEED_ADMIN_EMAIL` / `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` are optional: when set, `pnpm db:seed`
 creates that development account once, with the `super_admin` role. Leave them unset on anything shared.
 
 ## 8. Known gaps
 
 - No CI yet; everything above is verified locally (P3-14).
-- Password-reset mail uses the log mailer: the link is written to the API log, not sent. Replace `createLogMailer` with
-  an SMTP implementation before staging (P3-15); the `Mailer` interface is the seam.
+- Password-reset mail and outbox EMAIL both use log senders: the reset link is written to the API log and a delivered
+  notification logs only a masked address. Wire SMTP in P3-15; the `Mailer` and `NotificationSender` interfaces are the
+  seams.
+- Only the email outbox runs. The scheduled jobs named in `to-be/01` (monthly claims, Merimen SFTP, retention, document
+  hashing) arrive with the features that need them; each will register through the same `job_run` pattern.
+- The worker heartbeat is not exposed on `/readyz` yet (P3-14), and the startup requeue assumes exactly one worker — true
+  for the PM2 layout, but not if a second process is started by mistake.
 - MFA can be enabled and used, but there is no disable or re-enrol endpoint in the contract. Clearing `mfa_enabled`,
   `mfa_secret_enc` and the recovery rows is a manual admin action until account administration exists.
 - Rate limiting is account lockout only (5 failures, 15 minutes). A per-IP limiter needs shared state and belongs with
@@ -185,31 +197,34 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-24):** P3-01 … P3-11 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (87 tests),
-`pnpm build` green. Sign-in, rotation, reuse detection, logout, lockout, change-password, reset and TOTP verified live
-against the portable server. Decisions 10–14 record the session design, bcrypt, encryption key, reset links and TOTP.
+**State at handoff (2026-11-24):** P3-01 … P3-12 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (96 tests),
+`pnpm build` green. Authentication, password reset, TOTP and the outbox worker are verified live against the portable
+server. Decisions 10–15 record the session design, bcrypt, encryption key, reset links, TOTP and the worker.
 
-### First task: P3-12 — worker + outbox
+### First task: P3-13 — web shell and login
 
 Already in place:
 
-- `notification` is the outbox: `channel` (`EMAIL` | `BELL`), `status` (`QUEUED` | `SENDING` | `SENT` | `FAILED` |
-  `READ`), `attempts`, `last_error`, `scheduled_at`, `sent_at`.
-- `job_run` exists (schema) and is not written by anything yet.
-- `createPrismaClient`, `logger`, `env` and the `Mailer` interface are process-agnostic and reusable. `server.ts`
-  shows the shutdown shape to copy.
-- `createApp` is independent of `listen`, so the worker does not import HTTP.
+- `apps/web` is a single `src/index.ts` that typechecks; `package.json` builds with `tsc --noEmit` until Vite is wired.
+- The API surface the shell needs: `POST /api/v1/auth/signin`, `/refresh`, `/logout`, `/password/forgot`, `/reset`,
+  and the signed-in `/password/change`, `/mfa/enrol`, `/mfa/verify`.
+- `packages/contracts` already defines the request/response shapes, `SessionUser`, role and permission codes — import
+  them, do not restate them.
+- Access tokens are held in memory; the refresh token is an `httpOnly` cookie, so client code never sees it.
+- The design language is `Resources/interfere-design-md-full.md`; the SRS login screen is
+  `03-functional-spec/01-authentication.md` (`/login`, `/forgot`, `/reset`).
 
-Requirements (`srs/to-be/01` "Processes", `to-be/02` "Jobs"):
+Work, in order:
 
-- One worker process, single concurrency; PM2 in production. A restart resumes; nothing lives only in memory.
-- Claim due rows with `SELECT … FOR UPDATE SKIP LOCKED`, mark `SENDING`, then `SENT` or `FAILED` with `attempts` and
-  backoff. At-least-once, deduplicated by `notification.id`.
-- Every scheduled job writes `job_run` with counts and errors, so "did it run?" has an answer.
-- Graceful shutdown on `SIGINT`/`SIGTERM`; the `/readyz` heartbeat comes with P3-14.
-
-Decisions to confirm and record before coding: polling interval and batch size, retry/backoff policy, whether EMAIL is a
-log-only sender until P3-15 (there is still no SMTP), and the exact claim SQL (`$queryRaw`).
+1. Wire Vite + Vue 3 + Pinia + TanStack Query in `apps/web`, keeping `pnpm build` as the gate (`vite build` replaces
+   `tsc --noEmit`).
+2. Axios/fetch wrapper: attach the in-memory access token, retry once after `/auth/refresh` on `401`, and send the user
+   back to `/login` when refresh fails. Never put tokens in `localStorage`.
+3. Login, forgot and reset screens against the existing endpoints; surface `MFA_REQUIRED` as a code field, and
+   `INVALID_CREDENTIALS` as one generic message.
+4. Route guard on the session payload; hide controls by permission, never by role name.
+5. Resolve the reload gap: keep the non-secret session payload, or add `GET /api/v1/auth/session` with a contract and a
+   test. Record the choice.
 
 ### Rules that must not break
 
@@ -220,5 +235,4 @@ log-only sender until P3-15 (there is still no SMTP), and the exact claim SQL (`
 
 ### Then
 
-P3-13 web shell (design language from `Resources/interfere-design-md-full.md`, HTML mockup before the Vue port) →
 P3-14 CI → P3-15 staging deploy.

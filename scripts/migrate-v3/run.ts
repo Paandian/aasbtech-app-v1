@@ -4,7 +4,9 @@ import { runGates } from './gates.js';
 import { loadCasefiles } from './steps/casefiles.js';
 import { loadClaims } from './steps/claims.js';
 import { loadDocuments } from './steps/documents.js';
+import { loadMerimen } from './steps/merimen.js';
 import { loadReferenceData } from './steps/reference.js';
+import { loadSettings } from './steps/settings.js';
 import { loadUsers } from './steps/users.js';
 
 /**
@@ -41,6 +43,8 @@ async function main(): Promise<void> {
       expectedEvents = await loadCasefiles(connection, config, tenantId, workflowDefinitionId);
       await loadDocuments(connection, config, tenantId);
       await loadClaims(connection, config, tenantId);
+      await loadSettings(connection, config, tenantId);
+      await loadMerimen(connection, config, tenantId);
     });
 
     await runGates(pool, config, tenantId, expectedEvents);

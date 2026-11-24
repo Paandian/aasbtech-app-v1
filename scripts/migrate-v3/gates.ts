@@ -262,6 +262,35 @@ export async function runGates(
     },
   );
 
+  checks.push(
+    {
+      label: 'setting',
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('settings')}`),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('setting')}`),
+    },
+    {
+      label: 'merimen pending rows',
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM (
+           SELECT merimen_case_id, insurance_claim_no FROM ${source('merimen_data')}
+           GROUP BY merimen_case_id, insurance_claim_no
+         ) pairs`,
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('integration_row')} WHERE status = 'PENDING'`),
+    },
+    {
+      label: 'integration batch',
+      expected: 1,
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('integration_batch')}`),
+    },
+  );
+
+  const leakedSecrets = await count(
+    `SELECT COUNT(*) AS value FROM ${target('setting')} WHERE JSON_CONTAINS_PATH(value, 'one', '$.smtp') = 1`,
+  );
+  console.log(`${leakedSecrets === 0 ? 'ok  ' : 'FAIL'} ${'no SMTP block in settings'.padEnd(32)} ${String(leakedSecrets)} found`);
+  if (leakedSecrets !== 0) failed = true;
+
   for (const status of ['DRAFT', 'PENDING', 'PAYROLL_CLERK_APPROVED']) {
     checks.push({
       label: `group status ${status}`,

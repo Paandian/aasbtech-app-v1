@@ -5,16 +5,17 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 3 in progress** — P3-01 … P3-14 complete (scaffold, schema, seed, contracts, API skeleton, permissions
-and row scope, authentication and sessions, worker and outbox, web shell and login, CI). Implementation state, task board
-and known gaps: **`docs/progress.md`**.
+**Status: Phase 3 in progress** — P3-01 … P3-15 complete as scripts (scaffold, schema, seed, contracts, API skeleton,
+permissions and row scope, authentication and sessions, worker and outbox, web shell and login, CI, staging deploy
+scripts). The first staging run is pending a host. Implementation state, task board and known gaps:
+**`docs/progress.md`**.
 
 |                         |                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
 | V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
 | V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | P3-15 — staging deploy: PM2, Nginx, secrets, migrations, SMTP                        |
+| Next task               | Run the staging checklist (`docs/deployment.md`), then Phase 4 migration             |
 | Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
 
 ## Stack
@@ -41,7 +42,9 @@ prisma/                schema.prisma + migrations (P3-05, P3-06)
 prisma.config.ts       Prisma 7 CLI config (schema path, migrations path, DATABASE_URL)
 scripts/db/            migration helpers (collation normaliser)
 scripts/migrate-v3/    ETL, manifest reconciliation, gates G1–G13 (Phase 4)
-docs/                  spec pointer, baseline pin, decisions, local environment notes
+docs/                  spec pointer, baseline pin, decisions, local environment notes, deployment runbook
+deploy/                PM2 ecosystem, Nginx site, staging env template
+scripts/deploy/        release script: CI artifact overlay, migrations, PM2 reload, health check
 docker-compose.dev.yml local MySQL 8 with production settings
 .github/workflows/     CI: MySQL 8, migrations, checks, both test suites, build artifact
 ```
@@ -96,9 +99,13 @@ runs the API and worker (P3-15) and Nginx serves the built SPA.
 the app uses custom CSS tokens, no UI framework.
 
 CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests: Node 22 via `.nvmrc`, pnpm via corepack,
-a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, format, both test suites, build, and the API
-and web `dist` folders as a seven-day artifact. It sets the MySQL session time zone explicitly because GitHub service
-containers cannot take extra `mysqld` flags.
+a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, format, both test suites, build, and
+`apps/api/dist`, `apps/web/dist` plus `packages/contracts/dist` as a seven-day artifact. It sets the MySQL session time
+zone explicitly because GitHub service containers cannot take extra `mysqld` flags.
+
+Deployment is a separate runbook: **`docs/deployment.md`**. In short, a release overlays the CI artifact on the git
+checkout at `/opt/aasb/repo`, applies migrations, reloads PM2 (one API, one worker) and checks `/readyz`; Nginx serves
+the SPA and proxies the API. Email is SMTP through nodemailer when `MAIL_TRANSPORT=smtp`; `log` is development-only.
 
 ## Conventions
 

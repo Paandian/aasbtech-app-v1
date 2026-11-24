@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createLogNotificationSender } from './sender.js';
+import { createLogNotificationSender, createSmtpNotificationSender } from './sender.js';
 
+import type { MailTransport } from '../mail/transport.js';
 import type { OutboxNotification } from './sender.js';
 import type { Logger } from 'pino';
 
@@ -34,5 +35,31 @@ describe('log notification sender', () => {
     await expect(createLogNotificationSender(logger).send({ ...notification, user_email: null })).rejects.toThrow(
       /no email address/,
     );
+  });
+});
+
+describe('smtp notification sender', () => {
+  it('sends the template subject and the payload fields', async () => {
+    const transport: MailTransport = { send: vi.fn(async () => undefined) };
+    const sender = createSmtpNotificationSender(transport, 'https://staging.example.com');
+
+    await sender.send(notification);
+
+    expect(transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'manager@aasb.local',
+        subject: 'AASB: Case Assigned',
+        text: expect.stringContaining('Casefile id: 42'),
+        html: expect.stringContaining('Casefile id: 42'),
+      }),
+    );
+  });
+
+  it('refuses a recipient with no address instead of sending to nobody', async () => {
+    const transport: MailTransport = { send: vi.fn(async () => undefined) };
+    const sender = createSmtpNotificationSender(transport, 'https://staging.example.com');
+
+    await expect(sender.send({ ...notification, user_email: null })).rejects.toThrow(/no email address/);
+    expect(transport.send).not.toHaveBeenCalled();
   });
 });

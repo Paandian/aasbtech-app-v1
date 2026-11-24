@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-25
-**Status:** Phase 3 in progress. P3-01 … P3-13 complete; P3-14 next.
+**Status:** Phase 3 in progress. P3-01 … P3-15 scripts complete; the first staging run is pending a host.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -96,27 +96,39 @@ P3-14's workflow is validated locally (YAML parsed, every step is an existing `p
 real run on the next push. It uses the same MySQL 8 shape as `docker-compose.dev.yml`; `db:check` is a hard gate rather
 than informational.
 
+### Deploy
+
+| Task                 | Evidence                                                                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-15 deploy scripts | `deploy/{ecosystem.config.cjs,nginx/aasb-staging.conf,staging.env.example}`, `scripts/deploy/release.sh`, `docs/deployment.md`; SMTP sender behind `MailTransport` (nodemailer); 113 API + 18 web tests; workflow YAML, ecosystem and shell syntax checked |
+
+P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
+parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
+SMTP/config/message-building tests pass, and the artifact is the same three `dist` folders the release script expects.
+The Nginx file has not been through `nginx -t` (no Nginx on the development machine), and the first run on staging will
+exercise TLS, PM2 startup, migrations and a real SMTP provider.
+
 ---
 
 ## 2. Task board (Phase 3)
 
-| ID    | Task                                                         | Status   |
-| ----- | ------------------------------------------------------------ | -------- |
-| P3-01 | Create the monorepo                                          | done     |
-| P3-02 | pnpm workspaces                                              | done     |
-| P3-03 | TypeScript base config                                       | done     |
-| P3-04 | ESLint + Prettier + import order                             | done     |
-| P3-05 | `prisma/schema.prisma`                                       | done     |
-| P3-06 | First migration                                              | done     |
-| P3-07 | Idempotent seed                                              | done     |
-| P3-08 | `packages/contracts`                                         | done     |
-| P3-09 | API skeleton                                                 | done     |
-| P3-10 | Permission middleware + scope resolver                       | done     |
-| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done     |
-| P3-12 | Worker + outbox poller + `job_run`                           | done     |
-| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | done     |
-| P3-14 | CI                                                           | done     |
-| P3-15 | Staging deploy script                                        | **next** |
+| ID    | Task                                                         | Status                            |
+| ----- | ------------------------------------------------------------ | --------------------------------- |
+| P3-01 | Create the monorepo                                          | done                              |
+| P3-02 | pnpm workspaces                                              | done                              |
+| P3-03 | TypeScript base config                                       | done                              |
+| P3-04 | ESLint + Prettier + import order                             | done                              |
+| P3-05 | `prisma/schema.prisma`                                       | done                              |
+| P3-06 | First migration                                              | done                              |
+| P3-07 | Idempotent seed                                              | done                              |
+| P3-08 | `packages/contracts`                                         | done                              |
+| P3-09 | API skeleton                                                 | done                              |
+| P3-10 | Permission middleware + scope resolver                       | done                              |
+| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done                              |
+| P3-12 | Worker + outbox poller + `job_run`                           | done                              |
+| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | done                              |
+| P3-14 | CI                                                           | done                              |
+| P3-15 | Staging deploy script                                        | done (scripts); first run pending |
 
 Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
@@ -124,7 +136,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds eighteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds twenty decisions with alternatives and reversal cost. The ones that will surprise a reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -170,9 +182,10 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **P3-15** — staging deploy: PM2 for the API and worker, Nginx for the built SPA and the `/api` proxy, environment and
-   secrets, `prisma migrate deploy`, SMTP to replace both log senders, and a staging smoke run. The CI `build` artifact
-   (API `dist` + web `dist`, seven days) is the input.
+1. **Run the staging checklist** (`docs/deployment.md`) when the host and DNS exist: MySQL 8 + parity, `.env`, first
+   admin, PM2, TLS, Nginx, password reset and one outbox email through SMTP. This closes P3-15 for real.
+2. **Phase 4** — the V3 migration (`scripts/migrate-v3/`, gates G1–G13). This can start before staging is live; the ETL
+   does not depend on the deployment.
 
 ---
 
@@ -196,13 +209,13 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 8. Known gaps
 
+- The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
+- Playwright is not wired. CI covers Vitest and Supertest (131 tests); a browser smoke test should come with the first
+  casefile screen.
 - The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required
   checks are not configured.
-- Playwright is not wired. CI covers Vitest and Supertest (118 tests); a browser smoke test should come with the first
-  casefile screen.
-- Password-reset mail and outbox EMAIL both use log senders: the reset link is written to the API log and a delivered
-  notification logs only a masked address. Wire SMTP in P3-15; the `Mailer` and `NotificationSender` interfaces are the
-  seams.
+- Password-reset mail and outbox EMAIL use the development log senders unless `MAIL_TRANSPORT=smtp`; staging must set it.
+  The `Mailer` and `NotificationSender` interfaces are the seams.
 - Only the email outbox runs. The scheduled jobs named in `to-be/01` (monthly claims, Merimen SFTP, retention, document
   hashing) arrive with the features that need them; each will register through the same `job_run` pattern.
 - The worker heartbeat is not exposed on `/readyz` yet (P3-15), and the startup requeue assumes exactly one worker — true
@@ -222,40 +235,39 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-14 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (100 API + 18 web),
-`pnpm build` green; the CI workflow is in `.github/workflows/ci.yml`. Authentication, TOTP, the outbox worker and the
-login shell are verified live. Decisions 10–18 record the session design, bcrypt, encryption, reset links, TOTP, worker,
-session endpoint, client token handling and CI.
+**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (113 API +
+18 web), `pnpm build` green. Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment
+scripts exist but have not touched a real host. Decisions 10–20 record the session design, bcrypt, encryption, reset
+links, TOTP, worker, session endpoint, client tokens, CI, SMTP and the deploy layout.
 
-### First task: P3-15 — staging deploy
+### First task: run the staging checklist
 
-Already in place:
+`docs/deployment.md` is the script to follow. Already prepared:
 
-- CI uploads `build` = `apps/api/dist` + `apps/web/dist` (seven days). The API and worker entrypoints are
-  `dist/server.js` and `dist/worker/worker.js`.
-- `config.ts` validates every variable at boot; `env-file.ts` only helps local development. Production must supply the
-  environment (PM2 `env` or an `--env-file`-style file outside the repository), never a committed `.env`.
-- `pnpm db:deploy` is the production migration command and `pnpm db:seed` is idempotent. The admin user is created only
-  when `SEED_ADMIN_*` is set; production should create its first admin deliberately.
-- The refresh cookie is `Secure` only when `NODE_ENV=production`, so TLS is a prerequisite.
-- `Mailer` and `NotificationSender` are the two seams for real email; both currently log.
+- CI uploads `build` = `apps/api/dist`, `apps/web/dist`, `packages/contracts/dist` (seven days).
+- `deploy/staging.env.example`, `deploy/ecosystem.config.cjs`, `deploy/nginx/aasb-staging.conf`,
+  `scripts/deploy/release.sh`.
+- `MAIL_TRANSPORT=smtp` with nodemailer; `log` is development-only.
+- `config.ts` validates every variable at boot; `.env` at the repository root is read by both the API and the worker.
+- `pnpm db:deploy` is the production migration command; `pnpm db:seed` is idempotent; the admin is created only when
+  `SEED_ADMIN_*` is set.
+- The refresh cookie is `Secure` when `NODE_ENV=production`, so TLS comes first.
 
-Work, in order:
+Order:
 
-1. Host: Ubuntu LTS, Node 22, pnpm via corepack, MySQL 8 local to the host, Nginx + TLS (certbot). Confirm
-   `pnpm db:check` passes on the server shape before the first deploy.
-2. PM2: one ecosystem file with the API (one instance first; add a second only after measuring) and the worker (always
-   one instance, for the boot requeue assumption). Environment from `/etc/aasb/staging.env`, mode 600.
-3. Nginx: serve `apps/web/dist` with `try_files $uri /index.html`, proxy `/api`, `/healthz` and `/readyz` to 8080, and
-   set the body limit for future document uploads.
-4. Release: take the CI artifact, install runtime dependencies from the lockfile, `prisma migrate deploy`, seed
-   reference data, then `pm2 reload`. Decide artifact-plus-install versus building on the host and record it.
-5. SMTP: implement the two senders (nodemailer or a provider) behind the existing interfaces, add the variables, and
-   prove password reset and an outbox email both arrive.
-6. Smoke: sign in, reload to prove session restore, open the shell, queue an EMAIL notification and watch the worker mark
-   it `SENT` with a `job_run` row. Then document rollback (previous artifact + `pm2 reload`; migrations are forward-only).
+1. DNS `A` record, host packages, MySQL settings and `pnpm db:check` on the server shape.
+2. `.env` with generated secrets, the database user and SMTP; mode 600.
+3. Install, `db:deploy`, `db:seed`, create the first admin deliberately, then remove `SEED_ADMIN_*`.
+4. PM2 start + `pm2 save` + startup; Nginx site + certbot; `/healthz` and `/readyz` over TLS.
+5. Smoke: sign in, reload (session restore), sign out, password reset arrives, queue a notification and watch the worker
+   send it and write `job_run`.
+6. The first CI run happens on the next push; confirm the badge and keep the green artifact for the first release.
 
-Decisions to confirm: artifact vs build-on-host, PM2 instance count, SMTP provider, and where backups live.
+### Or start Phase 4 in parallel
+
+The migration work does not need staging. Read `srs/to-be/03-migration-execution.md`, `srs/09-migration-risk-register.md`
+and the V3 reference trees under `aasbtech-v3/`. Build `scripts/migrate-v3/` against the `auth_crud` snapshot (XAMPP on
+3306), with a `v3_raw` schema and the G1–G13 gates; nothing writes to `auth_crud`.
 
 ### Rules that must not break
 

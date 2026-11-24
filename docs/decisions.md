@@ -323,7 +323,7 @@ moving it to storage would reintroduce the XSS exposure. The refresh endpoint an
 `.nvmrc`; pnpm is enabled through corepack, so the version is the `packageManager` field rather than a second pin. A
 `mysql:8.0` service supplies the database. The job installs from the lockfile, generates the Prisma client, runs
 typecheck/lint/format, applies migrations, seeds, runs `db:check`, both test suites and the build, then uploads
-`apps/api/dist` and `apps/web/dist` for seven days.
+`apps/api/dist`, `apps/web/dist` and `packages/contracts/dist` for seven days.
 
 **Why.** The repo already has every gate as a pnpm script; CI just orders them. Corepack avoids a separate pnpm action
 and keeps one version authority. `db:check` is run against a real MySQL 8, not skipped, because it is the check that
@@ -334,3 +334,41 @@ CI does not need a login, and no credential exists in the workflow. GitHub servi
 
 **Cost to reverse.** One workflow file and one `SET GLOBAL` step. Moving provider means translating the same ordered
 commands; no application code knows about CI. The artifact names are the only contract with P3-15.
+
+---
+
+## 19. Email is generic SMTP through nodemailer
+
+**Decision.** `MAIL_TRANSPORT` selects the delivery path. `log` (the development default) writes the reset link or a
+masked notification summary to the API log; `smtp` sends through nodemailer using `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM`. Boot fails if `MAIL_TRANSPORT=smtp` is set without a host
+and a from address. Password reset and outbox notifications share the same `MailTransport`, but keep separate message
+builders.
+
+**Why.** The SRS specifies an SMTP account, and a generic transport works with Resend, Mailgun, SendGrid, SES, Gmail or a
+company relay without tying the code to one SDK. Keeping `log` as the default means local development needs no
+credentials and the reset link stays visible. It is explicitly not allowed in staging or production because a logged
+reset link is a token. The notification body renders the producer's payload as `Key: value` lines; named templates can
+replace that without touching the queue.
+
+**Cost to reverse.** A provider HTTP API is one alternative `MailTransport`; no caller changes. Adding named templates is
+a pure function in the two message builders.
+
+---
+
+## 20. Staging runs the tested artifact on one Ubuntu host
+
+**Decision.** `/opt/aasb/repo` is a git checkout; a release overlays the CI-built `apps/api/dist`,
+`apps/web/dist` and `packages/contracts/dist` onto it, installs from the lockfile, applies migrations, seeds reference
+data, reloads PM2 and polls `/readyz`. PM2 runs one API instance and one worker (fork mode). Nginx serves the SPA, proxies
+`/api`, `/healthz` and `/readyz`, and terminates TLS. The previous `dist` folders are copied to
+`/opt/aasb/backups/<timestamp>` before the overlay; a failed health check restores them. Migrations are forward-only.
+
+**Why.** CI already builds and tests the exact JavaScript, so deploying those bytes removes the "works on my machine"
+class of failure. The host is a ~4 GB droplet that also runs MySQL; one API instance is the honest starting point, and
+the worker must stay at one because the boot requeue assumes it. Git still supplies `package.json`, the lockfile,
+Prisma migrations and the workspace layout, so the artifact can stay small. PM2 and Nginx are the stack the SRS names;
+there is no Docker to operate.
+
+**Cost to reverse.** The release script and ecosystem file are the only coupling. A container or blue/green deploy is a
+different script with the same artifact; adding API instances is an `instances` change once the host is measured.

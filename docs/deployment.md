@@ -1,0 +1,217 @@
+# Deployment — staging and production
+
+One Ubuntu host runs MySQL, the API, the worker and Nginx. The SPA is static files; the API listens on
+`127.0.0.1:8080`; Nginx terminates TLS and proxies `/api`, `/healthz` and `/readyz`.
+
+```text
+browser ──TLS──> Nginx ──/api, /healthz, /readyz──> Express (127.0.0.1:8080)
+                   └── static files: /opt/aasb/repo/apps/web/dist
+
+worker (PM2, one instance) ──> MySQL outbox ──> SMTP
+```
+
+The repository is checked out at `/opt/aasb/repo`; releases overlay the CI-built `dist` folders, so the JavaScript that
+passed CI is what runs. Migrations are forward-only.
+
+## 1. Prerequisites
+
+- Ubuntu LTS, a DNS `A` record for the staging host, ports 22/80/443 open.
+- Node 22, pnpm (corepack), PM2, Nginx, certbot, MySQL 8, git, curl.
+- A MySQL 8 server with production defaults: `utf8mb4_0900_ai_ci`, `+00:00`, strict mode,
+  `lower_case_table_names=0`.
+
+```bash
+sudo apt update
+sudo apt install -y nginx mysql-server git curl certbot unzip
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+sudo corepack enable
+sudo npm install -g pm2
+```
+
+MySQL settings (`/etc/mysql/mysql.conf.d/mysqld.cnf`):
+
+```ini
+[mysqld]
+bind-address = 127.0.0.1
+default-time-zone = '+00:00'
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+lower_case_table_names = 0
+```
+
+`sudo systemctl restart mysql`, then create the database and a dedicated user (not root):
+
+```sql
+CREATE DATABASE aasbtech_app_v1 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'aasb_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_A_LONG_PASSWORD';
+GRANT ALL PRIVILEGES ON aasbtech_app_v1.* TO 'aasb_app'@'127.0.0.1';
+```
+
+## 2. First-time setup
+
+Run application commands as the `aasb` user, not root.
+
+```bash
+sudo adduser --system --group --home /opt/aasb --shell /bin/bash aasb
+sudo mkdir -p /opt/aasb/repo /opt/aasb/backups
+sudo chown -R aasb:aasb /opt/aasb
+
+sudo -u aasb git clone https://github.com/Paandian/aasbtech-app-v1.git /opt/aasb/repo
+cd /opt/aasb/repo
+
+sudo -u aasb cp deploy/staging.env.example .env
+sudo -u aasb chmod 600 .env
+```
+
+Edit `.env`:
+
+- `DATABASE_URL` with the `aasb_app` password;
+- `API_HOST=127.0.0.1` so only Nginx reaches the API;
+- `JWT_SECRET` from `openssl rand -base64 48`;
+- `APP_ENCRYPTION_KEY` from `openssl rand -base64 32` (exactly 32 bytes after decoding);
+- `APP_WEB_URL=https://<your-domain>`;
+- the SMTP block for the provider.
+
+Install, migrate, seed and prove the server shape:
+
+```bash
+sudo -u aasb pnpm install --frozen-lockfile
+sudo -u aasb pnpm db:generate
+sudo -u aasb pnpm db:deploy
+sudo -u aasb pnpm db:seed
+sudo -u aasb pnpm db:check        # must print "parity check passed"
+```
+
+`pnpm db:seed` creates reference data. To create the first sign-in account, set `SEED_ADMIN_EMAIL`,
+`SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` in `.env` once, run `pnpm db:seed`, then remove those three lines. Do
+not leave a seed password on the server.
+
+Start the processes and make them survive a reboot:
+
+```bash
+sudo -u aasb pm2 start deploy/ecosystem.config.cjs
+sudo -u aasb pm2 save
+sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u aasb --hp /opt/aasb
+```
+
+Nginx and TLS:
+
+```bash
+# DNS must already point at this host.
+sudo systemctl stop nginx
+sudo certbot certonly --standalone -d staging.example.com
+sudo systemctl start nginx
+
+sudo cp deploy/nginx/aasb-staging.conf /etc/nginx/sites-available/aasb-staging
+sudo sed -i 's/staging\.example\.com/<your-domain>/g' /etc/nginx/sites-available/aasb-staging
+sudo ln -s /etc/nginx/sites-available/aasb-staging /etc/nginx/sites-enabled/aasb-staging
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Smoke test:
+
+```bash
+curl -fsS https://<your-domain>/healthz
+curl -fsS https://<your-domain>/readyz
+# sign in at https://<your-domain>/login, reload the page, sign out
+```
+
+## 3. Every release
+
+CI uploads one artifact named `build` containing `apps/api/dist`, `apps/web/dist` and `packages/contracts/dist`. Get the
+artifact from the green run for the commit you are releasing, and put it on the server:
+
+```bash
+# on the laptop, with the GitHub CLI
+gh run download <run-id> -n build -D build-artifact
+scp -r build-artifact aasb@<host>:/tmp/aasb-build
+```
+
+Then, on the server:
+
+```bash
+cd /opt/aasb/repo
+ARTIFACT_DIR=/tmp/aasb-build REF=origin/main bash scripts/deploy/release.sh
+```
+
+The script:
+
+1. fetches/checks out `REF`, installs dependencies and generates the Prisma client;
+2. backs up the current `dist` folders to `/opt/aasb/backups/<timestamp>`;
+3. overlays the artifact;
+4. runs `pnpm db:deploy`, `pnpm db:seed` and `pnpm db:check`;
+5. reloads PM2, then polls `/readyz` for 30 seconds;
+6. restores the previous `dist` and reloads if the health check fails.
+
+The artifact and `REF` must be the same commit. Keep the printed backup path.
+
+## 4. Rollback
+
+- **Bad build, good schema:** copy the three `dist` folders back from the backup the script printed, then
+  `pm2 startOrReload deploy/ecosystem.config.cjs`. Or re-run the script with the previous artifact and commit.
+- **Bad migration:** migrations are forward-only. Restore the database dump taken before the release (section 6), then
+  deploy the previous build. Never edit an applied migration.
+
+## 5. Email
+
+Staging and production set `MAIL_TRANSPORT=smtp`; the development `log` transport is not acceptable there because it
+writes reset links (and therefore tokens) to the API log. The API refuses to boot in production with `MAIL_TRANSPORT=log`.
+
+- Use the provider's SMTP host, port 587 with STARTTLS (`SMTP_SECURE=false`) or 465 with implicit TLS
+  (`SMTP_SECURE=true`).
+- Add SPF and DKIM records at the domain; without them, reset mail lands in spam.
+- Verify: request a password reset from `/forgot`, then queue a notification and watch the worker log and the
+  `notification`/`job_run` rows. A failed send retries with exponential backoff and ends `FAILED`.
+
+## 6. Backups
+
+Nightly, keep 14 days, and copy off the host:
+
+```bash
+mysqldump --single-transaction --routines --triggers \
+  -u aasb_app -p'<password>' aasbtech_app_v1 \
+  | gzip > /opt/aasb/backups/db-$(date -u +%Y%m%d).sql.gz
+```
+
+A restore is `gunzip -c <file> | mysql -u aasb_app -p aasbtech_app_v1`. Test a restore on a scratch database before it is
+needed. The uploads directory (documents) is not part of this phase; add it when document storage lands.
+
+## 7. Security checklist
+
+- MySQL listens on `127.0.0.1` only; the app user has rights on one schema.
+- `.env` is mode 600, owned by `aasb`, never in git.
+- `ufw` allows only 22/80/443; `sudo ufw enable`.
+- TLS from certbot; renewals are handled by the certbot timer. Enable HSTS only after the domain is final.
+- `NODE_ENV=production` so the refresh cookie is `Secure`.
+- No `SEED_ADMIN_*` values left in `.env`.
+- Rotate `JWT_SECRET` only with a planned sign-out of every session. Rotating `APP_ENCRYPTION_KEY` requires re-sealing
+  `mfa_secret_enc` (and later `nric_enc`) first.
+
+## 8. Troubleshooting
+
+| Symptom                       | Check                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| 502 from Nginx                | `pm2 status`; `pm2 logs aasb-api --lines 100`; `curl -v http://127.0.0.1:8080/readyz`       |
+| `readyz` says database not ok | MySQL service, `DATABASE_URL`, `pnpm db:check`                                              |
+| Sign-in returns 500           | API log; `JWT_SECRET`/`APP_ENCRYPTION_KEY` present and valid                                |
+| Reset mail never arrives      | `MAIL_TRANSPORT`, SMTP credentials, provider logs; API log for `password reset mail failed` |
+| Notifications stuck           | `notification.status`, `attempts`, `last_error`; `job_run`; worker log                      |
+| Worker crashed mid-batch      | restart the worker; boot requeues `SENDING` rows                                            |
+| Login works, reload logs out  | refresh cookie `Secure` over http, or `APP_WEB_URL`/domain mismatch                         |
+| Nginx 404 on a client route   | `try_files $uri /index.html` missing                                                        |
+
+Logs: `pm2 logs aasb-api`, `pm2 logs aasb-worker`, `/var/log/nginx/error.log`, `journalctl -u mysql`.
+
+## 9. CI artifact contract
+
+`.github/workflows/ci.yml` uploads:
+
+```text
+apps/api/dist
+apps/web/dist
+packages/contracts/dist
+```
+
+If the deploy layout changes, update both the workflow and `scripts/deploy/release.sh` (`DIRS`).

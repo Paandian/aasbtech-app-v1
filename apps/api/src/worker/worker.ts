@@ -3,12 +3,13 @@ import '../env-file.js';
 import { env } from '../config.js';
 import { createPrismaClient } from '../db/prisma.js';
 import { logger } from '../logger.js';
+import { mailSettingsFromEnv } from '../mail/settings.js';
 
 import { claimOutboxBatch, requeueStaleSending, runOutboxOnce } from './outbox.js';
-import { createLogNotificationSender } from './sender.js';
+import { createNotificationSender } from './sender.js';
 
 const prisma = createPrismaClient();
-const sender = createLogNotificationSender(logger);
+const sender = createNotificationSender(mailSettingsFromEnv(env), logger);
 
 // A previous process may have died between claim and delivery. Single worker, so these are ours to finish.
 await requeueStaleSending(prisma, logger);

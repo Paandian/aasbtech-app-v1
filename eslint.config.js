@@ -64,11 +64,21 @@ export default tseslint.config(
     },
   },
 
-  // Plain Node scripts are ESM without a bundler; declare the globals they use.
+  // Plain Node scripts are ESM/CJS without a bundler; declare the globals they use.
   {
     files: ['**/*.mjs', '**/*.cjs'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly' },
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        require: 'readonly',
+        module: 'readonly',
+        __dirname: 'readonly',
+      },
+    },
+    rules: {
+      // The PM2 ecosystem file is CommonJS and legitimately uses require.
+      '@typescript-eslint/no-require-imports': 'off',
     },
   },
 

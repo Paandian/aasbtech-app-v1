@@ -13,11 +13,11 @@ worker (PM2, one instance) --> MySQL outbox --> SMTP
 The repository is checked out at `/var/www/aasbtech-app-v1`; releases overlay the CI-built `dist` folders, so the
 JavaScript that passed CI is what runs. Migrations are forward-only.
 
-**Coexisting with V3.** On this host V3 stays at `/var/www/aasbtech-v3` (confirm the spelling) on `aasbtech.com`, with
-its own PM2 processes and MySQL schema `aasbtech`. V4 runs from `/var/www/aasbtech-app-v1`, uses the `v4` schema, API
-port 8080 (V3 production is expected on 8090), and is exposed as `v4.aasbtech.com` until the cutover. Do not enable V4
-email, Merimen or claim jobs during UAT. The full stages, safety switches and cutover timeline are in
-**`docs/migration-plan.md`**.
+**Coexisting with V3.** On this host V3 runs from `/var/www/application/aasbtech-20260808` (PM2 app
+`aasbtech-20260808`; the parent holds date-stamped releases) on `aasbtech.com`, with its own PM2 processes and MySQL
+schema `aasbtech`. V4 runs from `/var/www/aasbtech-app-v1`, uses the `v4` schema, API port 8080 (V3 production is
+expected on 8090), and is exposed as `v4.aasbtech.com` until the cutover. Do not enable V4 email, Merimen or claim jobs
+during UAT. The full stages, safety switches and cutover timeline are in **`docs/migration-plan.md`**.
 
 ## 1. Prerequisites
 
@@ -53,6 +53,10 @@ CREATE DATABASE v4 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE USER 'aasb_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_A_LONG_PASSWORD';
 GRANT ALL PRIVILEGES ON v4.* TO 'aasb_app'@'127.0.0.1';
 ```
+
+**Time zone:** the shared V3 instance runs `SYSTEM` / `+08`. Do not change the global time zone while V3 is live;
+V4 pins `time_zone='+00:00'` on every connection in `apps/api/src/db/connection.ts`, which is why `pnpm db:check` reports
+`+00:00` even on this server. The ETL must do the same and convert V3's `DATETIME` from `+08` explicitly.
 
 The spec's migration SQL uses the schema name `v4`; local development and CI use `aasbtech_app_v1`. The name is only
 `DATABASE_URL` plus the ETL's target-schema argument; keep them in step. If you rename one, rename both.

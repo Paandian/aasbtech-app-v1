@@ -406,3 +406,21 @@ a first deploy. Same-host switching avoids DNS propagation entirely.
 
 **Cost to reverse.** A new droplet or DNS cutover would need a TTL plan and a data copy; the schemas and ETL do not
 change. The Nginx blocks are the only environment-specific part.
+
+---
+
+## 23. V4 pins UTC per connection; the shared MySQL stays at +08
+
+**Decision.** `apps/api/src/db/connection.ts` parses `DATABASE_URL` into a MariaDB pool config with
+`timezone: 'Z'` and `initSql="SET time_zone = '+00:00'"`, so every V4 connection runs at UTC. The production MySQL
+instance keeps its V3 configuration (`SYSTEM` / `+08`); its global time zone is not changed. The ETL sets the same session
+time zone and converts V3 `DATETIME` from `+08` explicitly.
+
+**Why.** V3's `DATETIME` columns are Malaysia wall time and its crons, reports and Sequelize code assume `+08`. Changing
+the global time zone under a live V3 would shift `NOW()` and any date arithmetic. V4, however, stores UTC and has
+`@default(now())` columns evaluated by the server; if V4 inherited `+08`, application-written UTC values and database
+defaults would disagree, and `pnpm db:check` would fail. A per-connection session is the only safe split on one MySQL
+instance.
+
+**Cost to reverse.** One object in `db/connection.ts` (or a separate MySQL instance with a global `+00:00`) — no schema
+change. The ETL's explicit `CONVERT_TZ` remains correct either way.

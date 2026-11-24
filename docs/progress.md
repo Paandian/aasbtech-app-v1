@@ -105,9 +105,10 @@ than informational.
 
 ### Phase 4 planning
 
-| Task                   | Evidence                                                                                                                                        |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21 and 22 |
+| Task                   | Evidence                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–23 |
+| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 116 API tests  |
 
 The plan is documentation only; `scripts/migrate-v3/` does not exist yet. V4 currently has no Merimen, claim-cron or TAT
 code, which is why the local run is isolated: the only email path is password reset and the default transport is `log`.
@@ -146,7 +147,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds twenty-two decisions with alternatives and reversal cost. The ones that will surprise a
+`docs/decisions.md` holds twenty-three decisions with alternatives and reversal cost. The ones that will surprise a
 reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
@@ -161,14 +162,17 @@ reader:
 
 ## 4. Environment
 
-|                                |                                                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Local DB (Docker machines)     | MySQL 8.0.46 in Docker, port 3307, database `aasbtech_app_v1`                                            |
-| Local DB (portable, no Docker) | portable MySQL 8.0.46 on 3307, `lower_case_table_names=1` — `docs/dev-environment.md`                    |
-| V3 snapshot                    | XAMPP MariaDB on 3306, database `auth_crud` (31 tables, 44,204 casefiles) — **forever read-only for V4** |
-| Parity check                   | `pnpm db:check` — version, collation, `sql_mode`, time zone, `lower_case_table_names`                    |
-| Web dev                        | Vite on <http://localhost:5173>, proxying `/api`, `/healthz` and `/readyz` to the API on 8080            |
-| Node                           | 22.23.4 (production runs the same)                                                                       |
+|                                |                                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Local DB (Docker machines)     | MySQL 8.0.46 in Docker, port 3307, database `aasbtech_app_v1`                                             |
+| Local DB (portable, no Docker) | portable MySQL 8.0.46 on 3307, `lower_case_table_names=1` — `docs/dev-environment.md`                     |
+| V3 production (droplet)        | `/var/www/application/aasbtech-20260808` (PM2 `aasbtech-20260808`), app user `paandian`, group `www-data` |
+| V3 MySQL (droplet)             | 8.0.46, `utf8mb4_0900_ai_ci`, `lower_case_table_names=0`, session `+08`; V4 pins `+00:00` per connection  |
+| V4 staging (planned)           | `/var/www/aasbtech-app-v1`, schema `v4`, API 8080, `v4.aasbtech.com`                                      |
+| V3 snapshot                    | XAMPP MariaDB on 3306, database `auth_crud` (31 tables, 44,204 casefiles) — **forever read-only for V4**  |
+| Parity check                   | `pnpm db:check` — version, collation, `sql_mode`, time zone, `lower_case_table_names`                     |
+| Web dev                        | Vite on <http://localhost:5173>, proxying `/api`, `/healthz` and `/readyz` to the API on 8080             |
+| Node                           | 22.23.4 (production runs the same)                                                                        |
 
 ---
 
@@ -252,11 +256,12 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (113 API +
+**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (116 API +
 18 web), `pnpm build` green. Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment
 scripts exist but have not touched a real host. The migration and cutover path is written down in
-**`docs/migration-plan.md`**. Decisions 10–22 record the session design, bcrypt, encryption, reset links, TOTP, worker,
-session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches and the cutover shape.
+**`docs/migration-plan.md`**, and production facts are recorded there. Decisions 10–23 record the session design, bcrypt,
+encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
+shape and the per-connection UTC rule.
 
 ### First task: Phase 4, stage 1 — build the ETL locally
 

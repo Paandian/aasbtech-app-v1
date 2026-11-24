@@ -18,36 +18,86 @@
 
 ## 2. Environments
 
-| Environment   | Where        | Database                               | App / URL                                                   | Email                       | Scheduled jobs                      |
-| ------------- | ------------ | -------------------------------------- | ----------------------------------------------------------- | --------------------------- | ----------------------------------- |
-| Local         | laptop       | MySQL 8 on 3307, `aasbtech_app_v1`     | API 8080, Vite 5173                                         | `MAIL_TRANSPORT=log`        | none in V4 yet                      |
-| UAT           | same droplet | `v4` schema (restored production dump) | `/var/www/aasbtech-app-v1`, `v4.aasbtech.com`, API 8080     | log or redirect/allowlist   | **all off by default**; manual runs |
-| V3 production | droplet      | `aasbtech` (read-only after freeze)    | `/var/www/aasbtech-v3` (confirm), `aasbtech.com`, API ~8090 | Real SMTP                   | V3 crons stay live                  |
-| Cutover       | droplet      | `aasbtech`, `v3_raw`, `v4`             | Nginx switches the apex to V4                               | V4 SMTP enabled after smoke | enabled deliberately                |
+| Environment   | Where        | Database                                                 | App / URL                                                                                     | Email                       | Scheduled jobs                      |
+| ------------- | ------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------- |
+| Local         | laptop       | MySQL 8 on 3307, `aasbtech_app_v1`; snapshot in `v3_raw` | API 8080, Vite 5173                                                                           | `MAIL_TRANSPORT=log`        | none in V4 yet                      |
+| UAT           | same droplet | `v4` schema (restored production dump)                   | `/var/www/aasbtech-app-v1`, `v4.aasbtech.com`, API 8080                                       | log or redirect/allowlist   | **all off by default**; manual runs |
+| V3 production | droplet      | `aasbtech` (read-only after freeze)                      | `/var/www/application/aasbtech-20260808` (PM2 `aasbtech-20260808`), `aasbtech.com`, port 8090 | Real SMTP                   | V3 crons stay live                  |
+| Cutover       | droplet      | `aasbtech`, `v3_raw`, `v4`                               | Nginx switches the apex to V4                                                                 | V4 SMTP enabled after smoke | enabled deliberately                |
 
 One MySQL instance, three schemas. V3 and V4 are separate PM2 process sets, separate Nginx server blocks, separate
-ports. Confirm the V3 specifics before building the UAT host (section 3).
+ports. V3 keeps date-stamped release directories under `/var/www/application`; V4 is a single checkout at
+`/var/www/aasbtech-app-v1`. The V3 app runs as `paandian` with group access for `www-data`.
+
+**Confirmed on 2026-11-25:** MySQL `8.0.46-0ubuntu0.24.04.5`, `utf8mb4_0900_ai_ci`, `lower_case_table_names=0`,
+`@@global.time_zone=SYSTEM`, `@@system_time_zone=+08`. The `aasbtech` database user rejects the guessed password; use
+root or the credentials from the V3 app's `.env` for the dump, and create a separate V4 user.
+
+### Local `v3_raw` inventory (2026-11-25)
+
+Restored from production. Exact counts:
+
+| Area       | Counts                                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Users      | 191 (162 active, 29 inactive; 9 with NULL password, 6 of them active; 2 duplicate-username groups)                                |
+| User links | 212 role rows (every user has at least one), 201 branch rows, 488 department rows                                                 |
+| Casefiles  | 45,626 (`CLO` 43,090, `INVE` 1,269, `CANC` 698, `ADAC` 202, `NEW` 178, rest < 100)                                                |
+| Documents  | 193,633 rows, 192,676 distinct names, 15 non-null types plus empty/NULL; sections 1–4 = 55,909 / 43,714 / 37,207 / 56,795, NULL 8 |
+| Claims     | 43,013 claims, 2,307 monthly groups                                                                                               |
+| Masters    | 13 branches, 4 departments, 25 classifications, 15 states, 155 districts, 26 insurers, 390 handlers, 108 TAT thresholds           |
+| Other      | 1,634 comments, 1,647 monthly notes, 202 Merimen rows, 1,666 refresh tokens (dropped)                                             |
+
+The file names in `documents.name` contain no slashes, so the docs directory is flat (confirm on the droplet). Eleven
+missing passwords, duplicate usernames and 957 duplicate document-name rows are handled as follows; each becomes a
+`migration_issue` row, never a silent fix:
+
+| Finding                                                            | Proposed handling                                                                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 16 districts and 9 casefiles reference branch `1`, which is absent | Insert a `Legacy branch 1` (`code=LEGACY-1`) so the links survive; flag `MISSING_REFERENCE` for owner review |
+| 1 handler references a missing insurer                             | Quarantine the handler; do not invent an insurer                                                             |
+| 15 documents have no casefile, 1 claim has no casefile             | Quarantine; a document without a casefile is already an orphan in V3                                         |
+| 2 duplicate `username` values (`SIMON `, `Shashi`)                 | Keep the first, suffix the later rows with `-<id>`, flag `DUPLICATE`; sign-in is by email                    |
+| 9 users have NULL password (6 active)                              | Store a valid unusable bcrypt hash, keep `is_active`, flag `NULL_REQUIRED`; they must use password reset     |
+| 957 rows share a document name (790 name groups)                   | Allowed; `document.storage_key` is not unique. The file manifest compares distinct names to files            |
+
+Still needed from the droplet: the docs root and its file count/layout (flat vs nested) because gate G7 compares
+`documents.name` to files. A production dump, the manifest and a rehearsal are stage 2, not today.
 
 ## 3. Stage 0 — confirm the droplet facts
 
-Run these read-only commands on the droplet and record the output in this document:
+Already confirmed (2026-11-25):
 
-```bash
-ls -la /var/www | grep -i aasb
-pm2 ls
-ss -ltnp | grep -E ':(8080|8090|5173)\b'
-mysql -e "SELECT VERSION(), @@collation_server, @@lower_case_table_names, @@global.time_zone, @@system_time_zone;"
-df -h / /mnt/volume_sgp1_01
-stat -c '%U:%G %a %n' /mnt/volume_sgp1_01/aasb/docs
+```text
+pm2 app        aasbtech-20260808
+script path    /var/www/application/aasbtech-20260808/server.js
+exec cwd       /var/www/application/aasbtech-20260808
+app owner      paandian:www-data (date-stamped releases under /var/www/application)
+dumps          /var/www/application/data-dump
+MySQL          8.0.46-0ubuntu0.24.04.5, utf8mb4_0900_ai_ci, lower_case_table_names=0
+time zone      @@global.time_zone=SYSTEM, @@system_time_zone=+08
 ```
 
-Open questions this resolves: the exact V3 folder spelling, its production port, which user owns the app and the docs
-volume, and whether V4's 8080 is free. The spec's facts are 2 vCPU / 3.8 GB, 199 GB volume with 39.9 GB free, MySQL
-8.0.46, `+08` system time zone, docs on `/mnt/volume_sgp1_01`.
+Still to confirm: the V3 API port (`ss -ltnp`), which database user the V3 `.env` uses (do not print the password), the
+docs volume path and ownership (`stat -c '%U:%G %a %n' /mnt/volume_sgp1_01/aasb/docs`), and whether `/var/www/aasbtech-app-v1`
+is the agreed V4 path or should sit next to the V3 releases under `/var/www/application`.
+
+### The time zone trap
+
+V3 runs with `SYSTEM`/`+08` and stores `DATETIME` wall time. V4 stores UTC, and its `@default(now())` columns are
+evaluated by MySQL in the _session_ time zone. If V4 inherits `+08`, `created_at` and the app's UTC writes disagree, and
+`pnpm db:check` fails on `time_zone`.
+
+Do **not** change the global time zone while V3 is live. V4 pins UTC on every connection instead: `db/connection.ts`
+parses `DATABASE_URL` and sets `timezone: 'Z'` plus `initSql="SET time_zone = '+00:00'"`. This is already implemented and
+`pnpm db:check` passes. The ETL must do the same, and still uses explicit `CONVERT_TZ(..., '+08:00', '+00:00')` for V3
+`DATETIME`. `mysqldump --tz-utc` only fixes `TIMESTAMP` columns; V3's are `DATETIME`, so the conversion is in the
+transform, once.
 
 ## 4. Stage 1 — build the ETL locally (next task)
 
-- Load the local `auth_crud` snapshot into a local `v3_raw` schema.
+- Restore the production dump into a **local MySQL 8** schema called `v3_raw` on port 3307. Do not restore it into
+  XAMPP's MariaDB 10.4 `auth_crud`: the dump carries `utf8mb4_0900_ai_ci`, native `JSON` and MySQL 8 DDL that MariaDB
+  does not reproduce. Keep the original `auth_crud` as the SRS baseline; a production snapshot belongs in `v3_raw`.
 - Implement the 22 load steps from `srs/to-be/03` as `scripts/migrate-v3/`, plus gates G1–G13.
 - Build the file manifest/reconciliation early: 1,003 files have no document row and need owner decisions.
 - Keep a **one-command reset** for the V4 schema (`v4` on UAT, `aasbtech_app_v1` locally): drop/recreate the schema,
@@ -61,6 +111,20 @@ clean schema.
 
 Take a read-only dump (or a snapshot) of `aasbtech`, restore it locally or into a scratch schema on the droplet, and run
 the same ETL. This is where the real counts, the 1,003 orphan files and the timestamp conversion appear.
+
+```bash
+# on the droplet, read-only (root or the V3 app's DB user; never write)
+mysqldump --single-transaction --quick --routines --triggers --tz-utc \
+  --default-character-set=utf8mb4 --no-tablespaces \
+  aasbtech > /var/www/application/data-dump/aasbtech-$(date -u +%Y%m%d).sql
+
+# on the laptop: MySQL 8 on 3307, NOT XAMPP MariaDB
+C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root -e "DROP DATABASE IF EXISTS v3_raw; CREATE DATABASE v3_raw CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root v3_raw < aasbtech-YYYYMMDD.sql
+```
+
+Record the dump date and the source counts next to it. `--tz-utc` fixes `TIMESTAMP` values; V3's columns are `DATETIME`
+and still need explicit `CONVERT_TZ` in the transform. Keep the original `auth_crud` as the baseline snapshot.
 
 Exit criteria: gates pass on production data; timings recorded; rollback rehearsed once; the runbook commands copied into
 this document with the real numbers.
@@ -96,6 +160,19 @@ reports and the admin screens that replace V3. Authentication and the shell are 
 The go-live date is set by parity + a green UAT, not by the ETL being ready.
 
 ## 8. Stage 5 — cutover night
+
+Users on the MySQL instance:
+
+| User                                      | Grants                                                     |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| `aasb_app` (V4 runtime)                   | ALL on `v4` only                                           |
+| `aasb_migrate` (ETL, only during the run) | SELECT on `v3_raw` and `aasbtech`, ALL on `v4`             |
+| root                                      | dump/restore and user creation only; never used by the app |
+
+Keep `aasb_migrate`'s password out of the repository and out of the V4 `.env`; the ETL reads it separately.
+
+PM2: never run `pm2 delete all`. V3 is the app named `aasbtech-20260808`; V4 is `aasb-api` and `aasb-worker`. Use
+`pm2 startOrReload deploy/ecosystem.config.cjs` so the V3 process is untouched.
 
 The full timeline is in `srs/to-be/03` (T-0). In this environment:
 
@@ -192,6 +269,18 @@ or keep V4 email off until cutover. Recommended: keep it off, test with a redire
 
 This is already the state of the repository: local MySQL on 3307, `MAIL_TRANSPORT` unset (log), no Merimen/claims/TAT
 code in V4 yet, and an empty `notification` table. Nothing in V4 can reach production unless `.env` is changed.
+
+If you are also restoring a fresh production dump, put it in **`v3_raw` on the local MySQL 8 (3307)**, not in XAMPP's
+MariaDB `auth_crud`:
+
+```sql
+-- local MySQL 8, once
+CREATE DATABASE v3_raw CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+-- then: mysql -h 127.0.0.1 -P 3307 -u root v3_raw < aasbtech-dump.sql
+```
+
+Keep `auth_crud` as the original SRS baseline. The V4 app still uses `aasbtech_app_v1`; the ETL will read `v3_raw` and
+write `aasbtech_app_v1` locally.
 
 ```powershell
 # 1. local database

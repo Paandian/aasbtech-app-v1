@@ -1,3 +1,5 @@
+import { LEGACY_STAGE_MAP } from '@aasb/contracts';
+
 import { qualified, scalar } from './db.js';
 
 import type { EtlConfig } from './config.js';
@@ -5,7 +7,16 @@ import type { EtlPool } from './db.js';
 
 type Check = { label: string; expected: number; actual: number };
 
-export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: number): Promise<void> {
+/**
+ * Gate runner. `expectedEvents` comes from the same spec the loader used, so a code that silently stops inserting is
+ * caught by code, not just by the total.
+ */
+export async function runGates(
+  pool: EtlPool,
+  config: EtlConfig,
+  tenantId: number,
+  expectedEvents: Readonly<Record<string, number>>,
+): Promise<void> {
   const source = (table: string) => qualified(config.sourceSchema, table);
   const target = (table: string) => qualified(config.targetSchema, table);
 
@@ -34,6 +45,13 @@ export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: numbe
        AND EXISTS (SELECT 1 FROM ${source('ins')} i WHERE i.id = t.insId)
        AND EXISTS (SELECT 1 FROM ${source('sub_depts')} s WHERE s.id = t.subDeptId)`,
   );
+  const casefiles = await count(`SELECT COUNT(*) AS value FROM ${source('casefiles')}`);
+  const assignment = (column: string) =>
+    count(
+      `SELECT COUNT(*) AS value FROM ${source('casefiles')} c
+       WHERE c.${column} IS NOT NULL AND c.${column} <> 0
+         AND EXISTS (SELECT 1 FROM ${source('users')} u WHERE u.id = c.${column})`,
+    );
 
   const checks: Check[] = [
     {
@@ -96,7 +114,92 @@ export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: numbe
       expected: await count(`SELECT COUNT(*) AS value FROM ${source('user_depts')}`),
       actual: await count(`SELECT COUNT(*) AS value FROM ${target('user_department')}`),
     },
+    {
+      label: 'casefile',
+      expected: casefiles,
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('casefile')}`),
+    },
+    {
+      label: 'assignment ADJUSTER',
+      expected: await assignment('adjuster'),
+      actual: await count(
+        `SELECT COUNT(*) AS value FROM ${target('casefile_assignment')} WHERE role_type = 'ADJUSTER'`,
+      ),
+    },
+    {
+      label: 'assignment EDITOR',
+      expected: await assignment('editor'),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('casefile_assignment')} WHERE role_type = 'EDITOR'`),
+    },
+    {
+      label: 'assignment CLERK',
+      expected: await assignment('clerkInCharge'),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('casefile_assignment')} WHERE role_type = 'CLERK'`),
+    },
   ];
+
+  const validDocuments = `d.name IS NOT NULL AND TRIM(d.name) <> '' AND d.caseId IS NOT NULL
+    AND EXISTS (SELECT 1 FROM ${source('casefiles')} c WHERE c.id = d.caseId)`;
+  checks.push({
+    label: 'document',
+    expected: await count(`SELECT COUNT(*) AS value FROM ${source('documents')} d WHERE ${validDocuments}`),
+    actual: await count(`SELECT COUNT(*) AS value FROM ${target('document')}`),
+  });
+  for (const [stage, code] of [
+    ['1', 'INITIAL'],
+    ['2', 'ADJUSTER'],
+    ['3', 'EDITED'],
+    ['4', 'FINAL'],
+  ] as const) {
+    checks.push({
+      label: `document ${code}`,
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('documents')} d WHERE ${validDocuments} AND d.docStageId = ?`,
+        [stage],
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('document')} WHERE section_code = ?`, [code]),
+    });
+  }
+  checks.push({
+    label: 'document duplicate rows',
+    expected: await count(
+      `SELECT COUNT(*) AS value FROM ${source('documents')} d
+       WHERE ${validDocuments} AND d.name IN (
+         SELECT name FROM ${source('documents')}
+         WHERE name IS NOT NULL AND TRIM(name) <> ''
+         GROUP BY name HAVING COUNT(*) > 1
+       )`,
+    ),
+    actual: await count(
+      `SELECT COUNT(*) AS value FROM ${target('document')} WHERE storage_key IN (
+         SELECT storage_key FROM ${target('document')} GROUP BY storage_key HAVING COUNT(*) > 1
+       )`,
+    ),
+  });
+
+  for (const [field, sourceColumn] of [
+    ['insured', 'insuredIC'],
+    ['driver', 'insuredDriverIc'],
+    ['third_party', 'thirdPartyClaimantIc'],
+  ] as const) {
+    checks.push({
+      label: `nric ${field} sealed`,
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('casefiles')} WHERE NULLIF(TRIM(${sourceColumn}), '') IS NOT NULL`,
+      ),
+      actual: await count(
+        `SELECT COUNT(*) AS value FROM ${target('casefile')} WHERE ${field === 'third_party' ? 'third_party_nric_enc' : `${field}_nric_enc`} IS NOT NULL`,
+      ),
+    });
+  }
+
+  for (const [code, expected] of Object.entries(expectedEvents)) {
+    checks.push({
+      label: `event ${code}`,
+      expected,
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('casefile_event')} WHERE event_code = ?`, [code]),
+    });
+  }
 
   let failed = false;
   for (const check of checks) {
@@ -106,6 +209,92 @@ export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: numbe
       `${ok ? 'ok  ' : 'FAIL'} ${check.label.padEnd(32)} ${String(check.actual)} (expected ${String(check.expected)})`,
     );
   }
+
+  // G2: ids are preserved, so min, max and the number of distinct ids must match exactly.
+  const sourceIds = (await pool.query<
+    Array<{ min_id: number | bigint; max_id: number | bigint; ids: number | bigint }>
+  >(`SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(DISTINCT id) AS ids FROM ${source('casefiles')}`)) as Array<{
+    min_id: number | bigint;
+    max_id: number | bigint;
+    ids: number | bigint;
+  }>;
+  const targetIds = (await pool.query<
+    Array<{ min_id: number | bigint; max_id: number | bigint; ids: number | bigint }>
+  >(`SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(DISTINCT id) AS ids FROM ${target('casefile')}`)) as Array<{
+    min_id: number | bigint;
+    max_id: number | bigint;
+    ids: number | bigint;
+  }>;
+  const sourceRange = sourceIds[0];
+  const targetRange = targetIds[0];
+  const idsMatch =
+    sourceRange !== undefined &&
+    targetRange !== undefined &&
+    String(sourceRange.min_id) === String(targetRange.min_id) &&
+    String(sourceRange.max_id) === String(targetRange.max_id) &&
+    String(sourceRange.ids) === String(targetRange.ids);
+  console.log(
+    `${idsMatch ? 'ok  ' : 'FAIL'} ${'casefile id integrity'.padEnd(32)} ${String(targetRange?.min_id)}-${String(targetRange?.max_id)}`,
+  );
+  if (!idsMatch) failed = true;
+
+  const documentIds = (await pool.query<
+    Array<{ min_id: number | bigint; max_id: number | bigint; ids: number | bigint }>
+  >(`SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(DISTINCT id) AS ids FROM ${target('document')}`)) as Array<{
+    min_id: number | bigint;
+    max_id: number | bigint;
+    ids: number | bigint;
+  }>;
+  const documentRange = documentIds[0];
+  console.log(
+    `info ${'document id range'.padEnd(32)} ${String(documentRange?.min_id)}-${String(documentRange?.max_id)} (${String(documentRange?.ids)} ids)`,
+  );
+
+  // G4: every legacy code maps to the agreed phase/work_state, and the stored code matches the source row.
+  let stageMismatches = 0;
+  for (const [stage, mapped] of Object.entries(LEGACY_STAGE_MAP)) {
+    stageMismatches += await count(
+      `SELECT COUNT(*) AS value FROM ${target('casefile')}
+       WHERE legacy_file_status = ? AND (phase <> ? OR work_state <> ?)`,
+      [stage, mapped.phase, mapped.work_state],
+    );
+  }
+  stageMismatches += await count(
+    `SELECT COUNT(*) AS value FROM ${target('casefile')} WHERE legacy_file_status IS NULL`,
+  );
+  stageMismatches += await count(
+    `SELECT COUNT(*) AS value
+     FROM ${source('casefiles')} s
+     JOIN ${target('casefile')} t ON t.id = s.id
+     WHERE NOT (s.fileStatus <=> t.legacy_file_status COLLATE utf8mb4_0900_ai_ci)`,
+  );
+  console.log(
+    `${stageMismatches === 0 ? 'ok  ' : 'FAIL'} ${'stage bijection (G4)'.padEnd(32)} ${String(stageMismatches)} mismatches`,
+  );
+  if (stageMismatches !== 0) failed = true;
+
+  // G3: invoice totals are compared in cents so a floating-point representation cannot hide a difference.
+  const sourceCents = await count(
+    `SELECT COALESCE(SUM(CASE
+       WHEN TRIM(COALESCE(invTotal, '')) = '' THEN 0
+       WHEN REPLACE(REPLACE(TRIM(invTotal), ',', ''), ' ', '') REGEXP '^-?[0-9]+(\\\\.[0-9]+)?$'
+         THEN CAST(REPLACE(REPLACE(TRIM(invTotal), ',', ''), ' ', '') AS DECIMAL(12, 2))
+       ELSE 0 END), 0) AS value FROM ${source('casefiles')}`,
+  );
+  const targetCents = await count(`SELECT COALESCE(SUM(invoice_total), 0) AS value FROM ${target('casefile')}`);
+  const centsMatch = Math.round(sourceCents * 100) === Math.round(targetCents * 100);
+  console.log(
+    `${centsMatch ? 'ok  ' : 'FAIL'} ${'invoice total (2dp)'.padEnd(32)} ${targetCents.toFixed(2)} (expected ${sourceCents.toFixed(2)})`,
+  );
+  if (!centsMatch) failed = true;
+
+  const nonMigrationEvents = await count(
+    `SELECT COUNT(*) AS value FROM ${target('casefile_event')} WHERE source <> 'MIGRATION'`,
+  );
+  console.log(
+    `${nonMigrationEvents === 0 ? 'ok  ' : 'FAIL'} ${'event source = MIGRATION'.padEnd(32)} ${String(nonMigrationEvents)} other`,
+  );
+  if (nonMigrationEvents !== 0) failed = true;
 
   const hashMismatches = await count(
     `SELECT COUNT(*) AS value
@@ -128,9 +317,6 @@ export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: numbe
   );
   if (usersWithoutRole !== 0) failed = true;
 
-  const unusable = await count(`SELECT COUNT(*) AS value FROM ${target('user')} WHERE password_hash IS NOT NULL`);
-  console.log(`info ${'users with a hash'.padEnd(32)} ${String(unusable)}`);
-
   const superAdmin = (await pool.query<Array<{ email: string | null }>>(
     `SELECT u.email
      FROM ${target('user')} u
@@ -143,10 +329,13 @@ export async function runGates(pool: EtlPool, config: EtlConfig, tenantId: numbe
   const emails = superAdmin.map((row) => row.email).filter((email): email is string => email !== null);
   console.log(`info ${'super_admin login(s)'.padEnd(32)} ${emails.join(', ') || '(none)'}`);
 
+  const issues = await count(`SELECT COUNT(*) AS value FROM ${target('migration_issue')}`);
+  console.log(`info ${'migration issues'.padEnd(32)} ${String(issues)}`);
+
   if (failed) {
     console.error('\none or more gates failed');
     process.exitCode = 1;
     return;
   }
-  console.log('\nreference/users gates passed; G8 (sign in with a V3 password) is the manual check');
+  console.log('\ncasefile/reference/user gates passed; G8 (sign in with a V3 password) is the manual check');
 }

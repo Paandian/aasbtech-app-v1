@@ -25,7 +25,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:check": "tsx scripts/db/check-parity.ts",
-    "migrate-v3": "tsx scripts/migrate-v3/run.ts",
+    "migrate-v3": "pnpm --filter @aasb/contracts build && tsx scripts/migrate-v3/run.ts",
     "migrate-v3:reset": "tsx scripts/migrate-v3/reset-target.ts",
     "test": "pnpm -r test"
   },

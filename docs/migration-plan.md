@@ -147,11 +147,23 @@ clean schema.
 - Loaded: 15 branches (13 + `LEGACY-1`/`LEGACY-15`), 4 departments, 25 classifications, 15 states, 155 districts,
   26 insurers, 389 valid handlers, 108 TAT rows, 191 users, 212 role links, 201 branch links, 488 department links.
 - Gates pass: counts, password hashes (0 mismatches), every user has a role. The 6 active NULL-password users have an
-  unusable hash and a `NULL_REQUIRED` issue; the duplicate usernames were suffixed and flagged.
+  unusable hash and a `NULL_REQUIRED` issue; real duplicate usernames were suffixed and flagged (the 38 trailing-space
+  trims are silent).
+- `steps/casefiles.ts`: 45,626 casefiles, 125,062 active assignments (ADJUSTER/EDITOR/CLERK) and **558,425** backfilled
+  events. Stage bijection G4 is zero mismatches; id range 192,936–238,564; invoice total 48,379,224.02 ties in cents.
+- `steps/documents.ts`: **193,618** metadata rows (15 orphan/blank rows quarantined), all 790 duplicate-name groups
+  preserved and recorded. Size and SHA-256 stay NULL until the manifest step.
+- NRIC encryption verified by field count (7,992 insured / 1,835 driver / 1,641 third party) with per-row AAD
+  `casefile:<id>:<field>`.
 - `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
   existing V3 password. The wrong-password path was verified live (403, not 500).
+- A local run takes ~100 seconds and writes **882** `migration_issue` rows: 790 duplicate document groups, 50
+  department/classification mismatches, 15 quarantined documents, 9 NULL-password users, 8 truncated text values, 4
+  rounded invoice amounts, 3 missing handlers, 2 placeholder branches and 2 suffixed usernames.
 
-Next: casefiles → assignments/events → documents (metadata + manifest) → claims/monthly → settings, then the full G1–G13.
+Known loss: the branch holder (BRANCH assignment role) is not in V3. It is not invented; see decision 25.
+
+Next: claims/monthly groups → settings → the manifest (needs the file listing from the droplet) → full G1–G13.
 
 ## 5. Stage 2 — rehearse on a production dump
 

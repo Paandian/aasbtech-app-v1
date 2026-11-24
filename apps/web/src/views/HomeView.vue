@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import BrandMark from '../components/BrandMark.vue';
+import { primaryRole, roleLabel, sortRoles } from '../lib/roles';
 import { useAuthStore } from '../stores/auth';
 
 type Readiness = {
@@ -32,14 +33,11 @@ const {
 });
 
 const signingOut = ref(false);
-const roles = computed(() => auth.user?.roles ?? []);
+// Display order only: the API decides access from permissions, never from the first role.
+const roles = computed(() => sortRoles(auth.user?.roles ?? []));
+const badgeRole = computed(() => primaryRole(roles.value));
 const permissionCount = computed(() => auth.user?.permissions.length ?? 0);
 const canCreate = computed(() => auth.hasPermission('casefile.create'));
-
-function roleLabel(role: string): string {
-  if (!role) return 'No role';
-  return role.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 async function signOut(): Promise<void> {
   if (signingOut.value) return;
@@ -59,7 +57,9 @@ async function signOut(): Promise<void> {
         </nav>
         <div class="account">
           <span class="account-name">{{ auth.user?.full_name }}</span>
-          <span class="pill">{{ roleLabel(roles[0] ?? '') }}</span>
+          <span class="pill" :title="roles.map((role) => roleLabel(role)).join(', ')">
+            {{ roleLabel(badgeRole ?? '') }}{{ roles.length > 1 ? ` +${String(roles.length - 1)}` : '' }}
+          </span>
           <button class="btn btn-secondary btn-sm" type="button" :disabled="signingOut" @click="signOut">
             {{ signingOut ? 'Signing out…' : 'Sign out' }}
           </button>

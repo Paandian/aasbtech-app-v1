@@ -667,7 +667,8 @@ model Document {
   document_type_id BigInt?   @db.UnsignedBigInt
   original_name    String    @db.VarChar(255)
   /// Immutable, content-addressed: '{casefile_id}/{sha256}'. Migration keeps the existing relative path verbatim.
-  storage_key      String    @unique @db.VarChar(512)
+  /// Not unique: V3 registered some uploads more than once, so several metadata rows legitimately share one file.
+  storage_key      String    @db.VarChar(512)
   mime_type        String?   @db.VarChar(120)
   size_bytes       BigInt?   @db.UnsignedBigInt
   sha256           String?   @db.VarChar(64)
@@ -680,6 +681,7 @@ model Document {
   document_type DocumentType? @relation(fields: [document_type_id], references: [id])
 
   @@index([casefile_id, section_code])
+  @@index([storage_key])
   @@index([sha256])
   @@map("document")
 }

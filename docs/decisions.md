@@ -424,3 +424,40 @@ instance.
 
 **Cost to reverse.** One object in `db/connection.ts` (or a separate MySQL instance with a global `+00:00`) — no schema
 change. The ETL's explicit `CONVERT_TZ` remains correct either way.
+
+---
+
+## 24. `document.storage_key` is indexed, not unique
+
+**Decision.** Migration keeps every valid V3 document row and stores the existing flat filename as `storage_key`. Rows
+that share a filename share the key, so the column has a non-unique index instead of `UNIQUE`.
+
+**Why.** The old V3 uploader generated `file-<epoch>.<ext>` without a random suffix. Two uploads in one millisecond
+produced the same name, and the upload form also re-registered the same file several times: 790 filename groups cover
+1,739 rows, 788 of them written in the old format (peaking at 1,569 rows in 2024). The owner's instruction is lossless
+migration, and a unique key would force either deleting metadata or inventing fake filenames that no longer match the
+volume. The alternative — a separate alias table — keeps uniqueness but makes every read of the real file path a join
+that the API has no reason to need. New uploads still compute a content-addressed key (`{casefile_id}/{sha256}`); the
+service must keep that invariant, because the database no longer does.
+
+**Cost to reverse.** Re-adding `UNIQUE` is a one-line migration that fails while any duplicate exists, so it first needs
+a dedupe decision on the 610 same-case/same-section groups and owner sign-off for the 207 cross-case groups. The index is
+also the lookup path for file serving, so removing it would cost query time.
+
+---
+
+## 25. Current holders migrate; history and the branch holder do not
+
+**Decision.** Each casefile gets one active `casefile_assignment` per role that V3 actually stores: `ADJUSTER`, `EDITOR`
+and `CLERK`, with `active_key='{id}:{ROLE}'`, `assigned_at` from the matching V3 date and `accepted_at` from the matching
+start date. No `BRANCH` assignment row is created. Historical holders are not reconstructed.
+
+**Why.** V3 overwrote the three holder columns on every transfer; the previous holder is not in the database anywhere, so
+there is nothing to migrate. The branch is recorded on the casefile, but V3 never records which user holds the branch
+role — only who assigned it (`assignBranchBy`). Choosing a user would invent access, and the workflow's first branch
+action can create the real assignment. The active row is marked with `active_key` and left open (`ended_at` and
+`end_reason` NULL); the `MIGRATED` end reason remains available for any future import that records an ended row.
+
+**Cost to reverse.** The missing history cannot be recovered from V3; it would have to come from logs or email. If the
+business needs a BRANCH holder immediately after cutover, the migration can add one from an agreed rule (for example the
+branch clerk in `user_branches`) in a small follow-up step; the assignment service treats it like any other row.

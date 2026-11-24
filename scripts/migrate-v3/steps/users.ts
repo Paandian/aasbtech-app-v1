@@ -51,7 +51,8 @@ export async function loadUsers(connection: EtlConnection, config: EtlConfig, te
     const name = usernames.get(id);
     if (!name) throw new Error(`username missing for user ${String(id)}`);
 
-    if (name.changed) {
+    // A trailing space is trimmed without an issue; a real case-insensitive collision is suffixed and recorded.
+    if (name.collision) {
       await addIssue(connection, target, {
         sourceTable: 'users',
         sourceId: String(id),

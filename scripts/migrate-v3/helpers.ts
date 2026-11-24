@@ -1,9 +1,14 @@
 export type SourceUser = { id: number | bigint; username: string | null };
 
-/** Trims, fills blanks, and suffixes collisions deterministically by id. MySQL compares usernames case-insensitively. */
-export function uniqueUsernames(rows: readonly SourceUser[]): Map<bigint, { username: string; changed: boolean }> {
+/**
+ * Trims, fills blanks, and suffixes collisions deterministically by id. MySQL compares usernames case-insensitively.
+ * `collision` is true only when another user already held the name; a trailing space is trimmed silently.
+ */
+export function uniqueUsernames(
+  rows: readonly SourceUser[],
+): Map<bigint, { username: string; changed: boolean; collision: boolean }> {
   const used = new Set<string>();
-  const result = new Map<bigint, { username: string; changed: boolean }>();
+  const result = new Map<bigint, { username: string; changed: boolean; collision: boolean }>();
   const key = (value: string) => value.toLocaleLowerCase('en-US');
 
   for (const row of rows) {
@@ -18,7 +23,11 @@ export function uniqueUsernames(rows: readonly SourceUser[]): Map<bigint, { user
     }
 
     used.add(key(candidate));
-    result.set(id, { username: candidate, changed: candidate !== (row.username ?? '') });
+    result.set(id, {
+      username: candidate,
+      changed: candidate !== (row.username ?? ''),
+      collision: suffix > 0,
+    });
   }
 
   return result;

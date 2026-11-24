@@ -81,14 +81,7 @@ export async function loadMerimen(connection: EtlConnection, config: EtlConfig, 
     `INSERT INTO ${target('integration_batch')} (
        tenant_id, source, file_name, storage_key, sha256, received_at, row_count, status, error
      ) VALUES (?, 'MERIMEN', ?, ?, ?, ?, ?, 'PARSED', NULL)`,
-    [
-      tenantId,
-      'v3-merimen-backlog',
-      'migration/merimen/v3-backlog',
-      sha256,
-      receivedAt,
-      kept.length,
-    ],
+    [tenantId, 'v3-merimen-backlog', 'migration/merimen/v3-backlog', sha256, receivedAt, kept.length],
   )) as { insertId: number | bigint };
   const batchId = BigInt(result.insertId);
 
@@ -109,5 +102,7 @@ export async function loadMerimen(connection: EtlConnection, config: EtlConfig, 
     });
   }
 
-  console.log(`merimen rows loaded: ${String(kept.length)} kept, ${String(dropped.length)} duplicate refetches dropped`);
+  console.log(
+    `merimen rows loaded: ${String(kept.length)} kept, ${String(dropped.length)} duplicate refetches dropped`,
+  );
 }

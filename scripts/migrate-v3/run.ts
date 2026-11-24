@@ -4,10 +4,13 @@ import { runGates } from './gates.js';
 import { loadCasefiles } from './steps/casefiles.js';
 import { loadClaims } from './steps/claims.js';
 import { loadDocuments } from './steps/documents.js';
+import { loadManifest } from './steps/manifest.js';
 import { loadMerimen } from './steps/merimen.js';
 import { loadReferenceData } from './steps/reference.js';
 import { loadSettings } from './steps/settings.js';
 import { loadUsers } from './steps/users.js';
+
+import type { ManifestStats } from './steps/manifest.js';
 
 /**
  * Loads the reference/master data, users, casefiles, assignments and the event timeline from `V3_RAW_SCHEMA` into the
@@ -37,6 +40,7 @@ async function main(): Promise<void> {
     console.log(`source ${config.sourceSchema} -> target ${config.targetSchema} (tenant ${String(tenantId)})`);
 
     let expectedEvents: Record<string, number> = {};
+    let manifest: ManifestStats | null = null;
     await withTransaction(pool, async (connection) => {
       await loadReferenceData(connection, config, tenantId);
       await loadUsers(connection, config, tenantId);
@@ -45,9 +49,10 @@ async function main(): Promise<void> {
       await loadClaims(connection, config, tenantId);
       await loadSettings(connection, config, tenantId);
       await loadMerimen(connection, config, tenantId);
+      manifest = await loadManifest(connection, config);
     });
 
-    await runGates(pool, config, tenantId, expectedEvents);
+    await runGates(pool, config, tenantId, expectedEvents, manifest);
   } finally {
     await pool.end();
   }

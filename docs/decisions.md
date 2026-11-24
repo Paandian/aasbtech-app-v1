@@ -480,3 +480,21 @@ small JSON archive preserves the facts without adding nine mostly-null columns. 
 **Cost to reverse.** If claim-level notes return, add `claim_id` to `monthly_claim_note` and backfill from `v3_raw`
 while the V3 archive exists; the text, author and time are already in place. If the approval fields become first-class,
 promote them from `legacy_approval` with a normal migration and drop the JSON column.
+
+---
+
+## 27. SMTP credentials stay in V3; the Merimen backlog becomes one synthetic batch
+
+**Decision.** The V3 `management` setting migrates without its `smtp` block; V4 takes mail configuration from `MAIL_*`
+environment variables. The 202 unprocessed Merimen rows dedupe to 171 by `(merimen_case_id, insurance_claim_no)`, and
+those load as one `integration_batch` with `status='PARSED'` and a SHA-256 over the kept payload set. The 31 refetches
+are recorded as `DUPLICATE`/`DEDUPED`.
+
+**Why.** The V3 setting carries a live SMTP password; copying it into a new schema would spread a secret that V4 does
+not read. V4's batch table requires a file name, storage key and hash, but the original SFTP file is gone — the payload
+set is the only artefact left, so its hash identifies exactly what was imported. Keeping duplicate refetches would let
+the same Merimen claim be approved twice; V4 already enforces one pending row per case+claim.
+
+**Cost to reverse.** SMTP must be configured in the environment before staging mail works; this was already required.
+If the original SFTP file is needed for audit, it is not recoverable from V3 — the batch hash identifies the imported
+payloads, and the raw refetches remain in `v3_raw` while the archive exists.

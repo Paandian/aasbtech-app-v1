@@ -105,16 +105,17 @@ than informational.
 
 ### Phase 4 planning
 
-| Task                   | Evidence                                                                                                                                                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–26                                                                                                                           |
-| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API + 22 web tests                                                                                                                   |
-| Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users,casefiles,documents,claims}.ts`; 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 claims, 2,307 monthly groups; all gates pass |
+| Task                   | Evidence                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–26                                                                                                                                                                                            |
+| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API + 22 web tests                                                                                                                                                                                    |
+| Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users,casefiles,documents,claims,settings,merimen,manifest}.ts`; 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 claims, 2,307 monthly groups, 171 Merimen rows; all gates pass with G7 review items |
 
-The ETL now loads reference data, users, casefiles, assignments, events, document metadata and claims/monthly groups from
-`v3_raw` in about 105 seconds. Settings, Merimen rows and the file manifest are next. V4 still has no Merimen, claim-cron
-or TAT code, which is why the local run is isolated: the only email path is password reset and the default transport is
-`log`.
+The ETL now loads every V3 slice from `v3_raw` in about 145 seconds, including the 194k-line document manifest. The
+manifest found **45 document keys with no file** (49 rows, all 2024–early-2025 uploads) and **2,015 files with no
+document row**; both lists are in `migration_issue` for owner review. The hash file is still being generated on the
+droplet; the same step will fill `sha256` when it arrives. V4 still has no Merimen, claim-cron or TAT code, which is why
+the local run is isolated: the only email path is password reset and the default transport is `log`.
 
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
@@ -262,32 +263,33 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads reference data, users, casefiles,
-assignments, events, document metadata and claims/monthly groups. `pnpm typecheck`, `pnpm lint`, `pnpm test` (117 API +
-22 web), `pnpm build` green. The ETL fills the local target in ~105 seconds and every gate passes: 191 users, 45,626
-casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 legacy claims, 2,307 monthly groups, 1,243
-recorded issues. The super-admin account resolves all 37 permissions; the correct-password sign-in is the manual check.
-Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment scripts exist but have not
-touched a real host. Decisions 10–26 record the session design, bcrypt, encryption, reset links, TOTP, worker, session
-endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover shape, the per-connection UTC rule, the
-non-unique document key, the assignment history loss and the claim-note/approval handling.
+**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
+`pnpm lint`, `pnpm test` (117 API + 22 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
+every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 legacy
+claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,335 recorded issues. G7 has review items, not
+errors: 45 missing files and 2,015 orphan files. The super-admin account resolves all 37 permissions; the
+correct-password sign-in is the manual check. Authentication, TOTP, the outbox worker, the login shell and CI are in
+place; the deployment scripts exist but have not touched a real host. Decisions 10–27 record the session design, bcrypt,
+encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
+shape, the per-connection UTC rule, the non-unique document key, the assignment history loss, the claim-note/approval
+handling and the SMTP/Merimen import rules.
 
 ### First task: Phase 4 stage 1, next slice
 
 Already in place:
 
 - `scripts/migrate-v3/` with `config.ts`, `db.ts`, `helpers.ts`, `reset-target.ts`, `gates.ts`, `run.ts`, and the
-  reference/users/casefiles/documents/claims loaders.
+  reference/users/casefiles/documents/claims/settings/merimen/manifest loaders.
 - `pnpm migrate-v3:reset -- --yes` drops/recreates the target and seeds reference data without an admin; `pnpm migrate-v3`
-  loads `v3_raw` and runs the gates.
+  loads `v3_raw` and runs the gates. `data/docs-manifest.tsv.gz` is optional; without it G7 is skipped.
 - The local target holds 191 V3 users and no local admin. `m.paandian@gmail.com` is the super-admin login.
 
 Next, in order:
 
-1. Settings (secrets removed) and Merimen/integration rows, then a `migration_issue` summary by code.
-2. The file manifest: load `manifest.tsv` (194,637 paths / 149 GB) into a staging table, fill `size_bytes`/`sha256`, and
-   run G7 in both directions.
-3. Full G1–G13, then a fresh production-dump rehearsal.
+1. Copy `docs-sha256.txt.gz` when the overnight hash job finishes and rerun; the manifest step fills `sha256` and the
+   G7 hash gate checks coverage.
+2. Review the 45 `MISSING_FILE` and 2,015 `ORPHAN_FILE` issues with the owner (import/ignore/delete decisions).
+3. Fresh production-dump rehearsal, then G1–G13 end to end (G9–G13 need the casefile screens and reports).
 
 ### Local login
 

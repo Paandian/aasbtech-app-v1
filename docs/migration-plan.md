@@ -157,10 +157,11 @@ clean schema.
   `casefile:<id>:<field>`.
 - `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
   existing V3 password. The wrong-password path was verified live (403, not 500).
-- A local run takes ~105 seconds and writes **1,243** `migration_issue` rows: 789 duplicate document groups, 360
-  orphaned monthly notes, 50 department/classification mismatches, 15 quarantined documents, 9 NULL-password users,
-  8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 placeholder branches, 2 suffixed usernames
-  and 1 archive-only claim.
+- A local run takes ~145 seconds (including the 194k-line manifest) and writes **3,335** `migration_issue` rows:
+  2,015 orphan files, 789 duplicate document groups, 360 orphaned monthly notes, 50 department/classification
+  mismatches, 45 missing files, 31 dropped Merimen refetches, 15 quarantined documents, 9 NULL-password users,
+  8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 placeholder branches, 2 suffixed usernames,
+  1 archive-only claim and 1 removed SMTP secret.
 
 - `steps/claims.ts`: **43,013** archived claims, **42,546** current claims (one per casefile; the one orphan stays
   archive-only), **2,307** monthly groups preserving every status (1,952 DRAFT / 214 PENDING / 141
@@ -168,11 +169,26 @@ clean schema.
   **1,525** notes, 3 attachments. Claim components total 4,489,142.36 in both source and target.
 - Monthly approval metadata (7 groups) is preserved in `monthly_claim_group.legacy_approval`; claim notes are attached
   to their monthly group. Both are recorded as decision 26.
+- `steps/settings.ts`: 2 settings rows. The SMTP block (including its password) is not migrated; V4 reads `MAIL_*` from
+  the environment. Scheduler last-run history is kept under `v3.scheduler_job_status`.
+- `steps/merimen.ts`: 202 unprocessed rows dedupe to **171** pending integration rows in one synthetic batch; 31
+  refetches are recorded as dropped duplicates. See decision 27.
+- `steps/manifest.ts`: streams `data/docs-manifest.tsv.gz` into a temporary table, fills `size_bytes` on every matched
+  document row and reconciles both directions. Confirmed 2026-11-25: **194,638** files, **192,668** document keys,
+  **192,623** matched, **45** missing, **2,015** orphan files. The 49 metadata rows behind the 45 missing keys are kept
+  and flagged `MISSING_FILE`; the orphan files are listed one per `ORPHAN_FILE`. Size is filled on 193,569 of 193,618
+  rows; the remaining 49 are exactly the missing files.
 
 Known loss: the branch holder (BRANCH assignment role) is not in V3. It is not invented; see decision 25. A claim note
 loses its claim pointer but keeps its group, author, text and time.
 
-Next: settings → Merimen/integration rows → the manifest (needs the file listing from the droplet) → full G1–G13.
+G7 review items: the 45 missing keys are all 2024–early-2025 uploads with no file on the volume and no renamed match
+under the newer `-<4 digits>` scheme. They look like files removed after the row was written. The 2,015 orphan files
+include 2026 uploads made after the database dump and a `Sample-Bulk-Create.xlsx` template; the owner must decide
+import/ignore for each group.
+
+Next: the hash file when the overnight job finishes (`sha256` is already wired into the same step), then a fresh
+production-dump rehearsal and the full G1–G13, especially G9–G13 on screens and reports.
 
 ### File manifest handoff (do not paste the list)
 

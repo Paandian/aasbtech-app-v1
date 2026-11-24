@@ -4,6 +4,7 @@ import { qualified, scalar } from './db.js';
 
 import type { EtlConfig } from './config.js';
 import type { EtlPool } from './db.js';
+import type { ManifestStats } from './steps/manifest.js';
 
 type Check = { label: string; expected: number; actual: number };
 
@@ -16,6 +17,7 @@ export async function runGates(
   config: EtlConfig,
   tenantId: number,
   expectedEvents: Readonly<Record<string, number>>,
+  manifest: ManifestStats | null,
 ): Promise<void> {
   const source = (table: string) => qualified(config.sourceSchema, table);
   const target = (table: string) => qualified(config.targetSchema, table);
@@ -285,11 +287,58 @@ export async function runGates(
     },
   );
 
+  let failed = false;
+
   const leakedSecrets = await count(
     `SELECT COUNT(*) AS value FROM ${target('setting')} WHERE JSON_CONTAINS_PATH(value, 'one', '$.smtp') = 1`,
   );
-  console.log(`${leakedSecrets === 0 ? 'ok  ' : 'FAIL'} ${'no SMTP block in settings'.padEnd(32)} ${String(leakedSecrets)} found`);
+  console.log(
+    `${leakedSecrets === 0 ? 'ok  ' : 'FAIL'} ${'no SMTP block in settings'.padEnd(32)} ${String(leakedSecrets)} found`,
+  );
   if (leakedSecrets !== 0) failed = true;
+
+  if (manifest === null) {
+    console.log(`warn ${'manifest (G7)'.padEnd(32)} not run; no manifest file`);
+  } else {
+    checks.push(
+      {
+        label: 'document sized rows',
+        expected: manifest.totalRows - manifest.missingRows,
+        actual: manifest.sizedRows,
+      },
+      {
+        label: 'MISSING_FILE issues',
+        expected: manifest.missingFiles,
+        actual: await count(
+          `SELECT COUNT(*) AS value FROM ${target('migration_issue')} WHERE issue_code = 'MISSING_FILE'`,
+        ),
+      },
+      {
+        label: 'ORPHAN_FILE issues',
+        expected: manifest.orphanFiles,
+        actual: await count(
+          `SELECT COUNT(*) AS value FROM ${target('migration_issue')} WHERE issue_code = 'ORPHAN_FILE'`,
+        ),
+      },
+    );
+    if (manifest.hashFile !== null) {
+      checks.push({
+        label: 'document hashed keys',
+        expected: manifest.matchedKeys,
+        actual: manifest.hashedKeys,
+      });
+    }
+
+    console.log(
+      `info ${'manifest reconciliation'.padEnd(32)} ${String(manifest.files)} files, ${String(manifest.matchedKeys)} matched, ` +
+        `${String(manifest.missingFiles)} missing, ${String(manifest.orphanFiles)} orphan`,
+    );
+    if (manifest.missingFiles > 0) {
+      console.log(
+        `warn ${'G7 missing files'.padEnd(32)} ${String(manifest.missingFiles)} keys kept, flagged MISSING_FILE for owner review`,
+      );
+    }
+  }
 
   for (const status of ['DRAFT', 'PENDING', 'PAYROLL_CLERK_APPROVED']) {
     checks.push({
@@ -323,7 +372,6 @@ export async function runGates(
     });
   }
 
-  let failed = false;
   for (const check of checks) {
     const ok = check.expected === check.actual;
     if (!ok) failed = true;
@@ -505,5 +553,10 @@ export async function runGates(
     process.exitCode = 1;
     return;
   }
-  console.log('\ncasefile/reference/user gates passed; G8 (sign in with a V3 password) is the manual check');
+  console.log(
+    '\ncasefile/reference/user gates passed; G8 (sign in with a V3 password) is the manual check' +
+      (manifest !== null && (manifest.missingFiles > 0 || manifest.orphanFiles > 0)
+        ? `; G7 has ${String(manifest.missingFiles)} missing and ${String(manifest.orphanFiles)} orphan file(s) for review`
+        : ''),
+  );
 }

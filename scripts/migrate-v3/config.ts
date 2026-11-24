@@ -10,6 +10,10 @@ export type EtlConfig = {
   encryptionKey: string;
   /** V3 stores DATETIME as Malaysia wall time. */
   sourceOffset: string;
+  /** Optional; when absent the manifest step is skipped and G7 is reported as not run. */
+  manifestPath: string;
+  /** Optional; the hash file may arrive later than the file list. */
+  sha256Path: string | null;
 };
 
 /**
@@ -40,5 +44,8 @@ export function loadEtlConfig(source: NodeJS.ProcessEnv = process.env): EtlConfi
   const sourceOffset = source['V3_TIME_ZONE'] ?? '+08:00';
   if (!/^[+-]\d{2}:\d{2}$/.test(sourceOffset)) throw new Error(`invalid V3_TIME_ZONE: ${sourceOffset}`);
 
-  return { databaseUrl, sourceSchema, targetSchema, encryptionKey, sourceOffset };
+  const manifestPath = source['V3_DOCS_MANIFEST'] ?? 'data/docs-manifest.tsv.gz';
+  const sha256Path = source['V3_DOCS_SHA256'] ?? null;
+
+  return { databaseUrl, sourceSchema, targetSchema, encryptionKey, sourceOffset, manifestPath, sha256Path };
 }

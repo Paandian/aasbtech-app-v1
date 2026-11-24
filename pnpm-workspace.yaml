@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Prisma ships prebuilt engines; nothing else needs a build script yet.
+onlyBuiltDependencies: []

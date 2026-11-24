@@ -314,3 +314,23 @@ accident. The hint is not a credential: clearing it only costs one extra 401.
 
 **Cost to reverse.** Putting the token in Pinia would make it visible to every component and any devtools extension;
 moving it to storage would reintroduce the XSS exposure. The refresh endpoint and cookie do not change either way.
+
+---
+
+## 18. CI is one GitHub Actions job on MySQL 8
+
+**Decision.** `.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. Node 22 comes from
+`.nvmrc`; pnpm is enabled through corepack, so the version is the `packageManager` field rather than a second pin. A
+`mysql:8.0` service supplies the database. The job installs from the lockfile, generates the Prisma client, runs
+typecheck/lint/format, applies migrations, seeds, runs `db:check`, both test suites and the build, then uploads
+`apps/api/dist` and `apps/web/dist` for seven days.
+
+**Why.** The repo already has every gate as a pnpm script; CI just orders them. Corepack avoids a separate pnpm action
+and keeps one version authority. `db:check` is run against a real MySQL 8, not skipped, because it is the check that
+catches the collation/time-zone drift that would otherwise reach staging. The admin seed is deliberately left unset:
+CI does not need a login, and no credential exists in the workflow. GitHub service containers cannot take extra
+`mysqld` flags, so the one setting the image does not default correctly — `time_zone` — is applied with
+`SET GLOBAL` before the checks.
+
+**Cost to reverse.** One workflow file and one `SET GLOBAL` step. Moving provider means translating the same ordered
+commands; no application code knows about CI. The artifact names are the only contract with P3-15.

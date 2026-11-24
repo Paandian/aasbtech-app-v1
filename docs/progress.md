@@ -15,13 +15,13 @@ must do, this file for what has been built.
 
 ### Repository and toolchain
 
-| Task                    | Evidence                                                                                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| P3-01 monorepo          | `package.json`, `pnpm-workspace.yaml`, `README.md`, `LICENSE-NOTE.md`, `.gitignore`                                                       |
-| P3-02 workspaces        | `apps/api`, `apps/web`, `packages/contracts`; `pnpm build` green, topological                                                             |
-| P3-03 TypeScript strict | `tsconfig.base.json` — strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`             |
-| P3-04 lint/format       | `eslint.config.js` (flat, `no-explicit-any` error, import order, no cycles), Prettier 120 cols; `pnpm lint` and `pnpm format:check` clean |
-| P3-14 (partial) tests   | Vitest + Supertest wired; see P3-10                                                                                                       |
+| Task                    | Evidence                                                                                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-01 monorepo          | `package.json`, `pnpm-workspace.yaml`, `README.md`, `LICENSE-NOTE.md`, `.gitignore`                                                                              |
+| P3-02 workspaces        | `apps/api`, `apps/web`, `packages/contracts`; `pnpm build` green, topological                                                                                    |
+| P3-03 TypeScript strict | `tsconfig.base.json` — strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`                                    |
+| P3-04 lint/format       | `eslint.config.js` (flat, `no-explicit-any` error, import order, no cycles), Prettier 120 cols; `pnpm lint` and `pnpm format:check` clean                        |
+| P3-14 CI                | `.github/workflows/ci.yml` — Node 22, pnpm via corepack, MySQL 8 service, migrations/seed/parity, typecheck/lint/format, 100 API + 18 web tests, build, artifact |
 
 **Deviation:** P3-03 asked for `paths` aliases. Workspace package names (`@aasb/contracts`) are used instead — one
 resolution mechanism that behaves identically in tsc, Vite and Node.
@@ -92,27 +92,31 @@ P3-13 verified in a real browser (headless Chromium at 1440×900 and 390×844) a
   revealed the six-digit field, and the TOTP code completed the sign-in. MFA was then disabled again for the local admin.
 - no console errors on either breakpoint; the table collapses to three columns on mobile.
 
+P3-14's workflow is validated locally (YAML parsed, every step is an existing `pnpm` gate) and will produce its first
+real run on the next push. It uses the same MySQL 8 shape as `docker-compose.dev.yml`; `db:check` is a hard gate rather
+than informational.
+
 ---
 
 ## 2. Task board (Phase 3)
 
-| ID    | Task                                                         | Status      |
-| ----- | ------------------------------------------------------------ | ----------- |
-| P3-01 | Create the monorepo                                          | done        |
-| P3-02 | pnpm workspaces                                              | done        |
-| P3-03 | TypeScript base config                                       | done        |
-| P3-04 | ESLint + Prettier + import order                             | done        |
-| P3-05 | `prisma/schema.prisma`                                       | done        |
-| P3-06 | First migration                                              | done        |
-| P3-07 | Idempotent seed                                              | done        |
-| P3-08 | `packages/contracts`                                         | done        |
-| P3-09 | API skeleton                                                 | done        |
-| P3-10 | Permission middleware + scope resolver                       | done        |
-| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done        |
-| P3-12 | Worker + outbox poller + `job_run`                           | done        |
-| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | done        |
-| P3-14 | CI                                                           | **next**    |
-| P3-15 | Staging deploy script                                        | not started |
+| ID    | Task                                                         | Status   |
+| ----- | ------------------------------------------------------------ | -------- |
+| P3-01 | Create the monorepo                                          | done     |
+| P3-02 | pnpm workspaces                                              | done     |
+| P3-03 | TypeScript base config                                       | done     |
+| P3-04 | ESLint + Prettier + import order                             | done     |
+| P3-05 | `prisma/schema.prisma`                                       | done     |
+| P3-06 | First migration                                              | done     |
+| P3-07 | Idempotent seed                                              | done     |
+| P3-08 | `packages/contracts`                                         | done     |
+| P3-09 | API skeleton                                                 | done     |
+| P3-10 | Permission middleware + scope resolver                       | done     |
+| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done     |
+| P3-12 | Worker + outbox poller + `job_run`                           | done     |
+| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | done     |
+| P3-14 | CI                                                           | done     |
+| P3-15 | Staging deploy script                                        | **next** |
 
 Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
@@ -120,7 +124,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds seventeen decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds eighteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -166,10 +170,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **P3-14** — CI: install from the lockfile, MySQL 8 service, apply migrations, seed, typecheck, lint, both test suites,
-   build, and a published artifact. Decide the provider (GitHub Actions is the default assumption) and branch rules.
-2. **P3-15** — staging deploy: PM2 for API and worker, Nginx for the built SPA and the `/api` proxy, environment/secrets,
-   `prisma migrate deploy`, and SMTP to replace both log senders.
+1. **P3-15** — staging deploy: PM2 for the API and worker, Nginx for the built SPA and the `/api` proxy, environment and
+   secrets, `prisma migrate deploy`, SMTP to replace both log senders, and a staging smoke run. The CI `build` artifact
+   (API `dist` + web `dist`, seven days) is the input.
 
 ---
 
@@ -193,18 +196,21 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 8. Known gaps
 
-- No CI yet; everything above is verified locally (P3-14).
+- The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required
+  checks are not configured.
+- Playwright is not wired. CI covers Vitest and Supertest (118 tests); a browser smoke test should come with the first
+  casefile screen.
 - Password-reset mail and outbox EMAIL both use log senders: the reset link is written to the API log and a delivered
   notification logs only a masked address. Wire SMTP in P3-15; the `Mailer` and `NotificationSender` interfaces are the
   seams.
 - Only the email outbox runs. The scheduled jobs named in `to-be/01` (monthly claims, Merimen SFTP, retention, document
   hashing) arrive with the features that need them; each will register through the same `job_run` pattern.
-- The worker heartbeat is not exposed on `/readyz` yet (P3-14), and the startup requeue assumes exactly one worker — true
+- The worker heartbeat is not exposed on `/readyz` yet (P3-15), and the startup requeue assumes exactly one worker — true
   for the PM2 layout, but not if a second process is started by mistake.
 - MFA can be enabled and used, but there is no disable or re-enrol endpoint in the contract. Clearing `mfa_enabled`,
   `mfa_secret_enc` and the recovery rows is a manual admin action until account administration exists.
 - Rate limiting is account lockout only (5 failures, 15 minutes). A per-IP limiter needs shared state and belongs with
-  the P3-14 deployment work, not an in-memory per-process map.
+  staging/production hardening, not an in-memory per-process map.
 - The shell has no account pages yet: change password and MFA enrol/disable exist in the API but have no UI. Account
   settings belong with the user-administration screens.
 - The casefile table is a deliberate placeholder; casefile data arrives with the casefile module (Phase 5).
@@ -216,33 +222,40 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-13 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (100 API + 18 web),
-`pnpm build` green. Authentication, TOTP, the outbox worker and the login shell are verified live. Decisions 10–17 record
-the session design, bcrypt, encryption, reset links, TOTP, worker, session endpoint and client token handling.
+**State at handoff (2026-11-25):** P3-01 … P3-14 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (100 API + 18 web),
+`pnpm build` green; the CI workflow is in `.github/workflows/ci.yml`. Authentication, TOTP, the outbox worker and the
+login shell are verified live. Decisions 10–18 record the session design, bcrypt, encryption, reset links, TOTP, worker,
+session endpoint, client token handling and CI.
 
-### First task: P3-14 — CI
+### First task: P3-15 — staging deploy
 
 Already in place:
 
-- `pnpm install --frozen-lockfile` is the repo's gate; the lockfile has a supply-chain check.
-- `apps/api` tests expect `DATABASE_URL`, `JWT_SECRET` and `APP_ENCRYPTION_KEY`; `src/test/setup-env.ts` supplies test
-  defaults for the last two. API tests are unit/route tests with fakes — no database required.
-- `apps/web` tests run under `happy-dom`; the build needs the contracts package built first (the script does it).
-- `pnpm db:deploy` applies migrations; `pnpm db:check` proves server parity. The seed is idempotent and creates the
-  admin only when `SEED_ADMIN_*` is set (leave it unset in CI).
-- MySQL 8.0.46 is the target. `docker-compose.dev.yml` is the local shape; CI should use `mysql:8.0`.
+- CI uploads `build` = `apps/api/dist` + `apps/web/dist` (seven days). The API and worker entrypoints are
+  `dist/server.js` and `dist/worker/worker.js`.
+- `config.ts` validates every variable at boot; `env-file.ts` only helps local development. Production must supply the
+  environment (PM2 `env` or an `--env-file`-style file outside the repository), never a committed `.env`.
+- `pnpm db:deploy` is the production migration command and `pnpm db:seed` is idempotent. The admin user is created only
+  when `SEED_ADMIN_*` is set; production should create its first admin deliberately.
+- The refresh cookie is `Secure` only when `NODE_ENV=production`, so TLS is a prerequisite.
+- `Mailer` and `NotificationSender` are the two seams for real email; both currently log.
 
 Work, in order:
 
-1. Choose the runner (GitHub Actions assumed) and add a workflow: checkout → Node 22 → corepack/pnpm → MySQL 8 service →
-   `pnpm install --frozen-lockfile` → `pnpm db:generate && pnpm db:deploy` → `pnpm db:check` → `pnpm typecheck` →
-   `pnpm lint` → `pnpm test` → `pnpm build`.
-2. Provide the CI env file: `DATABASE_URL` to the service, random `JWT_SECRET`, 32-byte base64 `APP_ENCRYPTION_KEY`.
-   Never commit them; use workflow-level values or secrets.
-3. Decide whether `format:check` runs in CI. It uses `endOfLine: lf`; a Windows checkout with `core.autocrlf=true`
-   fails it locally, while a Linux runner is clean. Fix the checkout setting rather than the config.
-4. Add a short README section and update the task board. If Playwright smoke is included now, keep it to the login flow
-   and the health endpoints; casefile screens do not exist yet.
+1. Host: Ubuntu LTS, Node 22, pnpm via corepack, MySQL 8 local to the host, Nginx + TLS (certbot). Confirm
+   `pnpm db:check` passes on the server shape before the first deploy.
+2. PM2: one ecosystem file with the API (one instance first; add a second only after measuring) and the worker (always
+   one instance, for the boot requeue assumption). Environment from `/etc/aasb/staging.env`, mode 600.
+3. Nginx: serve `apps/web/dist` with `try_files $uri /index.html`, proxy `/api`, `/healthz` and `/readyz` to 8080, and
+   set the body limit for future document uploads.
+4. Release: take the CI artifact, install runtime dependencies from the lockfile, `prisma migrate deploy`, seed
+   reference data, then `pm2 reload`. Decide artifact-plus-install versus building on the host and record it.
+5. SMTP: implement the two senders (nodemailer or a provider) behind the existing interfaces, add the variables, and
+   prove password reset and an outbox email both arrive.
+6. Smoke: sign in, reload to prove session restore, open the shell, queue an EMAIL notification and watch the worker mark
+   it `SENT` with a `job_run` row. Then document rollback (previous artifact + `pm2 reload`; migrations are forward-only).
+
+Decisions to confirm: artifact vs build-on-host, PM2 instance count, SMTP provider, and where backups live.
 
 ### Rules that must not break
 
@@ -253,4 +266,4 @@ Work, in order:
 
 ### Then
 
-P3-15 staging deploy: PM2 (API + worker), Nginx (SPA + `/api` proxy), secrets, migrations, SMTP.
+Phase 4 — the V3 migration (`scripts/migrate-v3/`, gates G1–G13), then Phase 5 casefiles.

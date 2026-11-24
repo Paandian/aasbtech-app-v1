@@ -157,13 +157,48 @@ clean schema.
   `casefile:<id>:<field>`.
 - `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
   existing V3 password. The wrong-password path was verified live (403, not 500).
-- A local run takes ~100 seconds and writes **882** `migration_issue` rows: 790 duplicate document groups, 50
-  department/classification mismatches, 15 quarantined documents, 9 NULL-password users, 8 truncated text values, 4
-  rounded invoice amounts, 3 missing handlers, 2 placeholder branches and 2 suffixed usernames.
+- A local run takes ~105 seconds and writes **1,243** `migration_issue` rows: 789 duplicate document groups, 360
+  orphaned monthly notes, 50 department/classification mismatches, 15 quarantined documents, 9 NULL-password users,
+  8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 placeholder branches, 2 suffixed usernames
+  and 1 archive-only claim.
 
-Known loss: the branch holder (BRANCH assignment role) is not in V3. It is not invented; see decision 25.
+- `steps/claims.ts`: **43,013** archived claims, **42,546** current claims (one per casefile; the one orphan stays
+  archive-only), **2,307** monthly groups preserving every status (1,952 DRAFT / 214 PENDING / 141
+  PAYROLL_CLERK_APPROVED), 6,218 frozen Section A lines for non-draft groups, 2 Section B / 5 Section C lines,
+  **1,525** notes, 3 attachments. Claim components total 4,489,142.36 in both source and target.
+- Monthly approval metadata (7 groups) is preserved in `monthly_claim_group.legacy_approval`; claim notes are attached
+  to their monthly group. Both are recorded as decision 26.
 
-Next: claims/monthly groups → settings → the manifest (needs the file listing from the droplet) → full G1–G13.
+Known loss: the branch holder (BRANCH assignment role) is not in V3. It is not invented; see decision 25. A claim note
+loses its claim pointer but keeps its group, author, text and time.
+
+Next: settings → Merimen/integration rows → the manifest (needs the file listing from the droplet) → full G1–G13.
+
+### File manifest handoff (do not paste the list)
+
+The manifest is one compressed file created on the droplet and copied across. Hashing 149 GB is a separate, overnight
+job and is not needed for the first reconciliation.
+
+```bash
+# on the droplet, inside the docs parent directory
+cd /mnt/volume_sgp1_01/aasb
+find docs -type f -printf '%P\t%s\n' | sort > docs-manifest.tsv
+gzip -9 docs-manifest.tsv
+ls -lh docs-manifest.tsv.gz        # expect a few MB, not 194k terminal lines
+
+# later, once, in a quiet window (writes ~194k hash lines)
+find docs -type f -print0 | xargs -0 -P 2 -n 200 sha256sum > docs-sha256.txt
+```
+
+Copy the gzipped manifest to the development machine (adjust the host/user):
+
+```powershell
+scp paandian@<droplet>:/mnt/volume_sgp1_01/aasb/docs-manifest.tsv.gz `
+  C:\Users\Maruthu\Documents\opencode\aasbtech-app-v1\data\
+```
+
+The ETL step will read `data/docs-manifest.tsv.gz` (or an uncompressed `.tsv`), compare `documents.name` to `%P`, fill
+`size_bytes`/`sha256` where a hash file is supplied, and report missing files and orphan files in both directions.
 
 ## 5. Stage 2 — rehearse on a production dump
 

@@ -734,6 +734,8 @@ model MonthlyClaimGroup {
   created_at          DateTime  @default(now()) @db.DateTime(3)
   updated_at          DateTime  @updatedAt @db.DateTime(3)
   row_version         Int       @default(1)
+  /// V3 manager/payroll ids, timestamps and comments, kept verbatim. V4's own audit is authoritative for new rows.
+  legacy_approval     Json?
 
   tenant   Tenant   @relation(fields: [tenant_id], references: [id])
   branch   Branch?  @relation(fields: [branch_id], references: [id])

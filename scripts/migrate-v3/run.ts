@@ -2,6 +2,7 @@ import { loadEtlConfig } from './config.js';
 import { createEtlPool, qualified, scalar, withTransaction } from './db.js';
 import { runGates } from './gates.js';
 import { loadCasefiles } from './steps/casefiles.js';
+import { loadClaims } from './steps/claims.js';
 import { loadDocuments } from './steps/documents.js';
 import { loadReferenceData } from './steps/reference.js';
 import { loadUsers } from './steps/users.js';
@@ -39,6 +40,7 @@ async function main(): Promise<void> {
       await loadUsers(connection, config, tenantId);
       expectedEvents = await loadCasefiles(connection, config, tenantId, workflowDefinitionId);
       await loadDocuments(connection, config, tenantId);
+      await loadClaims(connection, config, tenantId);
     });
 
     await runGates(pool, config, tenantId, expectedEvents);

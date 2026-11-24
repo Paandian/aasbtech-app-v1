@@ -105,15 +105,16 @@ than informational.
 
 ### Phase 4 planning
 
-| Task                   | Evidence                                                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–25                                                                               |
-| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API + 22 web tests                                                                       |
-| Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users,casefiles,documents}.ts`; 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents; all gates pass |
+| Task                   | Evidence                                                                                                                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21–26                                                                                                                           |
+| Production facts + UTC | V3 at `/var/www/application/aasbtech-20260808`, MySQL 8.0.46 on `+08`; V4 pins `+00:00` per connection (`db/connection.ts`); 117 API + 22 web tests                                                                                                                   |
+| Phase 4 stage 1        | `scripts/migrate-v3/{config,db,helpers,reset-target,gates,run}.ts`, `steps/{reference,users,casefiles,documents,claims}.ts`; 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 claims, 2,307 monthly groups; all gates pass |
 
-The ETL now loads reference data, users, casefiles, assignments, events and document metadata from `v3_raw` in about
-100 seconds. Claims/monthly groups, settings and the file manifest are next. V4 still has no Merimen, claim-cron or TAT
-code, which is why the local run is isolated: the only email path is password reset and the default transport is `log`.
+The ETL now loads reference data, users, casefiles, assignments, events, document metadata and claims/monthly groups from
+`v3_raw` in about 105 seconds. Settings, Merimen rows and the file manifest are next. V4 still has no Merimen, claim-cron
+or TAT code, which is why the local run is isolated: the only email path is password reset and the default transport is
+`log`.
 
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
@@ -262,31 +263,31 @@ creates that development account once, with the `super_admin` role. Leave them u
 ## 9. Handoff — start here in the next session
 
 **State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads reference data, users, casefiles,
-assignments, events and document metadata. `pnpm typecheck`, `pnpm lint`, `pnpm test` (117 API + 22 web), `pnpm build`
-green. The ETL fills the local target in ~100 seconds and every gate passes: 191 users, 45,626 casefiles, 125,062
-assignments, 558,425 events, 193,618 documents, 882 recorded issues. The super-admin account resolves all 37 permissions;
-the correct-password sign-in is the manual check. Authentication, TOTP, the outbox worker, the login shell and CI are in
-place; the deployment scripts exist but have not touched a real host. Decisions 10–25 record the session design, bcrypt,
-encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
-shape, the per-connection UTC rule, the non-unique document key and the assignment history loss.
+assignments, events, document metadata and claims/monthly groups. `pnpm typecheck`, `pnpm lint`, `pnpm test` (117 API +
+22 web), `pnpm build` green. The ETL fills the local target in ~105 seconds and every gate passes: 191 users, 45,626
+casefiles, 125,062 assignments, 558,425 events, 193,618 documents, 43,013 legacy claims, 2,307 monthly groups, 1,243
+recorded issues. The super-admin account resolves all 37 permissions; the correct-password sign-in is the manual check.
+Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment scripts exist but have not
+touched a real host. Decisions 10–26 record the session design, bcrypt, encryption, reset links, TOTP, worker, session
+endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover shape, the per-connection UTC rule, the
+non-unique document key, the assignment history loss and the claim-note/approval handling.
 
 ### First task: Phase 4 stage 1, next slice
 
 Already in place:
 
 - `scripts/migrate-v3/` with `config.ts`, `db.ts`, `helpers.ts`, `reset-target.ts`, `gates.ts`, `run.ts`, and the
-  reference/users/casefiles/documents loaders.
+  reference/users/casefiles/documents/claims loaders.
 - `pnpm migrate-v3:reset -- --yes` drops/recreates the target and seeds reference data without an admin; `pnpm migrate-v3`
   loads `v3_raw` and runs the gates.
 - The local target holds 191 V3 users and no local admin. `m.paandian@gmail.com` is the super-admin login.
 
 Next, in order:
 
-1. Claims → `legacy_claim` + latest `casefile_claim`; monthly groups/lines/notes.
-2. Settings (secrets removed), Merimen rows, then a `migration_issue` summary by code.
-3. The file manifest: load `manifest.tsv` (194,637 paths / 149 GB) into a staging table, fill `size_bytes`/`sha256`, and
+1. Settings (secrets removed) and Merimen/integration rows, then a `migration_issue` summary by code.
+2. The file manifest: load `manifest.tsv` (194,637 paths / 149 GB) into a staging table, fill `size_bytes`/`sha256`, and
    run G7 in both directions.
-4. Full G1–G13, then a fresh production-dump rehearsal.
+3. Full G1–G13, then a fresh production-dump rehearsal.
 
 ### Local login
 

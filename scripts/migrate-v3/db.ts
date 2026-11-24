@@ -51,7 +51,7 @@ export async function addIssue(
   target: (table: string) => string,
   issue: {
     sourceTable: string;
-    sourceId: string;
+    sourceId: string | null;
     code: string;
     detail: string;
     decision: string;

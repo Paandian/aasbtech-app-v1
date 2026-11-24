@@ -177,6 +177,99 @@ export async function runGates(
     ),
   });
 
+  const claimComponents = `COALESCE(cl.travMileage, 0) + COALESCE(cl.additional, 0) + COALESCE(cl.sdAndStamps, 0)
+    + COALESCE(cl.medicalReport, 0) + COALESCE(cl.policeDoc, 0) + COALESCE(cl.jpjDoc, 0)
+    + COALESCE(cl.misc, 0) + COALESCE(cl.typing, 0)`;
+  checks.push(
+    {
+      label: 'legacy_claim',
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('claims')}`),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('legacy_claim')}`),
+    },
+    {
+      label: 'casefile_claim',
+      expected: await count(
+        `SELECT COUNT(DISTINCT cl.caseId) AS value FROM ${source('claims')} cl
+         JOIN ${source('casefiles')} f ON f.id = cl.caseId`,
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('casefile_claim')}`),
+    },
+    {
+      label: 'monthly_group',
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('claim_monthly')}`),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_group')}`),
+    },
+    {
+      label: 'monthly lines A',
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('claims')} cl
+         JOIN ${source('claim_monthly')} g ON g.id = cl.claimMonthlyId
+         WHERE g.status NOT IN ('PRE-DRAFT', 'DRAFT')`,
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_line')} WHERE section = 'A'`),
+    },
+    {
+      label: 'monthly lines B',
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('claim_section_b')}`),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_line')} WHERE section = 'B'`),
+    },
+    {
+      label: 'monthly lines C',
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('claim_section_c')}`),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_line')} WHERE section = 'C'`),
+    },
+    {
+      label: 'monthly notes',
+      expected:
+        (await count(
+          `SELECT COUNT(*) AS value FROM ${source('monthly_notes')} n
+           JOIN ${source('claim_monthly')} g ON g.id = n.monthlyGroupId`,
+        )) +
+        (await count(
+          `SELECT COUNT(*) AS value FROM ${source('claim_notes')} n
+           JOIN ${source('claims')} cl ON cl.id = n.claimId
+           JOIN ${source('claim_monthly')} g ON g.id = cl.claimMonthlyId`,
+        )),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_note')}`),
+    },
+    {
+      label: 'claim attachments',
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('claim_attachments')} a
+         JOIN ${source('claim_monthly')} g ON g.id = a.claimMonthlyId`,
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_attachment')}`),
+    },
+    {
+      label: 'payment receipts',
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('claim_receipts')} r
+         JOIN ${source('claim_monthly')} g ON g.id = r.monthlyGroupId`,
+      ),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('payment_receipt')}`),
+    },
+    {
+      label: 'legacy approval archive',
+      expected: await count(
+        `SELECT COUNT(*) AS value FROM ${source('claim_monthly')} g
+         WHERE g.managerId IS NOT NULL OR g.managerApprovedAt IS NOT NULL OR g.managerComment IS NOT NULL
+            OR g.payrollClerkId IS NOT NULL OR g.payrollClerkApprovedAt IS NOT NULL OR g.payrollClerkComment IS NOT NULL
+            OR g.payrollManagerId IS NOT NULL OR g.payrollManagerApprovedAt IS NOT NULL OR g.payrollManagerComment IS NOT NULL`,
+      ),
+      actual: await count(
+        `SELECT COUNT(*) AS value FROM ${target('monthly_claim_group')} WHERE legacy_approval IS NOT NULL`,
+      ),
+    },
+  );
+
+  for (const status of ['DRAFT', 'PENDING', 'PAYROLL_CLERK_APPROVED']) {
+    checks.push({
+      label: `group status ${status}`,
+      expected: await count(`SELECT COUNT(*) AS value FROM ${source('claim_monthly')} WHERE status = ?`, [status]),
+      actual: await count(`SELECT COUNT(*) AS value FROM ${target('monthly_claim_group')} WHERE status = ?`, [status]),
+    });
+  }
+
   for (const [field, sourceColumn] of [
     ['insured', 'insuredIC'],
     ['driver', 'insuredDriverIc'],
@@ -250,6 +343,30 @@ export async function runGates(
     `info ${'document id range'.padEnd(32)} ${String(documentRange?.min_id)}-${String(documentRange?.max_id)} (${String(documentRange?.ids)} ids)`,
   );
 
+  for (const [label, sourceTable, targetTable] of [
+    ['legacy_claim id integrity', 'claims', 'legacy_claim'],
+    ['monthly_group id integrity', 'claim_monthly', 'monthly_claim_group'],
+  ] as const) {
+    const rangeOf = async (table: string, schema: string) => {
+      const rows = (await pool.query<Array<{ min_id: number | bigint; max_id: number | bigint; ids: number | bigint }>>(
+        `SELECT MIN(id) AS min_id, MAX(id) AS max_id, COUNT(DISTINCT id) AS ids FROM \`${schema}\`.\`${table}\``,
+      )) as Array<{ min_id: number | bigint; max_id: number | bigint; ids: number | bigint }>;
+      return rows[0];
+    };
+    const expected = await rangeOf(sourceTable, config.sourceSchema);
+    const actual = await rangeOf(targetTable, config.targetSchema);
+    const same =
+      expected !== undefined &&
+      actual !== undefined &&
+      String(expected.min_id) === String(actual.min_id) &&
+      String(expected.max_id) === String(actual.max_id) &&
+      String(expected.ids) === String(actual.ids);
+    console.log(
+      `${same ? 'ok  ' : 'FAIL'} ${label.padEnd(32)} ${String(actual?.min_id)}-${String(actual?.max_id)} (${String(actual?.ids)} ids)`,
+    );
+    if (!same) failed = true;
+  }
+
   // G4: every legacy code maps to the agreed phase/work_state, and the stored code matches the source row.
   let stageMismatches = 0;
   for (const [stage, mapped] of Object.entries(LEGACY_STAGE_MAP)) {
@@ -287,6 +404,28 @@ export async function runGates(
     `${centsMatch ? 'ok  ' : 'FAIL'} ${'invoice total (2dp)'.padEnd(32)} ${targetCents.toFixed(2)} (expected ${sourceCents.toFixed(2)})`,
   );
   if (!centsMatch) failed = true;
+
+  const sourceClaimTotal = await count(
+    `SELECT COALESCE(SUM(${claimComponents}), 0) AS value FROM ${source('claims')} cl`,
+  );
+  const targetClaimTotal = await count(
+    `SELECT COALESCE(SUM(COALESCE(mileage, 0) + COALESCE(additional, 0) + COALESCE(sd_stamps, 0)
+       + COALESCE(medical_report, 0) + COALESCE(police_doc, 0) + COALESCE(jpj_doc, 0)
+       + COALESCE(misc, 0) + COALESCE(typing, 0)), 0) AS value FROM ${target('legacy_claim')}`,
+  );
+  const claimCentsMatch = Math.round(sourceClaimTotal * 100) === Math.round(targetClaimTotal * 100);
+  console.log(
+    `${claimCentsMatch ? 'ok  ' : 'FAIL'} ${'claim components (2dp)'.padEnd(32)} ${targetClaimTotal.toFixed(2)} (expected ${sourceClaimTotal.toFixed(2)})`,
+  );
+  if (!claimCentsMatch) failed = true;
+
+  const sourcePaid = await count(`SELECT COALESCE(SUM(paidAmount), 0) AS value FROM ${source('claim_monthly')}`);
+  const targetPaid = await count(`SELECT COALESCE(SUM(paid_amount), 0) AS value FROM ${target('monthly_claim_group')}`);
+  const paidMatch = Math.round(sourcePaid * 100) === Math.round(targetPaid * 100);
+  console.log(
+    `${paidMatch ? 'ok  ' : 'FAIL'} ${'monthly paid total (2dp)'.padEnd(32)} ${targetPaid.toFixed(2)} (expected ${sourcePaid.toFixed(2)})`,
+  );
+  if (!paidMatch) failed = true;
 
   const nonMigrationEvents = await count(
     `SELECT COUNT(*) AS value FROM ${target('casefile_event')} WHERE source <> 'MIGRATION'`,

@@ -16,6 +16,7 @@ do-client-v3/
 # Runtime data
 uploads/
 docs-files/
+data/
 *.log
 logs/
 

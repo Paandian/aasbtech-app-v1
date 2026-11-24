@@ -461,3 +461,22 @@ action can create the real assignment. The active row is marked with `active_key
 **Cost to reverse.** The missing history cannot be recovered from V3; it would have to come from logs or email. If the
 business needs a BRANCH holder immediately after cutover, the migration can add one from an agreed rule (for example the
 branch clerk in `user_branches`) in a small follow-up step; the assignment service treats it like any other row.
+
+---
+
+## 26. Claim notes become monthly notes; group approvals are archived as JSON
+
+**Decision.** V3 `monthly_notes` and `claim_notes` both load into `monthly_claim_note`. A claim note is attached to the
+monthly group its claim belongs to, so its author, text and timestamp survive but its specific claim pointer does not.
+The manager/payroll ids, approval timestamps and comments on `claim_monthly` are stored verbatim in
+`monthly_claim_group.legacy_approval` (JSON) for the seven groups that have them.
+
+**Why.** V4 has one note table, at group level. Dropping 238 claim comments because the target is coarser would lose
+business text; attaching them to the group keeps the conversation in the right month. The group-level approval columns
+have no V4 equivalent because the new workflow records its own audit, but only seven historical groups use them, so a
+small JSON archive preserves the facts without adding nine mostly-null columns. The original `claim_notes` and
+`claim_monthly` rows remain in the V3 archive for the retention period.
+
+**Cost to reverse.** If claim-level notes return, add `claim_id` to `monthly_claim_note` and backfill from `v3_raw`
+while the V3 archive exists; the text, author and time are already in place. If the approval fields become first-class,
+promote them from `legacy_approval` with a normal migration and drop the JSON column.

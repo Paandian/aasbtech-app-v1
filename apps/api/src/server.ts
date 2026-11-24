@@ -1,6 +1,7 @@
 import './env-file.js';
 
 import { createApp } from './app.js';
+import { createLogMailer } from './auth/mailer.js';
 import { createAuthService } from './auth/service.js';
 import { authSettingsFromEnv } from './auth/settings.js';
 import { env } from './config.js';
@@ -9,7 +10,8 @@ import { logger } from './logger.js';
 
 const prisma = createPrismaClient();
 const authSettings = authSettingsFromEnv(env);
-const auth = createAuthService({ prisma, logger, settings: authSettings });
+const mailer = createLogMailer(logger);
+const auth = createAuthService({ prisma, logger, settings: authSettings, mailer });
 const app = createApp({ prisma, logger, auth: { service: auth, settings: authSettings } });
 
 const server = app.listen(env.PORT, () => {

@@ -1,8 +1,9 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { Logger } from 'pino';
 
-/** The auth events required by srs/03-functional-spec/01 "Requirements for V4" item 8. */
-export type AuditAction = 'AUTH_SIGNIN' | 'AUTH_FAILED' | 'AUTH_LOGOUT' | 'AUTH_RESET';
+/** The auth events required by srs/03-functional-spec/01 "Requirements for V4" item 8, plus the two account events. */
+export type AuditAction =
+  'AUTH_SIGNIN' | 'AUTH_FAILED' | 'AUTH_LOGOUT' | 'AUTH_RESET' | 'AUTH_PASSWORD_CHANGED' | 'AUTH_MFA_ENABLED';
 
 export type AuditEvent = {
   tenant_id: bigint;

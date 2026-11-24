@@ -20,6 +20,10 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
 
+  /** Where reset links point. The web client owns /reset; the API only mints the token. */
+  APP_WEB_URL: z.url().default('http://localhost:5173'),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1_440).default(30),
+
   /** AES-256-GCM key (32 bytes, base64). Seals TOTP secrets now and NRIC values from P5-02. */
   APP_ENCRYPTION_KEY: z.string().refine((value) => {
     try {

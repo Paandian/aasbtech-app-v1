@@ -194,7 +194,7 @@ ok    sql_mode has STRICT_TRANS_TABLES yes
 ok    time_zone                +00:00
 ok    lower_case_table_names   0
 ok    utf8mb4 round-trip       ä
-info  tables in schema         42
+info  tables in schema         44
 
 parity check passed
 ```

@@ -3,16 +3,15 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 3 in progress** — P3-01 … P3-11 (core session) complete (scaffold, schema, seed, contracts, API skeleton,
-permissions and row scope, sign-in/refresh/logout). Implementation state, task board and known gaps:
-**`docs/progress.md`**.
+**Status: Phase 3 in progress** — P3-01 … P3-11 complete (scaffold, schema, seed, contracts, API skeleton, permissions
+and row scope, authentication and sessions). Implementation state, task board and known gaps: **`docs/progress.md`**.
 
 |                         |                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
 | V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
 | V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | Finish P3-11 — password change/reset and optional TOTP                               |
+| Next task               | P3-12 — worker process, outbox poller with `SKIP LOCKED`, `job_run`                  |
 | Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
 
 ## Stack

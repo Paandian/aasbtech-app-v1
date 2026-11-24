@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-24
-**Status:** Phase 3 in progress. P3-01 … P3-11 (core session) complete; password reset and TOTP remain.
+**Status:** Phase 3 in progress. P3-01 … P3-11 complete; P3-12 next.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -37,15 +37,16 @@ resolution mechanism that behaves identically in tsc, Vite and Node.
 
 **Deviations from `to-be/00`, all recorded in `docs/decisions.md`:** no `CHECK` constraints, no generated
 `active_key` (plain unique column maintained by the assignment service), no stored claim `total`, `snake_case` fields,
-no FK on actor columns, three added tables (`idempotency_key`, `migration_issue`, `legacy_claim`).
+no FK on actor columns, five added tables (`idempotency_key`, `migration_issue`, `legacy_claim`, `password_reset_token`,
+`mfa_recovery_code`).
 
 ### API
 
-| Task                        | Evidence                                                                                                                                                          |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P3-09 skeleton              | `apps/api/src/app.ts` (factory), `server.ts`, `config.ts`, `logger.ts`, `http/`; `/healthz`, `/readyz`; 404 and errors in the standard envelope with a request id |
-| P3-10 permissions and scope | `auth/context.ts`, `auth/authenticate.ts`, `auth/require-permission.ts`, `scope/casefile-scope.ts`; 18 unit/integration tests                                     |
-| P3-11 session (core)        | `auth/{tokens,password,refresh-token,cookies,audit,service,routes}.ts`, `crypto/secret-box.ts`; 57 tests; live sign-in, rotation, reuse and logout verified       |
+| Task                        | Evidence                                                                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-09 skeleton              | `apps/api/src/app.ts` (factory), `server.ts`, `config.ts`, `logger.ts`, `http/`; `/healthz`, `/readyz`; 404 and errors in the standard envelope with a request id                                                    |
+| P3-10 permissions and scope | `auth/context.ts`, `auth/authenticate.ts`, `auth/require-permission.ts`, `scope/casefile-scope.ts`; 18 unit/integration tests                                                                                        |
+| P3-11 session and account   | `auth/{tokens,password,refresh-token,cookies,audit,service,routes,totp,recovery-codes,mailer}.ts`, `crypto/secret-box.ts`; 87 tests; live sign-in, rotation, reuse, logout, change-password, reset and TOTP verified |
 
 Verified behaviour of P3-09 by live request: `GET /api/v1/nope` → `404 {"error":{"code":"NOT_FOUND",...},"request_id":"…"}`
 with the same id in the `x-request-id` header; `/readyz` → `{"status":"ready","checks":{"db":"ok"}}`.
@@ -54,33 +55,40 @@ P3-10 verified by tests: a caller without the permission gets `403 FORBIDDEN`; n
 with no branch resolves to **match nothing** rather than everything; scope is computed from permissions only — the
 function has no access to the request.
 
-P3-11 core verified by live requests against the portable server: sign-in returns the session payload and an `httpOnly`
-cookie; a valid token reaches the 404 handler (`/api/v1/nope`), a bad one gets `401`; rotation creates a second row in
-the same family; replaying the rotated cookie returns `401` and revokes the family, so the newest cookie stops working
-too; logout returns `204` and the family's tokens fail afterwards. `audit_event` holds `AUTH_FAILED`, `AUTH_SIGNIN` and
-`AUTH_LOGOUT` rows; the seeded admin hash is `$2b$10$`.
+P3-11 verified by live requests against the portable server:
+
+- **Session:** sign-in returns the payload and an `httpOnly` cookie; a valid token reaches the 404 handler, a bad one gets
+  `401`; rotation adds a row to the same family; replaying a rotated cookie returns `401` and revokes the family, so the
+  newest cookie stops working; logout returns `204`.
+- **Change password:** the current family survives, a second signed-in family is revoked, and the new hash verifies.
+- **Reset:** the mailed link is stored only as a hash, works once, revokes every session, and a replay returns `400`.
+- **TOTP:** enrolment returns a sealed secret and an `otpauth://` URI; the wrong code is rejected; confirming enables
+  MFA and returns ten recovery codes; sign-in without a code returns `401 MFA_REQUIRED`; a TOTP code and a recovery
+  code each work, and a reused recovery code is rejected.
+- `audit_event` holds `AUTH_SIGNIN`, `AUTH_FAILED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_CHANGED`, `AUTH_RESET` and
+  `AUTH_MFA_ENABLED`; the seeded admin hash is `$2b$10$`.
 
 ---
 
 ## 2. Task board (Phase 3)
 
-| ID    | Task                                                         | Status                                           |
-| ----- | ------------------------------------------------------------ | ------------------------------------------------ |
-| P3-01 | Create the monorepo                                          | done                                             |
-| P3-02 | pnpm workspaces                                              | done                                             |
-| P3-03 | TypeScript base config                                       | done                                             |
-| P3-04 | ESLint + Prettier + import order                             | done                                             |
-| P3-05 | `prisma/schema.prisma`                                       | done                                             |
-| P3-06 | First migration                                              | done                                             |
-| P3-07 | Idempotent seed                                              | done                                             |
-| P3-08 | `packages/contracts`                                         | done                                             |
-| P3-09 | API skeleton                                                 | done                                             |
-| P3-10 | Permission middleware + scope resolver                       | done                                             |
-| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | **core done**; reset, change-password, TOTP next |
-| P3-12 | Worker + outbox poller + `job_run`                           | not started                                      |
-| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | not started                                      |
-| P3-14 | CI                                                           | not started (Vitest already wired)               |
-| P3-15 | Staging deploy script                                        | not started                                      |
+| ID    | Task                                                         | Status                             |
+| ----- | ------------------------------------------------------------ | ---------------------------------- |
+| P3-01 | Create the monorepo                                          | done                               |
+| P3-02 | pnpm workspaces                                              | done                               |
+| P3-03 | TypeScript base config                                       | done                               |
+| P3-04 | ESLint + Prettier + import order                             | done                               |
+| P3-05 | `prisma/schema.prisma`                                       | done                               |
+| P3-06 | First migration                                              | done                               |
+| P3-07 | Idempotent seed                                              | done                               |
+| P3-08 | `packages/contracts`                                         | done                               |
+| P3-09 | API skeleton                                                 | done                               |
+| P3-10 | Permission middleware + scope resolver                       | done                               |
+| P3-11 | Auth: signin, refresh rotation, logout, reset, optional TOTP | done                               |
+| P3-12 | Worker + outbox poller + `job_run`                           | **next**                           |
+| P3-13 | Web shell (Vite, Vue 3, Pinia, TanStack Query, login)        | not started                        |
+| P3-14 | CI                                                           | not started (Vitest already wired) |
+| P3-15 | Staging deploy script                                        | not started                        |
 
 Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
@@ -88,7 +96,7 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds twelve decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds fourteen decisions with alternatives and reversal cost. The ones that will surprise a reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -133,12 +141,10 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **P3-11** — JWT access tokens, refresh rotation in `refresh_token`, logout, password reset, optional TOTP; wire
-   `authenticate()` into `createApp` and protect `/api/v1`.
-2. **P3-12** — worker process, outbox poller with `SKIP LOCKED`, `job_run` history.
-3. **P3-13** — web shell: Vite, Pinia, TanStack Query, login screen, route guard. The design language is taken from
+1. **P3-12** — worker process, outbox poller with `SKIP LOCKED`, `job_run` history.
+2. **P3-13** — web shell: Vite, Pinia, TanStack Query, login screen, route guard. The design language is taken from
    `Resources/interfere-design-md-full.md`; an HTML mockup precedes the Vue port.
-4. **P3-14 / P3-15** — CI and the staging deploy script.
+3. **P3-14 / P3-15** — CI and the staging deploy script.
 
 ---
 
@@ -161,8 +167,10 @@ creates that development account once, with the `super_admin` role. Leave them u
 ## 8. Known gaps
 
 - No CI yet; everything above is verified locally (P3-14).
-- **P3-11 remainder:** change-password, forgot/reset (needs a new reset-token table and migration; no mailer exists yet)
-  and TOTP enrolment/recovery codes. Accounts with `mfa_enabled` are refused sign-in until that lands.
+- Password-reset mail uses the log mailer: the link is written to the API log, not sent. Replace `createLogMailer` with
+  an SMTP implementation before staging (P3-15); the `Mailer` interface is the seam.
+- MFA can be enabled and used, but there is no disable or re-enrol endpoint in the contract. Clearing `mfa_enabled`,
+  `mfa_secret_enc` and the recovery rows is a manual admin action until account administration exists.
 - Rate limiting is account lockout only (5 failures, 15 minutes). A per-IP limiter needs shared state and belongs with
   the P3-14 deployment work, not an in-memory per-process map.
 - **No session/profile endpoint.** `/auth/refresh` returns an access token but not the user, so after a full page reload
@@ -177,40 +185,40 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-24):** P3-01 … P3-11 core session done. `pnpm typecheck`, `pnpm lint`, `pnpm test`
-(57 tests), `pnpm build` green. Sign-in, rotation, reuse detection, logout, lockout and audit verified live against the
-portable server. Decisions 10–12 in `docs/decisions.md` record the session design, bcrypt choice and encryption key.
+**State at handoff (2026-11-24):** P3-01 … P3-11 done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (87 tests),
+`pnpm build` green. Sign-in, rotation, reuse detection, logout, lockout, change-password, reset and TOTP verified live
+against the portable server. Decisions 10–14 record the session design, bcrypt, encryption key, reset links and TOTP.
 
-### Next: finish P3-11
+### First task: P3-12 — worker + outbox
 
 Already in place:
 
-- `createAuthService` (`auth/service.ts`) returns the token pair, rotates refresh tokens in a transaction and revokes
-  families on reuse. `auth/routes.ts` owns the cookie; `auth/settings.ts` reads lifetimes from env.
-- `authenticate(prisma, verify)` is mounted for `/api/v1`; `TOKEN_EXPIRED` is distinguished from `UNAUTHENTICATED`.
-- `crypto/secret-box.ts` is tested and ready for `mfa_secret_enc` and `nric_enc`.
-- `ChangePasswordRequestSchema` already exists in `packages/contracts/src/auth.ts`.
+- `notification` is the outbox: `channel` (`EMAIL` | `BELL`), `status` (`QUEUED` | `SENDING` | `SENT` | `FAILED` |
+  `READ`), `attempts`, `last_error`, `scheduled_at`, `sent_at`.
+- `job_run` exists (schema) and is not written by anything yet.
+- `createPrismaClient`, `logger`, `env` and the `Mailer` interface are process-agnostic and reusable. `server.ts`
+  shows the shutdown shape to copy.
+- `createApp` is independent of `listen`, so the worker does not import HTTP.
 
-Remaining, in order:
+Requirements (`srs/to-be/01` "Processes", `to-be/02` "Jobs"):
 
-1. **Change password** (`POST /auth/password/change`, signed in): verify the current password, hash the new one, set
-   `password_changed_at`, and revoke refresh-token families other than the current one.
-2. **Forgot/reset** (`POST /auth/password/forgot`, `/reset`): add a `password_reset_token` table (hashed token, expiry,
-   `used_at`) via `pnpm db:migration`; single use; a `Mailer` interface whose development implementation logs the link;
-   `AUTH_RESET` audit row.
-3. **TOTP** (`POST /auth/mfa/enrol`, `/verify`): seal the secret with `secret-box` (context `mfa:<user_id>`), return an
-   `otpauth://` URL, require the code before enabling, and add recovery codes as the SRS requires. Replace the current
-   `BUSINESS_RULE_VIOLATION` guard in `signIn` with the challenge.
-4. Per-IP rate limiting in the P3-14 pass.
+- One worker process, single concurrency; PM2 in production. A restart resumes; nothing lives only in memory.
+- Claim due rows with `SELECT … FOR UPDATE SKIP LOCKED`, mark `SENDING`, then `SENT` or `FAILED` with `attempts` and
+  backoff. At-least-once, deduplicated by `notification.id`.
+- Every scheduled job writes `job_run` with counts and errors, so "did it run?" has an answer.
+- Graceful shutdown on `SIGINT`/`SIGTERM`; the `/readyz` heartbeat comes with P3-14.
+
+Decisions to confirm and record before coding: polling interval and batch size, retry/backoff policy, whether EMAIL is a
+log-only sender until P3-15 (there is still no SMTP), and the exact claim SQL (`$queryRaw`).
 
 ### Rules that must not break
 
 - Never compare role names; check a permission.
 - Never read scope, roles or user id from the query string or body.
-- Refresh tokens are stored hashed, never in plaintext, and never logged (pino already redacts the cookie header).
+- Refresh tokens, reset tokens and recovery codes are stored hashed, never in plaintext, and never logged.
 - The refresh cookie is `httpOnly`; access tokens stay in client memory, never `localStorage`.
 
 ### Then
 
-P3-12 worker + outbox → P3-13 web shell (design language from `Resources/interfere-design-md-full.md`, HTML mockup
-before the Vue port) → P3-14 CI → P3-15 staging deploy.
+P3-13 web shell (design language from `Resources/interfere-design-md-full.md`, HTML mockup before the Vue port) →
+P3-14 CI → P3-15 staging deploy.

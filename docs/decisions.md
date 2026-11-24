@@ -87,11 +87,13 @@ components in SQL, which is one expression, not a maintenance burden.
 
 ## 5. Tables added beyond `srs/to-be/00`
 
-| Table             | Source                       | Why it exists                                                                                                                                               |
-| ----------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idempotency_key` | `to-be/02` idempotency rule  | The contract requires `Idempotency-Key` on transitions, uploads and payments and says the key and response are stored for 24 hours. No table was specified. |
-| `migration_issue` | `to-be/03` quarantine        | Specified as a table in the migration plan but absent from the data model. Needed by P4-11/P4-15.                                                           |
-| `legacy_claim`    | `to-be/00` migration mapping | Named as the archive target for the 41,616 V3 `claims` rows; columns mirror `db:claims`.                                                                    |
+| Table                  | Source                                | Why it exists                                                                                                                                               |
+| ---------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idempotency_key`      | `to-be/02` idempotency rule           | The contract requires `Idempotency-Key` on transitions, uploads and payments and says the key and response are stored for 24 hours. No table was specified. |
+| `migration_issue`      | `to-be/03` quarantine                 | Specified as a table in the migration plan but absent from the data model. Needed by P4-11/P4-15.                                                           |
+| `legacy_claim`         | `to-be/00` migration mapping          | Named as the archive target for the 41,616 V3 `claims` rows; columns mirror `db:claims`.                                                                    |
+| `password_reset_token` | `03-functional-spec/01` requirement 6 | Single-use reset/activation tokens were required but no table was specified. Hash, expiry and `used_at` live here.                                          |
+| `mfa_recovery_code`    | `03-functional-spec/01` requirement 7 | Recovery codes were required but no table was specified. One hashed, single-use row per code.                                                               |
 
 `legacy_claim` has no foreign keys and no relations on purpose: the source contains an orphan `caseId`, and the archive's
 job is to preserve rows, not to repair them.
@@ -222,3 +224,42 @@ and keeping the key out of the database is the point.
 
 **Cost to reverse.** Re-encrypt rows under the new key/format using the embedded version; nothing else reads the
 ciphertext. Moving to per-purpose keys keeps the same storage format with a different prefix.
+
+---
+
+## 13. Password reset is a hashed, single-use link
+
+**Decision.** `POST /auth/password/forgot` always answers 204 and only does work for an active account. It mints a
+32-byte token, stores its SHA-256 in `password_reset_token` with a 30-minute expiry (`PASSWORD_RESET_TTL_MINUTES`), marks
+any older unused token used, and hands the link to a `Mailer`. `POST /auth/password/reset` consumes the token with a
+conditional update, sets the new hash, clears lockout state and revokes every refresh family. Reuse or expiry answers
+`400 INVALID_REQUEST`. The development `Mailer` logs the link; SMTP is wired at P3-15.
+
+**Why.** V3's AUTH-06 defect was a reset token that survived use, and AUTH-04 was an unthrottled reset endpoint that
+also enumerated accounts. A 204 in every case removes the second problem; the conditional `used_at` update removes the
+first even under two concurrent requests. Hashing the token means a database dump cannot be used to take over accounts.
+Setting a password is also the recovery path for a compromised account, so it ends every session rather than keeping
+any of them.
+
+**Cost to reverse.** Replace `createLogMailer` in `server.ts` with an SMTP implementation; the service and table do not
+change. Shortening or lengthening the window is one environment variable.
+
+---
+
+## 14. TOTP with single-use recovery codes
+
+**Decision.** Use `otplib` 13 (ESM, no native dependency) for RFC 6238 TOTP: SHA-1, six digits, 30-second steps, one
+step of tolerance either side. The secret is sealed with the decision-12 key using the context `mfa:<user_id>`. Enrolment
+stores the secret but leaves `mfa_enabled` false until a code is confirmed; confirmation returns ten recovery codes,
+stored hashed in `mfa_recovery_code`, each usable once. A TOTP-enabled sign-in without a code answers
+`401 MFA_REQUIRED` — the one error code added to the contract for this feature — and the client resubmits with
+`totp_code` or `recovery_code`.
+
+**Why.** TOTP is what the SRS names (`AUTH-10`), and the one-step window is what Google Authenticator, Authy and
+1Password expect. Keeping `mfa_enabled` false during enrolment means an abandoned enrolment cannot lock a user out. A
+single error code is needed so the client knows to show the code field without revealing whether the password was right;
+`INVALID_CREDENTIALS` still covers a wrong code. Recovery codes are separate hashed rows because the SRS requires them
+and a compromised authenticator is otherwise a permanent lockout.
+
+**Cost to reverse.** Swap the issuer/digits/period in `auth/totp.ts` (existing secrets would need re-enrolment). Removing
+`MFA_REQUIRED` is a client-visible contract change, so it waits for a major version.

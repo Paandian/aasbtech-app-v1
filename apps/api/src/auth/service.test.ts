@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { hashPassword } from './password.js';
+import { createSecretBox } from '../crypto/secret-box.js';
+
+import { generatePasswordResetToken, hashPasswordResetToken } from './password-reset-token.js';
+import { hashPassword, verifyPassword } from './password.js';
+import { hashRecoveryCode } from './recovery-codes.js';
 import { hashRefreshToken } from './refresh-token.js';
 import { createAuthService } from './service.js';
+import { createTotpSecret, totpCode } from './totp.js';
 
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { Mailer } from './mailer.js';
 import type { RequestContext } from './service.js';
 import type { AuthSettings } from './settings.js';
 import type { Logger } from 'pino';
@@ -21,7 +27,12 @@ const settings: AuthSettings = {
   refreshCookieName: 'aasb_refresh',
   refreshCookiePath: '/api/v1/auth',
   secureCookies: false,
+  appEncryptionKey: Buffer.alloc(32, 5).toString('base64'),
+  webUrl: 'http://localhost:5173',
+  passwordResetTtlMinutes: 30,
 };
+
+const secretBox = createSecretBox(settings.appEncryptionKey);
 
 const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() } as unknown as Logger;
 
@@ -31,10 +42,13 @@ type FakeUser = {
   id: bigint;
   tenant_id: bigint;
   username: string;
+  email: string;
   full_name: string;
   password_hash: string;
+  password_changed_at: Date | null;
   is_active: boolean;
   mfa_enabled: boolean;
+  mfa_secret_enc: string | null;
   locked_until: Date | null;
   failed_attempts: number;
   last_seen_at: Date | null;
@@ -54,15 +68,33 @@ type FakeToken = {
   ip: string | null;
 };
 
+type FakeResetToken = {
+  id: bigint;
+  user_id: bigint;
+  token_hash: string;
+  expires_at: Date;
+  used_at: Date | null;
+};
+
+type FakeRecoveryCode = {
+  id: bigint;
+  user_id: bigint;
+  code_hash: string;
+  used_at: Date | null;
+};
+
 async function makeUser(overrides: Partial<FakeUser> = {}): Promise<FakeUser> {
   return {
     id: 7n,
     tenant_id: 1n,
     username: 'manager',
+    email: 'manager@aasb.local',
     full_name: 'Manager',
     password_hash: await hashPassword('correct-password'),
+    password_changed_at: null,
     is_active: true,
     mfa_enabled: false,
+    mfa_secret_enc: null,
     locked_until: null,
     failed_attempts: 0,
     last_seen_at: null,
@@ -97,11 +129,40 @@ function makeToken(userId: bigint, plain: string, overrides: Partial<FakeToken> 
   };
 }
 
+function makeResetToken(userId: bigint, token: string, overrides: Partial<FakeResetToken> = {}): FakeResetToken {
+  return {
+    id: 1n,
+    user_id: userId,
+    token_hash: hashPasswordResetToken(token),
+    expires_at: new Date(NOW.getTime() + 30 * 60 * 1000),
+    used_at: null,
+    ...overrides,
+  };
+}
+
+function matchesFamily(rowFamily: string, whereFamily: unknown): boolean {
+  if (whereFamily === undefined) return true;
+  if (typeof whereFamily === 'string') return rowFamily === whereFamily;
+  if (typeof whereFamily === 'object' && whereFamily !== null && 'not' in whereFamily) {
+    return rowFamily !== (whereFamily as { not: string }).not;
+  }
+  return true;
+}
+
 /** Only the queries the service makes. A real database would add nothing these rules depend on. */
-function makeFake(user: FakeUser | null, initialTokens: FakeToken[] = []) {
+function makeFake(
+  user: FakeUser | null,
+  initialTokens: FakeToken[] = [],
+  initialResetTokens: FakeResetToken[] = [],
+  initialRecoveryCodes: FakeRecoveryCode[] = [],
+) {
   const tokens = [...initialTokens];
+  const resetTokens = [...initialResetTokens];
+  const recoveryCodes = [...initialRecoveryCodes];
   const audits: Array<Record<string, unknown>> = [];
-  let nextId = tokens.reduce((max, token) => (token.id > max ? token.id : max), 0n) + 1n;
+  let nextTokenId = tokens.reduce((max, token) => (token.id > max ? token.id : max), 0n) + 1n;
+  let nextResetId = resetTokens.reduce((max, token) => (token.id > max ? token.id : max), 0n) + 1n;
+  let nextRecoveryId = recoveryCodes.reduce((max, code) => (code.id > max ? code.id : max), 0n) + 1n;
 
   const prisma = {
     user: {
@@ -116,6 +177,10 @@ function makeFake(user: FakeUser | null, initialTokens: FakeToken[] = []) {
         }
         if ('locked_until' in data) user.locked_until = data['locked_until'] as Date | null;
         if (data['last_seen_at'] instanceof Date) user.last_seen_at = data['last_seen_at'];
+        if (typeof data['password_hash'] === 'string') user.password_hash = data['password_hash'];
+        if (data['password_changed_at'] instanceof Date) user.password_changed_at = data['password_changed_at'];
+        if ('mfa_secret_enc' in data) user.mfa_secret_enc = data['mfa_secret_enc'] as string | null;
+        if (typeof data['mfa_enabled'] === 'boolean') user.mfa_enabled = data['mfa_enabled'];
         return { failed_attempts: user.failed_attempts };
       }),
     },
@@ -126,8 +191,8 @@ function makeFake(user: FakeUser | null, initialTokens: FakeToken[] = []) {
         return { ...row, user: { tenant_id: user.tenant_id, is_active: user.is_active, deleted_at: user.deleted_at } };
       }),
       create: vi.fn(async ({ data }: { data: Omit<FakeToken, 'id' | 'revoked_at' | 'replaced_by_id'> }) => {
-        const row: FakeToken = { id: nextId, revoked_at: null, replaced_by_id: null, ...data };
-        nextId += 1n;
+        const row: FakeToken = { id: nextTokenId, revoked_at: null, replaced_by_id: null, ...data };
+        nextTokenId += 1n;
         tokens.push(row);
         return row;
       }),
@@ -142,13 +207,49 @@ function makeFake(user: FakeUser | null, initialTokens: FakeToken[] = []) {
           where,
           data,
         }: {
-          where: { family_id?: string; revoked_at?: Date | null; id?: bigint };
+          where: { family_id?: string | { not: string }; revoked_at?: Date | null; id?: bigint; user_id?: bigint };
           data: Partial<FakeToken>;
         }) => {
           let count = 0;
           for (const row of tokens) {
-            if (where.family_id !== undefined && row.family_id !== where.family_id) continue;
+            if (!matchesFamily(row.family_id, where.family_id)) continue;
             if (where.revoked_at === null && row.revoked_at !== null) continue;
+            if (where.id !== undefined && row.id !== where.id) continue;
+            if (where.user_id !== undefined && row.user_id !== where.user_id) continue;
+            Object.assign(row, data);
+            count += 1;
+          }
+          return { count };
+        },
+      ),
+    },
+    passwordResetToken: {
+      create: vi.fn(async ({ data }: { data: Omit<FakeResetToken, 'id' | 'used_at'> }) => {
+        const row: FakeResetToken = { id: nextResetId, used_at: null, ...data };
+        nextResetId += 1n;
+        resetTokens.push(row);
+        return row;
+      }),
+      findUnique: vi.fn(async ({ where }: { where: { token_hash: string } }) => {
+        const row = resetTokens.find((token) => token.token_hash === where.token_hash);
+        if (!row || !user) return null;
+        return {
+          ...row,
+          user: { tenant_id: user.tenant_id, password_hash: user.password_hash, deleted_at: user.deleted_at },
+        };
+      }),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { user_id?: bigint; used_at?: Date | null; id?: bigint };
+          data: Partial<FakeResetToken>;
+        }) => {
+          let count = 0;
+          for (const row of resetTokens) {
+            if (where.user_id !== undefined && row.user_id !== where.user_id) continue;
+            if (where.used_at === null && row.used_at !== null) continue;
             if (where.id !== undefined && row.id !== where.id) continue;
             Object.assign(row, data);
             count += 1;
@@ -157,22 +258,68 @@ function makeFake(user: FakeUser | null, initialTokens: FakeToken[] = []) {
         },
       ),
     },
+    mfaRecoveryCode: {
+      createMany: vi.fn(async ({ data }: { data: Array<{ user_id: bigint; code_hash: string }> }) => {
+        for (const row of data) {
+          recoveryCodes.push({ id: nextRecoveryId, used_at: null, ...row });
+          nextRecoveryId += 1n;
+        }
+        return { count: data.length };
+      }),
+      findFirst: vi.fn(
+        async ({ where }: { where: { user_id: bigint; code_hash: string; used_at: null } }) =>
+          recoveryCodes.find(
+            (code) =>
+              code.user_id === where.user_id &&
+              code.code_hash === where.code_hash &&
+              (where.used_at !== null || code.used_at === null),
+          ) ?? null,
+      ),
+      update: vi.fn(async ({ where, data }: { where: { id: bigint }; data: Partial<FakeRecoveryCode> }) => {
+        const row = recoveryCodes.find((code) => code.id === where.id);
+        if (!row) throw new Error('recovery code not found');
+        Object.assign(row, data);
+        return row;
+      }),
+      deleteMany: vi.fn(async ({ where }: { where: { user_id: bigint } }) => {
+        const kept = recoveryCodes.filter((code) => code.user_id !== where.user_id);
+        const count = recoveryCodes.length - kept.length;
+        recoveryCodes.length = 0;
+        recoveryCodes.push(...kept);
+        return { count };
+      }),
+    },
     auditEvent: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         audits.push(data);
         return data;
       }),
     },
-    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    $transaction: vi.fn(async (arg: unknown) => {
+      if (typeof arg === 'function') return (arg as (tx: unknown) => Promise<unknown>)(prisma);
+      if (Array.isArray(arg)) return Promise.all(arg);
+      throw new Error('unsupported transaction form');
+    }),
   };
 
-  return { prisma: prisma as unknown as PrismaClient, tokens, audits };
+  return { prisma: prisma as unknown as PrismaClient, tokens, resetTokens, recoveryCodes, audits };
 }
 
-function serviceFor(user: FakeUser | null, tokens: FakeToken[] = []) {
-  const fake = makeFake(user, tokens);
-  const service = createAuthService({ prisma: fake.prisma, logger, settings, now: () => NOW });
-  return { service, ...fake };
+function serviceFor(
+  user: FakeUser | null,
+  tokens: FakeToken[] = [],
+  resetTokens: FakeResetToken[] = [],
+  recoveryCodes: FakeRecoveryCode[] = [],
+) {
+  const fake = makeFake(user, tokens, resetTokens, recoveryCodes);
+  const mails: Array<{ to: string; link: string }> = [];
+  const mailer: Mailer = {
+    sendPasswordReset: vi.fn(async (to: string, link: string) => {
+      mails.push({ to, link });
+    }),
+  };
+  const service = createAuthService({ prisma: fake.prisma, logger, settings, mailer, now: () => NOW });
+  return { service, ...fake, mails };
 }
 
 describe('sign in', () => {
@@ -241,10 +388,7 @@ describe('sign in', () => {
 
     await expect(
       service.signIn({ email: 'manager@aasb.local', password: 'correct-password' }, context),
-    ).rejects.toMatchObject({
-      code: 'RATE_LIMITED',
-      status: 429,
-    });
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
   });
 
   it('refuses an inactive account with the same generic answer', async () => {
@@ -253,11 +397,64 @@ describe('sign in', () => {
 
     await expect(
       service.signIn({ email: 'manager@aasb.local', password: 'correct-password' }, context),
-    ).rejects.toMatchObject({
-      code: 'INVALID_CREDENTIALS',
-    });
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
     expect(tokens).toHaveLength(0);
     expect(audits).toContainEqual(expect.objectContaining({ action: 'AUTH_FAILED', after: { reason: 'inactive' } }));
+  });
+
+  it('asks for a second factor before signing in a TOTP user in', async () => {
+    const secret = createTotpSecret();
+    const user = await makeUser({ mfa_enabled: true, mfa_secret_enc: secretBox.seal(secret, 'mfa:7') });
+    const { service } = serviceFor(user);
+
+    await expect(
+      service.signIn({ email: 'manager@aasb.local', password: 'correct-password' }, context),
+    ).rejects.toMatchObject({ code: 'MFA_REQUIRED', status: 401 });
+  });
+
+  it('signs in with a valid TOTP code', async () => {
+    const secret = createTotpSecret();
+    const user = await makeUser({ mfa_enabled: true, mfa_secret_enc: secretBox.seal(secret, 'mfa:7') });
+    const { service } = serviceFor(user);
+
+    const result = await service.signIn(
+      { email: 'manager@aasb.local', password: 'correct-password', totp_code: await totpCode(secret) },
+      context,
+    );
+
+    expect(result.user.id).toBe(7);
+  });
+
+  it('accepts a recovery code once and rejects it the second time', async () => {
+    const secret = createTotpSecret();
+    const code = 'ABCDE-FGHIJ';
+    const user = await makeUser({ mfa_enabled: true, mfa_secret_enc: secretBox.seal(secret, 'mfa:7') });
+    const { service, recoveryCodes } = serviceFor(
+      user,
+      [],
+      [],
+      [{ id: 1n, user_id: user.id, code_hash: hashRecoveryCode(code), used_at: null }],
+    );
+
+    await expect(
+      service.signIn({ email: 'manager@aasb.local', password: 'correct-password', recovery_code: code }, context),
+    ).resolves.toBeTruthy();
+    expect(recoveryCodes[0]?.used_at).toEqual(NOW);
+
+    await expect(
+      service.signIn({ email: 'manager@aasb.local', password: 'correct-password', recovery_code: code }, context),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+  });
+
+  it('counts a wrong second factor as a failed attempt', async () => {
+    const secret = createTotpSecret();
+    const user = await makeUser({ mfa_enabled: true, mfa_secret_enc: secretBox.seal(secret, 'mfa:7') });
+    const { service } = serviceFor(user);
+
+    await expect(
+      service.signIn({ email: 'manager@aasb.local', password: 'correct-password', totp_code: '000000' }, context),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(user.failed_attempts).toBe(1);
   });
 });
 
@@ -344,5 +541,151 @@ describe('logout', () => {
     await expect(service.logout('unknown', context)).resolves.toBeUndefined();
     expect(tokens).toHaveLength(0);
     expect(audits).toHaveLength(0);
+  });
+});
+
+describe('change password', () => {
+  it('rejects the wrong current password', async () => {
+    const user = await makeUser();
+    const { service } = serviceFor(user);
+    const before = user.password_hash;
+
+    await expect(
+      service.changePassword(user.id, { current_password: 'nope', new_password: 'brand-new-password' }, null, context),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(user.password_hash).toBe(before);
+  });
+
+  it('rejects a new password equal to the current one', async () => {
+    const user = await makeUser();
+    const { service } = serviceFor(user);
+
+    await expect(
+      service.changePassword(
+        user.id,
+        { current_password: 'correct-password', new_password: 'correct-password' },
+        null,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'BUSINESS_RULE_VIOLATION' });
+  });
+
+  it('stores a new hash, keeps the current family and revokes the others', async () => {
+    const user = await makeUser();
+    const current = makeToken(user.id, 'current', { family_id: 'family-current' });
+    const other = makeToken(user.id, 'other', { id: 2n, family_id: 'family-other' });
+    const { service, tokens, audits } = serviceFor(user, [current, other]);
+
+    await service.changePassword(
+      user.id,
+      { current_password: 'correct-password', new_password: 'brand-new-password' },
+      'current',
+      context,
+    );
+
+    await expect(verifyPassword('brand-new-password', user.password_hash)).resolves.toBe(true);
+    expect(user.password_changed_at).toEqual(NOW);
+    expect(tokens.find((token) => token.family_id === 'family-current')?.revoked_at).toBeNull();
+    expect(tokens.find((token) => token.family_id === 'family-other')?.revoked_at).toEqual(NOW);
+    expect(audits).toContainEqual(expect.objectContaining({ action: 'AUTH_PASSWORD_CHANGED' }));
+  });
+});
+
+describe('password reset', () => {
+  it('answers an unknown email without writing or sending', async () => {
+    const { service, resetTokens, mails } = serviceFor(null);
+
+    await expect(service.requestPasswordReset('ghost@aasb.local', context)).resolves.toBeUndefined();
+    expect(resetTokens).toHaveLength(0);
+    expect(mails).toHaveLength(0);
+  });
+
+  it('stores a hashed token and mails one link', async () => {
+    const user = await makeUser();
+    const { service, resetTokens, mails } = serviceFor(user);
+
+    await service.requestPasswordReset('manager@aasb.local', context);
+
+    expect(resetTokens).toHaveLength(1);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toBe('manager@aasb.local');
+
+    const link = mails[0]?.link ?? '';
+    expect(link.startsWith('http://localhost:5173/reset?token=')).toBe(true);
+    const token = decodeURIComponent(link.split('token=')[1] ?? '');
+    expect(resetTokens[0]?.token_hash).toBe(hashPasswordResetToken(token));
+    expect(resetTokens[0]?.token_hash).not.toBe(token);
+  });
+
+  it('consumes the token once, sets the password and revokes every session', async () => {
+    const user = await makeUser();
+    const token = generatePasswordResetToken();
+    const reset = makeResetToken(user.id, token);
+    const session = makeToken(user.id, 'session');
+    const { service, resetTokens, tokens, audits } = serviceFor(user, [session], [reset]);
+
+    await service.resetPassword({ token, new_password: 'brand-new-password' }, context);
+
+    await expect(verifyPassword('brand-new-password', user.password_hash)).resolves.toBe(true);
+    expect(resetTokens[0]?.used_at).toEqual(NOW);
+    expect(tokens[0]?.revoked_at).toEqual(NOW);
+    expect(audits).toContainEqual(expect.objectContaining({ action: 'AUTH_RESET' }));
+
+    await expect(service.resetPassword({ token, new_password: 'another-password' }, context)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+  });
+
+  it('rejects an expired link', async () => {
+    const user = await makeUser();
+    const token = generatePasswordResetToken();
+    const reset = makeResetToken(user.id, token, { expires_at: new Date(NOW.getTime() - 1000) });
+    const { service } = serviceFor(user, [], [reset]);
+
+    await expect(service.resetPassword({ token, new_password: 'brand-new-password' }, context)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+  });
+});
+
+describe('two-factor enrolment', () => {
+  it('stores a sealed secret and a scannable URI', async () => {
+    const user = await makeUser();
+    const { service } = serviceFor(user);
+
+    const result = await service.startMfaEnrolment(user.id);
+
+    expect(result.otpauth_url).toContain('otpauth://totp/');
+    expect(user.mfa_enabled).toBe(false);
+    expect(user.mfa_secret_enc).toMatch(/^v1\./);
+    expect(user.mfa_secret_enc).not.toContain(result.secret);
+    expect(secretBox.open(user.mfa_secret_enc ?? '', `mfa:${user.id}`)).toBe(result.secret);
+  });
+
+  it('refuses to enrol an account that already has it enabled', async () => {
+    const secret = createTotpSecret();
+    const user = await makeUser({ mfa_enabled: true, mfa_secret_enc: secretBox.seal(secret, 'mfa:7') });
+    const { service } = serviceFor(user);
+
+    await expect(service.startMfaEnrolment(user.id)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('rejects a wrong code and enables the account on the right one', async () => {
+    const user = await makeUser();
+    const { service, recoveryCodes, audits } = serviceFor(user);
+    const { secret } = await service.startMfaEnrolment(user.id);
+
+    await expect(service.confirmMfaEnrolment(user.id, '000000', context)).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(user.mfa_enabled).toBe(false);
+
+    const result = await service.confirmMfaEnrolment(user.id, await totpCode(secret), context);
+
+    expect(user.mfa_enabled).toBe(true);
+    expect(result.recovery_codes).toHaveLength(10);
+    expect(recoveryCodes).toHaveLength(10);
+    expect(recoveryCodes[0]?.code_hash).toBe(hashRecoveryCode(result.recovery_codes[0] ?? ''));
+    expect(audits).toContainEqual(expect.objectContaining({ action: 'AUTH_MFA_ENABLED' }));
   });
 });

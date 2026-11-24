@@ -13,6 +13,9 @@ const settings: AuthSettings = {
   refreshCookieName: 'aasb_refresh',
   refreshCookiePath: '/api/v1/auth',
   secureCookies: false,
+  appEncryptionKey: Buffer.alloc(32, 3).toString('base64'),
+  webUrl: 'http://localhost:5173',
+  passwordResetTtlMinutes: 30,
 };
 
 describe('access tokens', () => {

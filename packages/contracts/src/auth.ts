@@ -14,6 +14,8 @@ export const SignInRequestSchema = z.strictObject({
     .string()
     .regex(/^\d{6}$/)
     .optional(),
+  /** One of the single-use codes issued at enrolment, used when the authenticator is unavailable. */
+  recovery_code: z.string().min(1).max(64).optional(),
 });
 
 /**
@@ -44,8 +46,40 @@ export const ChangePasswordRequestSchema = z.strictObject({
   new_password: z.string().min(8).max(200),
 });
 
+/** Always answered with 204, whether or not the email belongs to an account. */
+export const ForgotPasswordRequestSchema = z.strictObject({
+  email: z.email().max(160),
+});
+
+export const ResetPasswordRequestSchema = z.strictObject({
+  token: z.string().min(1).max(200),
+  new_password: z.string().min(8).max(200),
+});
+
+export const MfaCodeSchema = z.string().regex(/^\d{6}$/, 'a six-digit code');
+
+export const MfaEnrolResponseSchema = z.object({
+  /** Base32 secret, for manual entry. The client should also render `otpauth_url` as a QR code. */
+  secret: z.string(),
+  otpauth_url: z.string(),
+});
+
+export const MfaVerifyRequestSchema = z.strictObject({
+  code: MfaCodeSchema,
+});
+
+export const MfaVerifyResponseSchema = z.object({
+  /** Returned once, at enrolment. Stored hashed; they cannot be shown again. */
+  recovery_codes: z.array(z.string()),
+});
+
 export type SignInRequest = z.infer<typeof SignInRequestSchema>;
 export type SessionUser = z.infer<typeof SessionUserSchema>;
 export type SignInResponse = z.infer<typeof SignInResponseSchema>;
 export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
+export type MfaEnrolResponse = z.infer<typeof MfaEnrolResponseSchema>;
+export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequestSchema>;
+export type MfaVerifyResponse = z.infer<typeof MfaVerifyResponseSchema>;

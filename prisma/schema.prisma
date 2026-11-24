@@ -92,6 +92,8 @@ model User {
   user_branches   UserBranch[]
   user_departments UserDepartment[]
   refresh_tokens  RefreshToken[]
+  password_reset_tokens PasswordResetToken[]
+  mfa_recovery_codes    MfaRecoveryCode[]
 
   @@unique([tenant_id, username])
   @@unique([tenant_id, email])
@@ -196,6 +198,35 @@ model RefreshToken {
   @@index([user_id, revoked_at])
   @@index([family_id])
   @@map("refresh_token")
+}
+
+/// Single-use password reset link. Only the hash is stored; `used_at` is the guard against replay.
+model PasswordResetToken {
+  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id    BigInt    @db.UnsignedBigInt
+  token_hash String    @unique @db.VarChar(128)
+  expires_at DateTime  @db.DateTime(3)
+  used_at    DateTime? @db.DateTime(3)
+  created_at DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, used_at])
+  @@map("password_reset_token")
+}
+
+/// One row per unused recovery code for a TOTP-enabled user. Hashed like a reset token.
+model MfaRecoveryCode {
+  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id    BigInt    @db.UnsignedBigInt
+  code_hash  String    @unique @db.VarChar(64)
+  used_at    DateTime? @db.DateTime(3)
+  created_at DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, used_at])
+  @@map("mfa_recovery_code")
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -813,30 +844,30 @@ model LegacyClaim {
   typing             Decimal?  @db.Decimal(10, 2)
   is_approved        Int?      @db.TinyInt
   is_approved_by     BigInt?   @db.UnsignedBigInt
-  is_approved_on     DateTime? @db.DateTime
+  is_approved_on     DateTime? @db.DateTime(0)
   is_rejected_by     BigInt?   @db.UnsignedBigInt
-  is_rejected_on     DateTime? @db.DateTime
+  is_rejected_on     DateTime? @db.DateTime(0)
   is_comment         String?   @db.VarChar(255)
   claim_type         String?   @db.VarChar(20)
   claim_status       String?   @db.VarChar(30)
   manager_id         BigInt?   @db.UnsignedBigInt
-  manager_approved_at DateTime? @db.DateTime
+  manager_approved_at DateTime? @db.DateTime(0)
   manager_comment    String?   @db.Text
   payroll_manager_id BigInt?   @db.UnsignedBigInt
-  payroll_approved_at DateTime? @db.DateTime
+  payroll_approved_at DateTime? @db.DateTime(0)
   payroll_comment    String?   @db.Text
-  paid_at            DateTime? @db.DateTime
+  paid_at            DateTime? @db.DateTime(0)
   paid_amount        Decimal?  @db.Decimal(10, 2)
   disclaimer_checked Boolean?  @db.TinyInt
   invoice_no         String?   @db.VarChar(100)
   invoice_total      Decimal?  @db.Decimal(10, 2)
   fee_note           String?   @db.Text
   edited_by_id       BigInt?   @db.UnsignedBigInt
-  edited_at          DateTime? @db.DateTime
+  edited_at          DateTime? @db.DateTime(0)
   is_duplicate       Boolean?  @db.TinyInt
   duplicate_of_id    BigInt?   @db.UnsignedBigInt
-  created_at         DateTime  @db.DateTime
-  updated_at         DateTime  @db.DateTime
+  created_at         DateTime  @db.DateTime(0)
+  updated_at         DateTime  @db.DateTime(0)
 
   @@index([case_id])
   @@index([adjuster_id])

@@ -2,7 +2,7 @@ import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
 import { authenticate } from './auth/authenticate.js';
-import { authRouter } from './auth/routes.js';
+import { accountRouter, authRouter } from './auth/routes.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
 import { healthRouter } from './routes/health.js';
@@ -48,6 +48,9 @@ export function createApp({ prisma, logger, auth }: AppDeps): Express {
 
   // Everything else under /api/v1 requires a verified access token. Feature routers mount below this line.
   app.use('/api/v1', authenticate(prisma, auth.service.verifyAccessToken));
+
+  // Signed-in account routes: password change, two-factor enrolment.
+  app.use('/api/v1/auth', accountRouter(auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

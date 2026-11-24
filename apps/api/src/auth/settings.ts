@@ -14,6 +14,9 @@ export type AuthSettings = {
   refreshCookiePath: string;
   /** Only over HTTPS. Off in development, where the API is plain http on localhost. */
   secureCookies: boolean;
+  appEncryptionKey: string;
+  webUrl: string;
+  passwordResetTtlMinutes: number;
 };
 
 /** Named so a stray `refresh_token` cookie from another tool on localhost cannot be mistaken for ours. */
@@ -32,5 +35,8 @@ export function authSettingsFromEnv(env: Env): AuthSettings {
     refreshCookieName: REFRESH_COOKIE_NAME,
     refreshCookiePath: REFRESH_COOKIE_PATH,
     secureCookies: env.NODE_ENV === 'production',
+    appEncryptionKey: env.APP_ENCRYPTION_KEY,
+    webUrl: env.APP_WEB_URL,
+    passwordResetTtlMinutes: env.PASSWORD_RESET_TTL_MINUTES,
   };
 }

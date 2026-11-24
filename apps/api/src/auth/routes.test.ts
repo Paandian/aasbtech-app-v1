@@ -21,6 +21,9 @@ const settings: AuthSettings = {
   refreshCookieName: 'aasb_refresh',
   refreshCookiePath: '/api/v1/auth',
   secureCookies: false,
+  appEncryptionKey: Buffer.alloc(32, 3).toString('base64'),
+  webUrl: 'http://localhost:5173',
+  passwordResetTtlMinutes: 30,
 };
 
 const SESSION_USER = {
@@ -46,10 +49,42 @@ function makeService() {
     refresh_token: 'refresh-2',
   }));
   const logout = vi.fn(async (_token: string | null, _context: RequestContext) => undefined);
+  const changePassword = vi.fn(
+    async (_userId: bigint, _input: unknown, _token: string | null, _context: RequestContext) => undefined,
+  );
+  const requestPasswordReset = vi.fn(async (_email: string, _context: RequestContext) => undefined);
+  const resetPassword = vi.fn(async (_input: unknown, _context: RequestContext) => undefined);
+  const startMfaEnrolment = vi.fn(async (_userId: bigint) => ({
+    secret: 'JBSWY3DPEHPK3PXP',
+    otpauth_url: 'otpauth://totp/AASB:manager?secret=JBSWY3DPEHPK3PXP&issuer=AASB',
+  }));
+  const confirmMfaEnrolment = vi.fn(async (_userId: bigint, _code: string, _context: RequestContext) => ({
+    recovery_codes: ['ABCDE-FGHIJ'],
+  }));
   const verifyAccessToken = vi.fn(async () => null);
 
-  const service: AuthService = { signIn, refresh, logout, verifyAccessToken };
-  return { service, signIn, refresh, logout };
+  const service: AuthService = {
+    signIn,
+    refresh,
+    logout,
+    changePassword,
+    requestPasswordReset,
+    resetPassword,
+    startMfaEnrolment,
+    confirmMfaEnrolment,
+    verifyAccessToken,
+  };
+  return {
+    service,
+    signIn,
+    refresh,
+    logout,
+    changePassword,
+    requestPasswordReset,
+    resetPassword,
+    startMfaEnrolment,
+    confirmMfaEnrolment,
+  };
 }
 
 function makeApp(service: AuthService): Express {
@@ -149,5 +184,42 @@ describe('auth routes', () => {
     const response = await request(makeApp(service)).post('/api/v1/auth/logout');
     expect(response.status).toBe(204);
     expect(logout).toHaveBeenCalledWith(null, expect.anything());
+  });
+
+  it('answers forgot-password with 204 and delegates', async () => {
+    const { service, requestPasswordReset } = makeService();
+
+    const response = await request(makeApp(service))
+      .post('/api/v1/auth/password/forgot')
+      .send({ email: 'manager@aasb.local' });
+
+    expect(response.status).toBe(204);
+    expect(requestPasswordReset).toHaveBeenCalledWith('manager@aasb.local', expect.anything());
+  });
+
+  it('rejects a malformed forgot-password body', async () => {
+    const { service, requestPasswordReset } = makeService();
+
+    const response = await request(makeApp(service)).post('/api/v1/auth/password/forgot').send({ email: 'nope' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(requestPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('resets the password, clears the cookie and answers 204', async () => {
+    const { service, resetPassword } = makeService();
+
+    const response = await request(makeApp(service))
+      .post('/api/v1/auth/password/reset')
+      .set('cookie', 'aasb_refresh=dead')
+      .send({ token: 'reset-token', new_password: 'brand-new-password' });
+
+    expect(response.status).toBe(204);
+    expect(resetPassword).toHaveBeenCalledWith(
+      { token: 'reset-token', new_password: 'brand-new-password' },
+      expect.anything(),
+    );
+    expect(setCookieOf(response)).toContain('aasb_refresh=;');
   });
 });

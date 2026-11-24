@@ -1,15 +1,20 @@
+import { createSecretBox } from '../crypto/secret-box.js';
 import { AppError } from '../http/errors.js';
 
 import { recordAudit } from './audit.js';
 import { rolesAndPermissions } from './context.js';
-import { dummyPasswordCheck, verifyPassword } from './password.js';
+import { generatePasswordResetToken, hashPasswordResetToken } from './password-reset-token.js';
+import { dummyPasswordCheck, hashPassword, verifyPassword } from './password.js';
+import { generateRecoveryCodes, hashRecoveryCode } from './recovery-codes.js';
 import { generateFamilyId, generateRefreshToken, hashRefreshToken } from './refresh-token.js';
 import { createTokenService } from './tokens.js';
+import { createTotpSecret, totpUri, verifyTotp } from './totp.js';
 
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { Mailer } from './mailer.js';
 import type { AuthSettings } from './settings.js';
 import type { TokenVerification } from './tokens.js';
-import type { SignInRequest, SessionUser } from '@aasb/contracts';
+import type { ChangePasswordRequest, ResetPasswordRequest, SessionUser, SignInRequest } from '@aasb/contracts';
 import type { Logger } from 'pino';
 
 /** Five consecutive failures lock the account for fifteen minutes. */
@@ -35,10 +40,25 @@ export type RefreshResult = {
   refresh_token: string;
 };
 
+export type MfaEnrolResult = {
+  secret: string;
+  otpauth_url: string;
+};
+
 export type AuthService = {
   signIn(input: SignInRequest, context: RequestContext): Promise<SignInResult>;
   refresh(refreshToken: string | null, context: RequestContext): Promise<RefreshResult>;
   logout(refreshToken: string | null, context: RequestContext): Promise<void>;
+  changePassword(
+    userId: bigint,
+    input: ChangePasswordRequest,
+    refreshToken: string | null,
+    context: RequestContext,
+  ): Promise<void>;
+  requestPasswordReset(email: string, context: RequestContext): Promise<void>;
+  resetPassword(input: ResetPasswordRequest, context: RequestContext): Promise<void>;
+  startMfaEnrolment(userId: bigint): Promise<MfaEnrolResult>;
+  confirmMfaEnrolment(userId: bigint, code: string, context: RequestContext): Promise<{ recovery_codes: string[] }>;
   verifyAccessToken(token: string): Promise<TokenVerification | null>;
 };
 
@@ -46,6 +66,7 @@ export type AuthServiceDeps = {
   prisma: PrismaClient;
   logger: Logger;
   settings: AuthSettings;
+  mailer: Mailer;
   now?: () => Date;
 };
 
@@ -74,18 +95,89 @@ function sessionExpired(): AppError {
   return new AppError('TOKEN_EXPIRED', 'Session expired, sign in again');
 }
 
+function invalidResetLink(): AppError {
+  return new AppError('INVALID_REQUEST', 'This reset link is invalid or has expired');
+}
+
 /**
  * The whole session lifecycle. HTTP is absent from this file on purpose: the routes set cookies, this decides what is
  * allowed. That keeps every rule testable with a fake Prisma and a fake clock.
  */
-export function createAuthService({ prisma, logger, settings, now = () => new Date() }: AuthServiceDeps): AuthService {
+export function createAuthService({
+  prisma,
+  logger,
+  settings,
+  mailer,
+  now = () => new Date(),
+}: AuthServiceDeps): AuthService {
   const tokens = createTokenService(settings, now);
+  const secretBox = createSecretBox(settings.appEncryptionKey);
 
   async function revokeFamily(familyId: string, at: Date): Promise<void> {
     await prisma.refreshToken.updateMany({
       where: { family_id: familyId, revoked_at: null },
       data: { revoked_at: at },
     });
+  }
+
+  /**
+   * Counts a failed attempt against the account, locks it on the fifth, and writes the audit row. Used for a wrong
+   * password and a wrong second factor, so neither can be brute-forced for free.
+   */
+  async function registerFailure(
+    user: { id: bigint; tenant_id: bigint },
+    at: Date,
+    context: RequestContext,
+    reason: string,
+  ): Promise<void> {
+    const failed = await prisma.user.update({
+      where: { id: user.id },
+      data: { failed_attempts: { increment: 1 } },
+      select: { failed_attempts: true },
+    });
+
+    if (failed.failed_attempts >= MAX_FAILED_ATTEMPTS) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { locked_until: addMinutes(at, LOCKOUT_MINUTES) },
+      });
+    }
+
+    await recordAudit(prisma, logger, {
+      tenant_id: user.tenant_id,
+      actor_user_id: user.id,
+      action: 'AUTH_FAILED',
+      entity_id: user.id,
+      ip: context.ip,
+      user_agent: context.user_agent,
+      after: { reason, failed_attempts: failed.failed_attempts },
+    });
+  }
+
+  /** TOTP first, then a single-use recovery code. Returns false for every kind of mismatch. */
+  async function checkSecondFactor(
+    user: { id: bigint; mfa_secret_enc: string | null },
+    input: SignInRequest,
+    at: Date,
+  ): Promise<boolean> {
+    if (!user.mfa_secret_enc) {
+      logger.error({ user_id: String(user.id) }, 'two-factor enabled without a stored secret');
+      return false;
+    }
+
+    const secret = secretBox.open(user.mfa_secret_enc, `mfa:${user.id}`);
+    if (input.totp_code && (await verifyTotp(secret, input.totp_code))) return true;
+    if (!input.recovery_code) return false;
+
+    const hash = hashRecoveryCode(input.recovery_code);
+    const match = await prisma.mfaRecoveryCode.findFirst({
+      where: { user_id: user.id, code_hash: hash, used_at: null },
+      select: { id: true },
+    });
+    if (!match) return false;
+
+    await prisma.mfaRecoveryCode.update({ where: { id: match.id }, data: { used_at: at } });
+    return true;
   }
 
   return {
@@ -107,6 +199,7 @@ export function createAuthService({ prisma, logger, settings, now = () => new Da
           password_hash: true,
           is_active: true,
           mfa_enabled: true,
+          mfa_secret_enc: true,
           locked_until: true,
           user_roles: {
             select: {
@@ -134,29 +227,7 @@ export function createAuthService({ prisma, logger, settings, now = () => new Da
       const passwordMatches = await verifyPassword(input.password, user.password_hash);
 
       if (!passwordMatches) {
-        const failed = await prisma.user.update({
-          where: { id: user.id },
-          data: { failed_attempts: { increment: 1 } },
-          select: { failed_attempts: true },
-        });
-
-        if (failed.failed_attempts >= MAX_FAILED_ATTEMPTS) {
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { locked_until: addMinutes(at, LOCKOUT_MINUTES) },
-          });
-        }
-
-        await recordAudit(prisma, logger, {
-          tenant_id: user.tenant_id,
-          actor_user_id: user.id,
-          action: 'AUTH_FAILED',
-          entity_id: user.id,
-          ip: context.ip,
-          user_agent: context.user_agent,
-          after: { reason: 'password', failed_attempts: failed.failed_attempts },
-        });
-
+        await registerFailure(user, at, context, 'password');
         throw invalidCredentials();
       }
 
@@ -174,10 +245,14 @@ export function createAuthService({ prisma, logger, settings, now = () => new Da
         throw invalidCredentials();
       }
 
-      // Enrolment and the sign-in challenge land with the TOTP increment. Until then, an account that has it enabled
-      // cannot silently bypass it.
       if (user.mfa_enabled) {
-        throw new AppError('BUSINESS_RULE_VIOLATION', 'Two-factor sign-in is not available yet');
+        if (!input.totp_code && !input.recovery_code) {
+          throw new AppError('MFA_REQUIRED', 'Enter the code from your authenticator app');
+        }
+        if (!(await checkSecondFactor(user, input, at))) {
+          await registerFailure(user, at, context, 'mfa');
+          throw invalidCredentials();
+        }
       }
 
       const refreshToken = generateRefreshToken();
@@ -347,6 +422,221 @@ export function createAuthService({ prisma, logger, settings, now = () => new Da
         ip: context.ip,
         user_agent: context.user_agent,
       });
+    },
+
+    async changePassword(userId, input, refreshToken, context) {
+      const at = now();
+      const user = await prisma.user.findFirst({
+        where: { id: userId, deleted_at: null },
+        select: { id: true, tenant_id: true, password_hash: true },
+      });
+
+      if (!user) {
+        throw new AppError('UNAUTHENTICATED', 'This account is not active');
+      }
+
+      if (!(await verifyPassword(input.current_password, user.password_hash))) {
+        logger.warn({ user_id: String(userId), ip: context.ip }, 'password change rejected: current password');
+        throw invalidCredentials();
+      }
+
+      if (await verifyPassword(input.new_password, user.password_hash)) {
+        throw new AppError('BUSINESS_RULE_VIOLATION', 'The new password must be different from the current password');
+      }
+
+      const passwordHash = await hashPassword(input.new_password);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { password_hash: passwordHash, password_changed_at: at, failed_attempts: 0, locked_until: null },
+      });
+
+      // Keep the caller's own session alive; every other device has to sign in again with the new password.
+      const currentFamily = refreshToken
+        ? (
+            await prisma.refreshToken.findUnique({
+              where: { token_hash: hashRefreshToken(refreshToken) },
+              select: { family_id: true },
+            })
+          )?.family_id
+        : undefined;
+
+      await prisma.refreshToken.updateMany({
+        where: {
+          user_id: user.id,
+          revoked_at: null,
+          ...(currentFamily ? { family_id: { not: currentFamily } } : {}),
+        },
+        data: { revoked_at: at },
+      });
+
+      await recordAudit(prisma, logger, {
+        tenant_id: user.tenant_id,
+        actor_user_id: user.id,
+        action: 'AUTH_PASSWORD_CHANGED',
+        entity_id: user.id,
+        ip: context.ip,
+        user_agent: context.user_agent,
+        after: { reason: 'change' },
+      });
+    },
+
+    async requestPasswordReset(email, context) {
+      const at = now();
+      const user = await prisma.user.findFirst({
+        where: { email, deleted_at: null, is_active: true },
+        select: { id: true, email: true },
+      });
+
+      // The route answers 204 either way; the log is the only place the difference is visible.
+      if (!user) {
+        logger.info({ email, ip: context.ip }, 'password reset requested for an unknown or inactive account');
+        return;
+      }
+
+      const token = generatePasswordResetToken();
+
+      // A new link invalidates any older unused one, so only the latest email works.
+      await prisma.passwordResetToken.updateMany({
+        where: { user_id: user.id, used_at: null },
+        data: { used_at: at },
+      });
+
+      await prisma.passwordResetToken.create({
+        data: {
+          user_id: user.id,
+          token_hash: hashPasswordResetToken(token),
+          expires_at: addMinutes(at, settings.passwordResetTtlMinutes),
+        },
+      });
+
+      const link = `${settings.webUrl.replace(/\/+$/, '')}/reset?token=${encodeURIComponent(token)}`;
+      try {
+        await mailer.sendPasswordReset(user.email ?? email, link);
+      } catch (error) {
+        logger.error({ err: error, user_id: String(user.id) }, 'password reset mail failed');
+      }
+    },
+
+    async resetPassword(input, context) {
+      const at = now();
+      const row = await prisma.passwordResetToken.findUnique({
+        where: { token_hash: hashPasswordResetToken(input.token) },
+        select: {
+          id: true,
+          user_id: true,
+          expires_at: true,
+          used_at: true,
+          user: { select: { tenant_id: true, password_hash: true, deleted_at: true } },
+        },
+      });
+
+      if (!row || row.used_at || row.expires_at <= at || row.user.deleted_at) {
+        throw invalidResetLink();
+      }
+
+      if (await verifyPassword(input.new_password, row.user.password_hash)) {
+        throw new AppError('BUSINESS_RULE_VIOLATION', 'The new password must be different from the current password');
+      }
+
+      const passwordHash = await hashPassword(input.new_password);
+
+      const consumed = await prisma.$transaction(async (tx) => {
+        const claim = await tx.passwordResetToken.updateMany({
+          where: { id: row.id, used_at: null },
+          data: { used_at: at },
+        });
+        if (claim.count === 0) return false;
+
+        await tx.user.update({
+          where: { id: row.user_id },
+          data: { password_hash: passwordHash, password_changed_at: at, failed_attempts: 0, locked_until: null },
+        });
+
+        // A reset is also the recovery path for a compromised account: end every session.
+        await tx.refreshToken.updateMany({
+          where: { user_id: row.user_id, revoked_at: null },
+          data: { revoked_at: at },
+        });
+
+        return true;
+      });
+
+      if (!consumed) throw invalidResetLink();
+
+      await recordAudit(prisma, logger, {
+        tenant_id: row.user.tenant_id,
+        actor_user_id: row.user_id,
+        action: 'AUTH_RESET',
+        entity_id: row.user_id,
+        ip: context.ip,
+        user_agent: context.user_agent,
+        after: { reason: 'reset' },
+      });
+    },
+
+    async startMfaEnrolment(userId) {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, deleted_at: null },
+        select: { id: true, email: true, username: true, mfa_enabled: true },
+      });
+
+      if (!user) {
+        throw new AppError('UNAUTHENTICATED', 'This account is not active');
+      }
+      if (user.mfa_enabled) {
+        throw new AppError('CONFLICT', 'Two-factor authentication is already enabled');
+      }
+
+      const secret = createTotpSecret();
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { mfa_secret_enc: secretBox.seal(secret, `mfa:${user.id}`), mfa_enabled: false },
+      });
+
+      return { secret, otpauth_url: totpUri(secret, user.email ?? user.username) };
+    },
+
+    async confirmMfaEnrolment(userId, code, context) {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, deleted_at: null },
+        select: { id: true, tenant_id: true, mfa_enabled: true, mfa_secret_enc: true },
+      });
+
+      if (!user) {
+        throw new AppError('UNAUTHENTICATED', 'This account is not active');
+      }
+      if (!user.mfa_secret_enc) {
+        throw new AppError('BUSINESS_RULE_VIOLATION', 'Start two-factor enrolment first');
+      }
+
+      const secret = secretBox.open(user.mfa_secret_enc, `mfa:${user.id}`);
+      if (!(await verifyTotp(secret, code))) {
+        throw new AppError('INVALID_CREDENTIALS', 'That code is not valid');
+      }
+
+      const recoveryCodes = generateRecoveryCodes();
+
+      await prisma.$transaction([
+        prisma.user.update({ where: { id: user.id }, data: { mfa_enabled: true } }),
+        prisma.mfaRecoveryCode.deleteMany({ where: { user_id: user.id } }),
+        prisma.mfaRecoveryCode.createMany({
+          data: recoveryCodes.map((recoveryCode) => ({
+            user_id: user.id,
+            code_hash: hashRecoveryCode(recoveryCode),
+          })),
+        }),
+      ]);
+
+      await recordAudit(prisma, logger, {
+        tenant_id: user.tenant_id,
+        actor_user_id: user.id,
+        action: 'AUTH_MFA_ENABLED',
+        entity_id: user.id,
+        ip: context.ip,
+        user_agent: context.user_agent,
+      });
+
+      return { recovery_codes: recoveryCodes };
     },
 
     verifyAccessToken(token) {

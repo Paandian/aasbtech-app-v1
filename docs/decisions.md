@@ -1,0 +1,144 @@
+# Decisions
+
+Design decisions taken during the V4 build that amend or interpret the SRS. Each one names the alternative and the cost
+of reversing it, per `srs/to-be/AGENTS.md` (a decision without a reversal cost is a preference).
+
+The spec is the input; this file records where the implementation deliberately differs, so the difference is reviewable
+rather than discovered later.
+
+---
+
+## 1. No CHECK constraints, no generated columns
+
+**Decision.** The database has plain columns, foreign keys, indexes and unique constraints only. Rules that the target
+model expressed as `CHECK` constraints or a generated column live in Zod schemas and the service layer.
+
+Specifically:
+
+| Target model said | V4 does |
+|---|---|
+| `tat_threshold` `CHECK (alert_days <= max_days)` | Zod refinement on create/update |
+| Amounts `>= 0`, phase-dependent nullability | Zod + service invariant, tested |
+| `casefile_assignment.active_key` generated column | Plain nullable `active_key` written by the assignment service; `UNIQUE` still enforced by MySQL |
+
+**Why.** Prisma cannot describe either construct, so both would have to be hand-written SQL appended to a migration. That
+works, but it makes the schema an incomplete description of the database: `prisma migrate dev` compares the schema with
+the migration history, and objects it cannot model are exactly where drift starts. On a system whose whole reason for
+existing is that documented behaviour matched reality, an incomplete schema is a poor trade for two SQL statements.
+
+**What is still enforced by the database.** The one rule that actually prevents corruption — one active holder per role
+per casefile (V3 defect WFL-02) — is enforced by `UNIQUE (active_key)`. The service sets
+`active_key = '{casefile_id}:{role_type}'` while `ended_at IS NULL` and `NULL` once ended. MySQL allows many NULLs in a
+unique index, which is the partial-unique behaviour the spec wanted.
+
+**Cost to reverse.** Adding the CHECK constraints later is a plain migration that Prisma ignores (checks are not
+modelled, so they create no drift). Adding the generated column later is an `ALTER TABLE` plus deleting the line that
+maintains `active_key`. Both are contained.
+
+---
+
+## 2. Field names are snake_case, matching columns exactly
+
+**Decision.** Prisma fields are `snake_case` (`casefile.work_state`, `document.section_code`). Model names are
+PascalCase; tables are mapped to singular `snake_case` via `@@map`.
+
+**Why.** `srs/to-be/01` requires `snake_case` JSON matching the database with "no transformation layer to drift". Letting
+Prisma produce camelCase and mapping it per endpoint is exactly that layer. With this choice the object Prisma returns is
+the object the API sends.
+
+**Cost to reverse.** A rename across every service and DTO. Reversing means reintroducing a mapper, which is the thing
+being avoided.
+
+---
+
+## 3. Actor and assignee references are indexed ids, not foreign keys
+
+**Decision.** `casefile.created_by`, `casefile.closed_by`, `casefile.cancelled_by`, `casefile_assignment.user_id`,
+`casefile_event.actor_user_id`, `casefile_comment.user_id`, `document.uploaded_by`, `audit_event.actor_user_id` and
+similar carry an index but no `FOREIGN KEY`.
+
+Structural ownership — tenant, casefile, branch, department, insurer, handler, workflow, claim group — does carry real
+foreign keys.
+
+**Why.** Users are soft-deleted in normal operation, so an FK would rarely fire; but audit and event rows must survive a
+deliberate hard delete or a data fix, because they are the historical record. An FK on `actor_user_id` would allow a user
+delete to fail, or force cascading destruction of audit history. V3's real integrity failures were structural
+(`claims.caseId` orphan, missing casefile FKs), not actor references.
+
+The service validates the user on write, so bad ids do not enter through the API.
+
+**Cost to reverse.** One migration adding the FKs once the retention policy for users is settled; rows with a deleted
+actor would need a sentinel user or nullable FK first.
+
+---
+
+## 4. `casefile_claim.total` is computed, not stored
+
+**Decision.** The eight amount components are stored; `total` is summed by the service and returned in the DTO. The
+schema has no `total` column.
+
+**Why.** The target model marked it `GENERATED` — the same unsupported-construct problem as decision 1. A plain stored
+total would be a second source of truth that can disagree with its parts after a partial update. Reports sum the
+components in SQL, which is one expression, not a maintenance burden.
+
+**Cost to reverse.** Add a column and backfill with `SUM`; no behaviour changes.
+
+---
+
+## 5. Tables added beyond `srs/to-be/00`
+
+| Table | Source | Why it exists |
+|---|---|---|
+| `idempotency_key` | `to-be/02` idempotency rule | The contract requires `Idempotency-Key` on transitions, uploads and payments and says the key and response are stored for 24 hours. No table was specified. |
+| `migration_issue` | `to-be/03` quarantine | Specified as a table in the migration plan but absent from the data model. Needed by P4-11/P4-15. |
+| `legacy_claim` | `to-be/00` migration mapping | Named as the archive target for the 41,616 V3 `claims` rows; columns mirror `db:claims`. |
+
+`legacy_claim` has no foreign keys and no relations on purpose: the source contains an orphan `caseId`, and the archive's
+job is to preserve rows, not to repair them.
+
+---
+
+## 6. Table collation is inherited, not pinned
+
+**Decision.** Generated migrations are normalised by `scripts/db/strip-collation.mjs`, which removes Prisma's hard-coded
+`COLLATE utf8mb4_unicode_ci`. Tables inherit the server default for `utf8mb4` — `utf8mb4_0900_ai_ci` on the Docker dev
+server and on production.
+
+**Why.** Prisma always emits `utf8mb4_unicode_ci` for MySQL. Production's V3 schema is `utf8mb4_0900_ai_ci`, and the
+migration plan uses cross-schema `INSERT … SELECT` and reconciliation joins between `v3_raw` and `v4`. Mixing collations
+across schemas produces "illegal mix of collations" errors on comparison and breaks gate queries at the worst possible
+moment (T-0, inside a two-hour window).
+
+**How it is applied.** `pnpm db:migration` = `migrate dev --create-only` → strip → `migrate dev`. A plain
+`pnpm db:migrate` still works, but the generated SQL keeps Prisma's collation, so use `db:migration` for new migrations.
+The script is idempotent and also usable on a single file.
+
+**Cost to reverse.** One line in the script; or delete it and accept `utf8mb4_unicode_ci` everywhere, which is valid on
+MySQL 8 but differs from V3 and complicates the ETL.
+
+---
+
+## 7. Local database is MySQL 8 in Docker, not XAMPP
+
+**Decision.** V4 development runs against `mysql:8.0` on port 3307 (`docker-compose.dev.yml`). XAMPP's MariaDB 10.4 stays
+on 3306 for the V3 `auth_crud` snapshot only.
+
+**Why.** XAMPP ships MariaDB 10.4, which has no `utf8mb4_0900_ai_ci`, no `ONLY_FULL_GROUP_BY` in the same form, and
+different JSON semantics. Development on it would hide exactly the class of defect the rebuild exists to remove — and the
+SRS's report SQL is written to MySQL 8 strict mode. Verified parity of the container: MySQL 8.0.46 (the production
+version), `utf8mb4_0900_ai_ci`, `ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES`, `time_zone=+00:00`,
+`lower_case_table_names=0`.
+
+**Cost to reverse.** Change `DATABASE_URL`; the schema uses no MySQL-8-only features.
+
+---
+
+## 8. Prisma 7, not 8
+
+**Decision.** Pin `prisma@7.10.1` and `@prisma/client@7.10.1`.
+
+**Why.** The npm `latest` tag currently resolves to `8.0.0-rc.35`, a release candidate. A rebuild of a production system
+does not run on an RC. 7.10.1 is the current stable (`prev` dist-tag).
+
+**Cost to reverse.** Nothing structural: the schema language is compatible. Revisit when 8.0.0 is stable and its upgrade
+guide has been read.

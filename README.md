@@ -29,12 +29,15 @@ Fixed by `srs/progress.md` §5. Do not change without owner approval.
 ## Layout
 
 ```text
-apps/api/              Express 5 API + worker entrypoint (P3-09, P3-12)
+apps/api/              Express 5 API + worker entrypoint; generated Prisma client (P3-09, P3-12)
 apps/web/              Vue 3 client (P3-13)
 packages/contracts/    Zod schemas, DTO types, permission constants — one definition for both sides (P3-08)
 prisma/                schema.prisma + migrations (P3-05, P3-06)
+prisma.config.ts       Prisma 7 CLI config (schema path, migrations path, DATABASE_URL)
+scripts/db/            migration helpers (collation normaliser)
 scripts/migrate-v3/    ETL, manifest reconciliation, gates G1–G13 (Phase 4)
-docs/                  spec pointer and baseline pin
+docs/                  spec pointer, baseline pin, decisions
+docker-compose.dev.yml local MySQL 8 with production settings
 ```
 
 `aasbtech-v3/` may exist in the working directory as an untracked copy of the V3 trees. It is gitignored and is never
@@ -44,14 +47,28 @@ part of this repository.
 
 - Node `>=22.11 <23` (`.nvmrc`)
 - pnpm via corepack: `corepack enable pnpm`
-- MySQL 8.0.x for local development (XAMPP is fine; the CLI is at `C:\xampp\mysql\bin`)
+- **MySQL 8** for local development. Use `docker compose -f docker-compose.dev.yml up -d` (port 3307) so the server
+  matches production: 8.0.46, `utf8mb4_0900_ai_ci`, `+00:00`, `lower_case_table_names=0`, strict mode.
+  XAMPP's MariaDB 10.4 stays on 3306 and is used only for the V3 `auth_crud` snapshot — it cannot reproduce the V4
+  server shape (see `docs/decisions.md` #7).
+
+```bash
+cp .env.example .env          # DATABASE_URL points at 127.0.0.1:3307
+docker compose -f docker-compose.dev.yml up -d
+```
 
 ## Commands
 
 ```bash
 pnpm install
-pnpm build        # pnpm -r build, topological
-pnpm typecheck    # pnpm -r typecheck
+pnpm build          # pnpm -r build, topological
+pnpm typecheck      # pnpm -r typecheck
+
+pnpm db:validate    # prisma validate
+pnpm db:generate    # generate the client into apps/api/src/generated/prisma
+pnpm db:migration   # create-only → normalise collation → apply  (use this for new migrations)
+pnpm db:deploy      # apply committed migrations (CI/CD, staging, production)
+pnpm db:studio
 ```
 
 `apps/web`'s `build` is `tsc --noEmit` until Vite is wired at P3-13; it will become `vite build` then.
@@ -69,16 +86,15 @@ These come from `srs/to-be/01` and `srs/to-be/02`; they are not style preference
 6. **Table and column names are lower-case `snake_case`.** Production MySQL runs `lower_case_table_names = 0`.
 7. **Ids are preserved verbatim** from V3. Never renumber.
 
-## Known tooling limitation — record before writing the schema
+## Schema decisions — read `docs/decisions.md` before changing the model
 
-Prisma cannot express two things the target model requires:
+The SRS target model asks for two things Prisma cannot describe: MySQL `CHECK` constraints and a generated
+`active_key` column. **Both are deliberately not used.** Rules live in Zod and the service layer; the one-active-holder
+rule is still enforced by the database via `UNIQUE (active_key)`, maintained by the assignment service. The result is a
+schema that fully describes the database, with no hand-written DDL in migrations.
 
-- MySQL `CHECK` constraints (`alert_days <= max_days`, amount ≥ 0, phase-dependent nullability);
-- generated columns (`casefile_assignment.active_key`).
-
-Both are added as hand-written DDL inside a `prisma migrate dev --create-only` migration. `prisma/schema.prisma` remains
-the source of truth for everything else, and the migration is reviewed like code. Nothing is applied with ad-hoc SQL
-against a live database.
+Other standing decisions: `snake_case` field names (so Prisma output *is* the API JSON), no FK on actor columns, and
+`casefile_claim.total` computed rather than stored. Rationale and reversal cost for each: `docs/decisions.md`.
 
 ## Licence
 

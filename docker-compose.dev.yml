@@ -1,0 +1,31 @@
+# Local MySQL 8 for V4 development.
+#
+# Deliberately mirrors the production server shape (srs/to-be/01):
+#   MySQL 8.0.46 · utf8mb4_0900_ai_ci · +00:00 · lower_case_table_names=0 · strict + ONLY_FULL_GROUP_BY.
+# XAMPP's MariaDB 10.4 cannot match these, so it is used only for the V3 snapshot, never for V4.
+#
+# Port 3307, not 3306: XAMPP already owns 3306 on this machine.
+services:
+  mysql8:
+    image: mysql:8.0
+    container_name: aasb-mysql8
+    restart: unless-stopped
+    ports:
+      - '3307:3306'
+    environment:
+      MYSQL_ROOT_PASSWORD: aasb_dev
+      MYSQL_DATABASE: aasb_v4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - aasb-mysql8-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-uroot', '-paasb_dev']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  aasb-mysql8-data:

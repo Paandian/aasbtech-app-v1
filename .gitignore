@@ -19,6 +19,9 @@ docs-files/
 *.log
 logs/
 
+# Generated Prisma client (run `pnpm prisma generate`)
+apps/api/src/generated/
+
 # Editors / OS
 .vscode/
 .idea/

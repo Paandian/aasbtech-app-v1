@@ -10,6 +10,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@aasb/contracts": "workspace:*"
+    "@aasb/contracts": "workspace:*",
+    "@prisma/client": "7.10.1"
   }
 }

@@ -1,0 +1,1001 @@
+// AASB V4 — target schema.
+//
+// Source of truth: srs/to-be/00-target-data-model.md, with the amendments recorded in docs/decisions.md.
+//
+// Conventions (deliberate, see docs/decisions.md):
+//   * Model types are PascalCase; every field name is snake_case and maps 1:1 to the column name, so Prisma results
+//     serialize straight to the API's snake_case JSON with no transformation layer to drift.
+//   * Ids are BIGINT UNSIGNED AUTO_INCREMENT; V3 ids are preserved verbatim by the ETL, never renumbered.
+//   * Money is DECIMAL(12,2). Timestamps are DATETIME(3) UTC. Business dates are DATE.
+//   * Codes are VARCHAR(32) with a lookup table, never a MySQL enum.
+//   * Structural ownership carries real foreign keys. Actor references (created_by, closed_by, actor_user_id,
+//     assignment user_id) are indexed ids without an FK, so history survives a user hard-delete; the service
+//     validates the user at write time.
+//   * No CHECK constraints and no generated columns: both are enforced in Zod + the service layer instead. This keeps
+//     the whole schema expressible in Prisma, with no hand-written DDL in migrations. See docs/decisions.md #1.
+//
+// The generated client lands in apps/api/src/generated/prisma (gitignored). Run `pnpm prisma generate`.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../apps/api/src/generated/prisma"
+  moduleFormat = "esm"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Identity and access
+// ---------------------------------------------------------------------------------------------------------------
+
+model Tenant {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  code       String   @unique @db.VarChar(32)
+  name       String   @db.VarChar(120)
+  status     String   @default("ACTIVE") @db.VarChar(32)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  users                User[]
+  roles                Role[]
+  branches             Branch[]
+  departments          Department[]
+  states               State[]
+  insurers             Insurer[]
+  tat_thresholds       TatThreshold[]
+  workflow_definitions WorkflowDefinition[]
+  casefiles            Casefile[]
+  casefile_events      CasefileEvent[]
+  document_types       DocumentType[]
+  documents            Document[]
+  claim_groups         MonthlyClaimGroup[]
+  integration_batches  IntegrationBatch[]
+  settings             Setting[]
+  audit_events         AuditEvent[]
+  notifications        Notification[]
+
+  @@map("tenant")
+}
+
+model User {
+  id                      BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id               BigInt    @db.UnsignedBigInt
+  username                String    @db.VarChar(80)
+  email                   String?   @db.VarChar(160)
+  password_hash           String    @db.VarChar(255)
+  full_name               String    @db.VarChar(160)
+  nric_enc                String?   @db.VarChar(255)
+  phone                   String?   @db.VarChar(40)
+  position                String?   @db.VarChar(120)
+  employee_id             String?   @db.VarChar(60)
+  user_code               String?   @db.VarChar(60)
+  address                 String?   @db.Text
+  emergency_contact_name  String?   @db.VarChar(160)
+  emergency_contact_phone String?   @db.VarChar(40)
+  photo_key               String?   @db.VarChar(255)
+  is_active               Boolean   @default(true)
+  last_seen_at            DateTime? @db.DateTime(3)
+  password_changed_at     DateTime? @db.DateTime(3)
+  mfa_enabled             Boolean   @default(false)
+  mfa_secret_enc          String?   @db.VarChar(255)
+  failed_attempts         Int       @default(0)
+  locked_until            DateTime? @db.DateTime(3)
+  created_at              DateTime  @default(now()) @db.DateTime(3)
+  updated_at              DateTime  @updatedAt @db.DateTime(3)
+  deleted_at              DateTime? @db.DateTime(3)
+
+  tenant          Tenant          @relation(fields: [tenant_id], references: [id])
+  user_roles      UserRole[]
+  user_branches   UserBranch[]
+  user_departments UserDepartment[]
+  refresh_tokens  RefreshToken[]
+
+  @@unique([tenant_id, username])
+  @@unique([tenant_id, email])
+  @@index([tenant_id, is_active])
+  @@map("user")
+}
+
+model Role {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt?  @db.UnsignedBigInt
+  code       String   @db.VarChar(32)
+  name_en    String   @db.VarChar(120)
+  name_ms    String?  @db.VarChar(120)
+  is_system  Boolean  @default(false)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  tenant           Tenant?          @relation(fields: [tenant_id], references: [id])
+  role_permissions RolePermission[]
+  user_roles       UserRole[]
+
+  @@unique([tenant_id, code])
+  @@map("role")
+}
+
+model Permission {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  code        String   @unique @db.VarChar(64)
+  description String?  @db.VarChar(255)
+  created_at  DateTime @default(now()) @db.DateTime(3)
+
+  role_permissions RolePermission[]
+
+  @@map("permission")
+}
+
+model RolePermission {
+  role_id       BigInt @db.UnsignedBigInt
+  permission_id BigInt @db.UnsignedBigInt
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id])
+  @@map("role_permission")
+}
+
+model UserRole {
+  user_id    BigInt @db.UnsignedBigInt
+  role_id    BigInt @db.UnsignedBigInt
+  granted_at DateTime @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, role_id])
+  @@index([role_id])
+  @@map("user_role")
+}
+
+model UserBranch {
+  user_id   BigInt @db.UnsignedBigInt
+  branch_id BigInt @db.UnsignedBigInt
+
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branch_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, branch_id])
+  @@index([branch_id])
+  @@map("user_branch")
+}
+
+/// Informational only. The owner confirmed department-scoped visibility made assigned files disappear; it is not an
+/// access-control input in V4 (srs/05-rbac-matrix.md).
+model UserDepartment {
+  user_id       BigInt @db.UnsignedBigInt
+  department_id BigInt @db.UnsignedBigInt
+
+  user       User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [department_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, department_id])
+  @@index([department_id])
+  @@map("user_department")
+}
+
+model RefreshToken {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id        BigInt    @db.UnsignedBigInt
+  token_hash     String    @unique @db.VarChar(128)
+  family_id      String    @db.VarChar(64)
+  expires_at     DateTime  @db.DateTime(3)
+  revoked_at     DateTime? @db.DateTime(3)
+  replaced_by_id BigInt?   @db.UnsignedBigInt
+  user_agent     String?   @db.VarChar(255)
+  ip             String?   @db.VarChar(45)
+  created_at     DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, revoked_at])
+  @@index([family_id])
+  @@map("refresh_token")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Organisation
+// ---------------------------------------------------------------------------------------------------------------
+
+model Branch {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt   @db.UnsignedBigInt
+  code       String   @db.VarChar(32)
+  name       String   @db.VarChar(120)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+  deleted_at DateTime? @db.DateTime(3)
+
+  tenant       Tenant               @relation(fields: [tenant_id], references: [id])
+  districts    District[]
+  user_branches UserBranch[]
+  casefiles    Casefile[]
+  assignments  CasefileAssignment[]
+  claim_groups MonthlyClaimGroup[]
+
+  @@unique([tenant_id, code])
+  @@map("branch")
+}
+
+/// refType in V3.
+model Department {
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id   BigInt   @db.UnsignedBigInt
+  code        String   @db.VarChar(32)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(255)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now()) @db.DateTime(3)
+  updated_at  DateTime @updatedAt @db.DateTime(3)
+  deleted_at  DateTime? @db.DateTime(3)
+
+  tenant          Tenant             @relation(fields: [tenant_id], references: [id])
+  classifications FileClassification[]
+  user_departments UserDepartment[]
+  handlers        Handler[]
+  casefiles       Casefile[]
+
+  @@unique([tenant_id, code])
+  @@map("department")
+}
+
+/// subRefType in V3.
+model FileClassification {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  department_id BigInt   @db.UnsignedBigInt
+  code          String   @db.VarChar(32)
+  description   String?  @db.VarChar(120)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.DateTime(3)
+  updated_at    DateTime @updatedAt @db.DateTime(3)
+
+  department    Department     @relation(fields: [department_id], references: [id])
+  casefiles     Casefile[]
+  tat_thresholds TatThreshold[]
+
+  @@unique([department_id, code])
+  @@map("file_classification")
+}
+
+model State {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt   @db.UnsignedBigInt
+  code       String   @db.VarChar(32)
+  name       String   @db.VarChar(120)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  tenant    Tenant     @relation(fields: [tenant_id], references: [id])
+  casefiles Casefile[]
+
+  @@unique([tenant_id, code])
+  @@map("state")
+}
+
+/// V3 "regions". The UI calls them districts; the data confirms they belong to a branch.
+model District {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  branch_id  BigInt   @db.UnsignedBigInt
+  code       String   @db.VarChar(32)
+  name       String   @db.VarChar(120)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  branch    Branch     @relation(fields: [branch_id], references: [id])
+  casefiles Casefile[]
+
+  @@unique([branch_id, code])
+  @@map("district")
+}
+
+model Insurer {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id     BigInt   @db.UnsignedBigInt
+  code          String   @db.VarChar(32)
+  name          String   @db.VarChar(160)
+  former_name   String?  @db.VarChar(160)
+  address_line_1 String? @db.VarChar(160)
+  address_line_2 String? @db.VarChar(160)
+  address_line_3 String? @db.VarChar(160)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.DateTime(3)
+  updated_at    DateTime @updatedAt @db.DateTime(3)
+  deleted_at    DateTime? @db.DateTime(3)
+
+  tenant         Tenant         @relation(fields: [tenant_id], references: [id])
+  handlers       Handler[]
+  tat_thresholds TatThreshold[]
+  casefiles      Casefile[]
+
+  @@unique([tenant_id, code])
+  @@map("insurer")
+}
+
+model Handler {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  insurer_id    BigInt   @db.UnsignedBigInt
+  department_id BigInt?  @db.UnsignedBigInt
+  name          String   @db.VarChar(160)
+  office_phone  String?  @db.VarChar(40)
+  mobile        String?  @db.VarChar(40)
+  email         String?  @db.VarChar(160)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now()) @db.DateTime(3)
+  updated_at    DateTime @updatedAt @db.DateTime(3)
+
+  insurer    Insurer     @relation(fields: [insurer_id], references: [id])
+  department Department? @relation(fields: [department_id], references: [id])
+  casefiles  Casefile[]
+
+  @@index([insurer_id, department_id])
+  @@map("handler")
+}
+
+/// Effective-dated TAT. V3 keeps one current row, so a file closed in 2024 is judged against today's threshold.
+model TatThreshold {
+  id                    BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id             BigInt   @db.UnsignedBigInt
+  insurer_id            BigInt   @db.UnsignedBigInt
+  file_classification_id BigInt  @db.UnsignedBigInt
+  alert_days            Int
+  max_days              Int
+  effective_from        DateTime @db.Date
+  effective_to          DateTime? @db.Date
+  created_at            DateTime @default(now()) @db.DateTime(3)
+  updated_at            DateTime @updatedAt @db.DateTime(3)
+
+  tenant              Tenant             @relation(fields: [tenant_id], references: [id])
+  insurer             Insurer            @relation(fields: [insurer_id], references: [id])
+  file_classification FileClassification @relation(fields: [file_classification_id], references: [id])
+
+  @@unique([insurer_id, file_classification_id, effective_from])
+  @@index([tenant_id, effective_to])
+  @@map("tat_threshold")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Workflow definition — seeded from code, never user-editable
+// ---------------------------------------------------------------------------------------------------------------
+
+model WorkflowDefinition {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt   @db.UnsignedBigInt
+  code       String   @db.VarChar(32)
+  name       String   @db.VarChar(120)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  tenant      Tenant               @relation(fields: [tenant_id], references: [id])
+  phases      WorkflowPhase[]
+  transitions WorkflowTransition[]
+  casefiles   Casefile[]
+
+  @@unique([tenant_id, code])
+  @@map("workflow_definition")
+}
+
+model WorkflowPhase {
+  id                     BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  workflow_definition_id BigInt   @db.UnsignedBigInt
+  code                   String   @db.VarChar(32)
+  name_en                String   @db.VarChar(80)
+  name_ms                String?  @db.VarChar(80)
+  sort_order             Int
+  is_terminal            Boolean  @default(false)
+  is_archived            Boolean  @default(false)
+
+  workflow_definition WorkflowDefinition @relation(fields: [workflow_definition_id], references: [id])
+
+  @@unique([workflow_definition_id, code])
+  @@map("workflow_phase")
+}
+
+/// from_phase/to_phase are phase codes, not FKs: the transition row is a rule, and a phase code is stable seed data.
+model WorkflowTransition {
+  id                     BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  workflow_definition_id BigInt   @db.UnsignedBigInt
+  action_code            String   @db.VarChar(40)
+  from_phase             String   @db.VarChar(32)
+  from_state             String   @db.VarChar(32)
+  to_phase               String   @db.VarChar(32)
+  to_state               String   @db.VarChar(32)
+  required_permission    String   @db.VarChar(64)
+  requires_comment       Boolean  @default(false)
+  requires_assignee_role String?  @db.VarChar(32)
+  created_at             DateTime @default(now()) @db.DateTime(3)
+
+  workflow_definition WorkflowDefinition @relation(fields: [workflow_definition_id], references: [id])
+
+  @@unique([workflow_definition_id, action_code, from_phase, from_state])
+  @@map("workflow_transition")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Casefile
+// ---------------------------------------------------------------------------------------------------------------
+
+model Casefile {
+  id                     BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id              BigInt   @db.UnsignedBigInt
+  workflow_definition_id BigInt   @db.UnsignedBigInt
+  phase                  String   @db.VarChar(32)
+  work_state             String   @db.VarChar(32)
+
+  /// Nullable for future numbering schemes. id remains the AASB reference.
+  reference_no           String?  @db.VarChar(60)
+
+  branch_id              BigInt?  @db.UnsignedBigInt
+  department_id          BigInt?  @db.UnsignedBigInt
+  file_classification_id BigInt?  @db.UnsignedBigInt
+  insurer_id             BigInt?  @db.UnsignedBigInt
+  handler_id             BigInt?  @db.UnsignedBigInt
+
+  claim_no               String?  @db.VarChar(60)
+  vehicle_no             String?  @db.VarChar(40)
+  vehicle_no_normalised  String?  @db.VarChar(40)
+  vehicle_model          String?  @db.VarChar(80)
+  date_of_loss           DateTime? @db.Date
+  time_of_loss           DateTime? @db.Time(0)
+  state_id               BigInt?  @db.UnsignedBigInt
+  district_id            BigInt?  @db.UnsignedBigInt
+  place_of_loss          String?  @db.VarChar(255)
+  postcode               String?  @db.VarChar(12)
+
+  insured_name           String?  @db.VarChar(160)
+  insured_nric_enc       String?  @db.VarChar(255)
+  insured_phone          String?  @db.VarChar(40)
+  insured_email          String?  @db.VarChar(160)
+  driver_name            String?  @db.VarChar(160)
+  driver_nric_enc        String?  @db.VarChar(255)
+  driver_phone           String?  @db.VarChar(40)
+  driver_email           String?  @db.VarChar(160)
+
+  policy_no              String?  @db.VarChar(80)
+  cover_from             DateTime? @db.Date
+  cover_to               DateTime? @db.Date
+  police_report_no       String?  @db.VarChar(80)
+  police_report_date     DateTime? @db.Date
+  police_report_time     DateTime? @db.Time(0)
+
+  solicitor_name         String?  @db.VarChar(160)
+  solicitor_phone        String?  @db.VarChar(40)
+  solicitor_email        String?  @db.VarChar(160)
+  counsel_name           String?  @db.VarChar(160)
+  counsel_phone          String?  @db.VarChar(40)
+  counsel_email          String?  @db.VarChar(160)
+
+  third_party_name       String?  @db.VarChar(160)
+  third_party_nric_enc   String?  @db.VarChar(255)
+  third_party_phone      String?  @db.VarChar(40)
+  third_party_email      String?  @db.VarChar(160)
+  third_party_vehicle_no String?  @db.VarChar(40)
+  third_party_vehicle_model String? @db.VarChar(80)
+  third_party_solicitor  String?  @db.VarChar(160)
+  third_party_solicitor_email String? @db.VarChar(160)
+
+  insurer_comment        String?  @db.Text
+
+  /// V3 dateOfAssign conflated the insurer's assignment date and the firm's received date (CMP-11). Migration sets both.
+  received_at            DateTime? @db.Date
+  insurer_assigned_at    DateTime? @db.Date
+  invoiced_at            DateTime? @db.Date
+  invoice_no             String?  @db.VarChar(100)
+  invoice_fee_note       String?  @db.Text
+  invoice_total          Decimal? @db.Decimal(12, 2)
+  dispatched_at          DateTime? @db.Date
+  closed_at              DateTime? @db.Date
+  closed_by              BigInt?  @db.UnsignedBigInt
+  cancelled_at           DateTime? @db.Date
+  cancelled_by           BigInt?  @db.UnsignedBigInt
+  cancel_reason          String?  @db.VarChar(255)
+
+  is_flagged             Boolean  @default(false)
+  flag_reason            String?  @db.VarChar(255)
+
+  /// Audit and migration facts. legacy_file_status is the V3 code, kept so the mapping is reversible and verifiable.
+  legacy_file_status     String?  @db.VarChar(8)
+  legacy_case_from       String?  @db.VarChar(32)
+
+  created_by             BigInt?  @db.UnsignedBigInt
+  created_at             DateTime @default(now()) @db.DateTime(3)
+  updated_at             DateTime @updatedAt @db.DateTime(3)
+  deleted_at             DateTime? @db.DateTime(3)
+  row_version            Int      @default(1)
+
+  tenant              Tenant             @relation(fields: [tenant_id], references: [id])
+  workflow_definition WorkflowDefinition @relation(fields: [workflow_definition_id], references: [id])
+  branch              Branch?            @relation(fields: [branch_id], references: [id])
+  department          Department?        @relation(fields: [department_id], references: [id])
+  file_classification FileClassification? @relation(fields: [file_classification_id], references: [id])
+  insurer             Insurer?           @relation(fields: [insurer_id], references: [id])
+  handler             Handler?           @relation(fields: [handler_id], references: [id])
+  state               State?             @relation(fields: [state_id], references: [id])
+  district            District?          @relation(fields: [district_id], references: [id])
+
+  assignments     CasefileAssignment[]
+  events          CasefileEvent[]
+  comments        CasefileComment[]
+  documents       Document[]
+  claim           CasefileClaim?
+  claim_lines     MonthlyClaimLine[]
+  integration_rows IntegrationRow[]
+
+  @@index([tenant_id, branch_id, phase, deleted_at])
+  @@index([tenant_id, department_id, file_classification_id, phase])
+  @@index([vehicle_no_normalised])
+  @@index([claim_no])
+  @@index([tenant_id, invoiced_at])
+  @@index([tenant_id, received_at])
+  @@index([tenant_id, closed_at])
+  @@map("casefile")
+}
+
+/// Replaces the three overwritten holder columns. Transfers end a row and open another; nothing is overwritten.
+model CasefileAssignment {
+  id           BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  casefile_id  BigInt    @db.UnsignedBigInt
+  /// BRANCH | ADJUSTER | EDITOR | CLERK
+  role_type    String    @db.VarChar(16)
+  user_id      BigInt    @db.UnsignedBigInt
+  branch_id    BigInt?   @db.UnsignedBigInt
+  assigned_by  BigInt?   @db.UnsignedBigInt
+  assigned_at  DateTime  @default(now()) @db.DateTime(3)
+  accepted_at  DateTime? @db.DateTime(3)
+  completed_at DateTime? @db.DateTime(3)
+  ended_at     DateTime? @db.DateTime(3)
+  /// TRANSFERRED | REASSIGNED | CANCELLED | COMPLETED | MIGRATED
+  end_reason   String?   @db.VarChar(16)
+  /// 'casefile_id:role_type' while active, NULL once ended. Maintained by the assignment service in one place.
+  /// Uniqueness is what enforces "one active holder per role per file" — the V3 defect WFL-02.
+  active_key   String?   @unique @db.VarChar(48)
+
+  casefile Casefile @relation(fields: [casefile_id], references: [id], onDelete: Cascade)
+  branch   Branch?  @relation(fields: [branch_id], references: [id])
+
+  @@index([user_id, ended_at])
+  @@index([casefile_id, ended_at])
+  @@map("casefile_assignment")
+}
+
+/// Append-only. The application has no update or delete path.
+model CasefileEvent {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id      BigInt   @db.UnsignedBigInt
+  casefile_id    BigInt   @db.UnsignedBigInt
+  event_code     String   @db.VarChar(40)
+  phase_from     String?  @db.VarChar(32)
+  phase_to       String?  @db.VarChar(32)
+  state_from     String?  @db.VarChar(32)
+  state_to       String?  @db.VarChar(32)
+  actor_user_id  BigInt?  @db.UnsignedBigInt
+  /// API | MIGRATION | SYSTEM
+  source         String   @default("API") @db.VarChar(16)
+  payload        Json?
+  correlation_id String?  @db.VarChar(64)
+  occurred_at    DateTime @default(now()) @db.DateTime(3)
+
+  tenant   Tenant   @relation(fields: [tenant_id], references: [id])
+  casefile Casefile @relation(fields: [casefile_id], references: [id], onDelete: Cascade)
+
+  @@index([casefile_id, occurred_at])
+  @@index([tenant_id, occurred_at])
+  @@index([actor_user_id, occurred_at])
+  @@map("casefile_event")
+}
+
+model CasefileComment {
+  id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  casefile_id BigInt    @db.UnsignedBigInt
+  user_id     BigInt    @db.UnsignedBigInt
+  body        String    @db.Text
+  created_at  DateTime  @default(now()) @db.DateTime(3)
+  edited_at   DateTime? @db.DateTime(3)
+  deleted_at  DateTime? @db.DateTime(3)
+
+  casefile Casefile @relation(fields: [casefile_id], references: [id], onDelete: Cascade)
+
+  @@index([casefile_id, created_at])
+  @@map("casefile_comment")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Documents
+// ---------------------------------------------------------------------------------------------------------------
+
+model DocumentType {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt   @db.UnsignedBigInt
+  code       String   @db.VarChar(40)
+  name_en    String   @db.VarChar(120)
+  name_ms    String?  @db.VarChar(120)
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  tenant    Tenant     @relation(fields: [tenant_id], references: [id])
+  documents Document[]
+
+  @@unique([tenant_id, code])
+  @@map("document_type")
+}
+
+model Document {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id        BigInt    @db.UnsignedBigInt
+  casefile_id      BigInt    @db.UnsignedBigInt
+  /// INITIAL | ADJUSTER | EDITED | FINAL — replaces V3 docStageId 1..4.
+  section_code     String    @db.VarChar(16)
+  document_type_id BigInt?   @db.UnsignedBigInt
+  original_name    String    @db.VarChar(255)
+  /// Immutable, content-addressed: '{casefile_id}/{sha256}'. Migration keeps the existing relative path verbatim.
+  storage_key      String    @unique @db.VarChar(512)
+  mime_type        String?   @db.VarChar(120)
+  size_bytes       BigInt?   @db.UnsignedBigInt
+  sha256           String?   @db.VarChar(64)
+  uploaded_by      BigInt?   @db.UnsignedBigInt
+  uploaded_at      DateTime  @default(now()) @db.DateTime(3)
+  deleted_at       DateTime? @db.DateTime(3)
+
+  tenant        Tenant        @relation(fields: [tenant_id], references: [id])
+  casefile      Casefile      @relation(fields: [casefile_id], references: [id], onDelete: Cascade)
+  document_type DocumentType? @relation(fields: [document_type_id], references: [id])
+
+  @@index([casefile_id, section_code])
+  @@index([sha256])
+  @@map("document")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Claims
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The investigation claim: one per casefile, captured when investigation completes. `total` is computed by the
+/// service from the eight components and returned in the DTO; it is deliberately not stored, to avoid a second
+/// source of truth that can disagree with the parts.
+model CasefileClaim {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  casefile_id    BigInt   @unique @db.UnsignedBigInt
+  adjuster_id    BigInt   @db.UnsignedBigInt
+  mileage        Decimal  @default(0) @db.Decimal(12, 2)
+  additional     Decimal  @default(0) @db.Decimal(12, 2)
+  sd_stamps      Decimal  @default(0) @db.Decimal(12, 2)
+  medical_report Decimal  @default(0) @db.Decimal(12, 2)
+  police_doc     Decimal  @default(0) @db.Decimal(12, 2)
+  jpj_doc        Decimal  @default(0) @db.Decimal(12, 2)
+  misc           Decimal  @default(0) @db.Decimal(12, 2)
+  typing         Decimal  @default(0) @db.Decimal(12, 2)
+  created_by     BigInt?  @db.UnsignedBigInt
+  created_at     DateTime @default(now()) @db.DateTime(3)
+  updated_at     DateTime @updatedAt @db.DateTime(3)
+
+  casefile Casefile @relation(fields: [casefile_id], references: [id], onDelete: Cascade)
+
+  @@index([adjuster_id])
+  @@map("casefile_claim")
+}
+
+model MonthlyClaimGroup {
+  id                  BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id           BigInt    @db.UnsignedBigInt
+  adjuster_id         BigInt    @db.UnsignedBigInt
+  /// 'YYYY-MM'. A claim month is the invoice month (dateFinal), confirmed by the owner.
+  month               String    @db.Char(7)
+  /// PRE-DRAFT | DRAFT | MANAGER_REVIEW | MANAGER_APPROVED | QUERIED | REJECTED | PAYROLL_CLERK_REVIEW |
+  /// PAYROLL_CLERK_APPROVED | PAYROLL_MANAGER_REVIEW | PAID | PENDING
+  status              String    @default("PRE-DRAFT") @db.VarChar(32)
+  branch_id           BigInt?   @db.UnsignedBigInt
+  activated_at        DateTime? @db.DateTime(3)
+  submitted_at        DateTime? @db.DateTime(3)
+  carried_from_month  String?   @db.Char(7)
+  carried_forward_at  DateTime? @db.DateTime(3)
+  paid_at             DateTime? @db.DateTime(3)
+  paid_amount         Decimal?  @db.Decimal(12, 2)
+  created_at          DateTime  @default(now()) @db.DateTime(3)
+  updated_at          DateTime  @updatedAt @db.DateTime(3)
+  row_version         Int       @default(1)
+
+  tenant   Tenant   @relation(fields: [tenant_id], references: [id])
+  branch   Branch?  @relation(fields: [branch_id], references: [id])
+
+  lines       MonthlyClaimLine[]
+  notes       MonthlyClaimNote[]
+  attachments MonthlyClaimAttachment[]
+  receipts    PaymentReceipt[]
+
+  @@unique([adjuster_id, month])
+  @@index([tenant_id, status])
+  @@map("monthly_claim_group")
+}
+
+/// One table for Sections A, B and C — V3's three tables duplicated the same eight amount columns.
+model MonthlyClaimLine {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  group_id       BigInt    @db.UnsignedBigInt
+  casefile_id    BigInt?   @db.UnsignedBigInt
+  /// A | B | C
+  section        String    @db.Char(1)
+  /// CASEFILE | MANUAL | DYNAMIC
+  source         String    @db.VarChar(16)
+  line_type      String?   @db.VarChar(40)
+  label          String?   @db.VarChar(160)
+  rate           Decimal?  @db.Decimal(12, 2)
+  days           Decimal?  @db.Decimal(6, 2)
+  amount         Decimal   @default(0) @db.Decimal(12, 2)
+  invoice_no     String?   @db.VarChar(100)
+  invoice_amount Decimal?  @db.Decimal(12, 2)
+  adj_fees       Decimal?  @db.Decimal(12, 2)
+  place_of_loss  String?   @db.VarChar(255)
+  created_at     DateTime  @default(now()) @db.DateTime(3)
+
+  group    MonthlyClaimGroup      @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  casefile Casefile?              @relation(fields: [casefile_id], references: [id])
+  attachments MonthlyClaimAttachment[]
+
+  @@index([group_id])
+  @@index([casefile_id])
+  @@map("monthly_claim_line")
+}
+
+model MonthlyClaimNote {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  group_id   BigInt   @db.UnsignedBigInt
+  user_id    BigInt   @db.UnsignedBigInt
+  body       String   @db.Text
+  created_at DateTime @default(now()) @db.DateTime(3)
+
+  group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id, created_at])
+  @@map("monthly_claim_note")
+}
+
+model MonthlyClaimAttachment {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  group_id      BigInt   @db.UnsignedBigInt
+  line_id       BigInt?  @db.UnsignedBigInt
+  storage_key   String   @unique @db.VarChar(512)
+  original_name String   @db.VarChar(255)
+  mime_type     String?  @db.VarChar(120)
+  size_bytes    BigInt?  @db.UnsignedBigInt
+  sha256        String?  @db.VarChar(64)
+  uploaded_by   BigInt?  @db.UnsignedBigInt
+  uploaded_at   DateTime @default(now()) @db.DateTime(3)
+
+  group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+  line  MonthlyClaimLine? @relation(fields: [line_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id])
+  @@map("monthly_claim_attachment")
+}
+
+model PaymentReceipt {
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  group_id      BigInt    @db.UnsignedBigInt
+  receipt_no    String    @unique @db.VarChar(60)
+  amount        Decimal   @db.Decimal(12, 2)
+  paid_at       DateTime  @db.DateTime(3)
+  paid_by       BigInt    @db.UnsignedBigInt
+  /// ACTIVE | CANCELLED
+  status        String    @default("ACTIVE") @db.VarChar(16)
+  cancelled_at  DateTime? @db.DateTime(3)
+  cancel_reason String?   @db.VarChar(255)
+  notes         String?   @db.Text
+  created_at    DateTime  @default(now()) @db.DateTime(3)
+
+  group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id])
+  @@map("payment_receipt")
+}
+
+/// Read-only archive of V3 `claims` (41,616 rows). No FKs and no relations on purpose: the source has orphans and
+/// the rows must migrate whether or not their targets exist.
+model LegacyClaim {
+  id                 BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  case_id            BigInt?   @db.UnsignedBigInt
+  adjuster_id        BigInt?   @db.UnsignedBigInt
+  claim_monthly_id   BigInt?   @db.UnsignedBigInt
+  mileage            Decimal?  @db.Decimal(10, 2)
+  additional         Decimal?  @db.Decimal(10, 2)
+  sd_stamps          Decimal?  @db.Decimal(10, 2)
+  medical_report     Decimal?  @db.Decimal(10, 2)
+  police_doc         Decimal?  @db.Decimal(10, 2)
+  jpj_doc            Decimal?  @db.Decimal(10, 2)
+  misc               Decimal?  @db.Decimal(10, 2)
+  typing             Decimal?  @db.Decimal(10, 2)
+  is_approved        Int?      @db.TinyInt
+  is_approved_by     BigInt?   @db.UnsignedBigInt
+  is_approved_on     DateTime? @db.DateTime
+  is_rejected_by     BigInt?   @db.UnsignedBigInt
+  is_rejected_on     DateTime? @db.DateTime
+  is_comment         String?   @db.VarChar(255)
+  claim_type         String?   @db.VarChar(20)
+  claim_status       String?   @db.VarChar(30)
+  manager_id         BigInt?   @db.UnsignedBigInt
+  manager_approved_at DateTime? @db.DateTime
+  manager_comment    String?   @db.Text
+  payroll_manager_id BigInt?   @db.UnsignedBigInt
+  payroll_approved_at DateTime? @db.DateTime
+  payroll_comment    String?   @db.Text
+  paid_at            DateTime? @db.DateTime
+  paid_amount        Decimal?  @db.Decimal(10, 2)
+  disclaimer_checked Boolean?  @db.TinyInt
+  invoice_no         String?   @db.VarChar(100)
+  invoice_total      Decimal?  @db.Decimal(10, 2)
+  fee_note           String?   @db.Text
+  edited_by_id       BigInt?   @db.UnsignedBigInt
+  edited_at          DateTime? @db.DateTime
+  is_duplicate       Boolean?  @db.TinyInt
+  duplicate_of_id    BigInt?   @db.UnsignedBigInt
+  created_at         DateTime  @db.DateTime
+  updated_at         DateTime  @db.DateTime
+
+  @@index([case_id])
+  @@index([adjuster_id])
+  @@index([claim_monthly_id])
+  @@index([claim_status])
+  @@map("legacy_claim")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Integration
+// ---------------------------------------------------------------------------------------------------------------
+
+model IntegrationBatch {
+  id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id   BigInt    @db.UnsignedBigInt
+  /// MERIMEN | …
+  source      String    @db.VarChar(32)
+  file_name   String    @db.VarChar(255)
+  storage_key String    @unique @db.VarChar(512)
+  sha256      String    @db.VarChar(64)
+  received_at DateTime  @default(now()) @db.DateTime(3)
+  row_count   Int       @default(0)
+  /// RECEIVED | PARSED | PARTIAL | FAILED
+  status      String    @default("RECEIVED") @db.VarChar(16)
+  error       String?   @db.Text
+
+  tenant Tenant           @relation(fields: [tenant_id], references: [id])
+  rows   IntegrationRow[]
+
+  @@index([tenant_id, source, received_at])
+  @@map("integration_batch")
+}
+
+model IntegrationRow {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  batch_id         BigInt    @db.UnsignedBigInt
+  external_case_id String    @db.VarChar(80)
+  claim_no         String    @db.VarChar(60)
+  payload          Json
+  /// PENDING | APPROVED | REJECTED | ERROR
+  status           String    @default("PENDING") @db.VarChar(16)
+  error            String?   @db.Text
+  processed_at     DateTime? @db.DateTime(3)
+  casefile_id      BigInt?   @db.UnsignedBigInt
+
+  batch    IntegrationBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+  casefile Casefile?        @relation(fields: [casefile_id], references: [id])
+
+  @@unique([batch_id, external_case_id, claim_no])
+  @@index([status])
+  @@map("integration_row")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// System
+// ---------------------------------------------------------------------------------------------------------------
+
+model Setting {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id  BigInt?  @db.UnsignedBigInt
+  key        String   @db.VarChar(120)
+  value      Json
+  updated_by BigInt?  @db.UnsignedBigInt
+  updated_at DateTime @updatedAt @db.DateTime(3)
+
+  tenant Tenant? @relation(fields: [tenant_id], references: [id])
+
+  @@unique([tenant_id, key])
+  @@map("setting")
+}
+
+model AuditEvent {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id     BigInt   @db.UnsignedBigInt
+  actor_user_id BigInt?  @db.UnsignedBigInt
+  action        String   @db.VarChar(60)
+  entity_type   String   @db.VarChar(40)
+  entity_id     BigInt?  @db.UnsignedBigInt
+  before        Json?
+  after         Json?
+  ip            String?  @db.VarChar(45)
+  user_agent    String?  @db.VarChar(255)
+  occurred_at   DateTime @default(now()) @db.DateTime(3)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id, occurred_at])
+  @@index([entity_type, entity_id])
+  @@map("audit_event")
+}
+
+/// The outbox. Email and the in-app bell read the same rows, so the two cannot diverge.
+model Notification {
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id     BigInt    @db.UnsignedBigInt
+  user_id       BigInt    @db.UnsignedBigInt
+  /// EMAIL | BELL
+  channel       String    @db.VarChar(16)
+  template_code String    @db.VarChar(60)
+  payload       Json?
+  /// QUEUED | SENDING | SENT | FAILED | READ
+  status        String    @default("QUEUED") @db.VarChar(16)
+  attempts      Int       @default(0)
+  last_error    String?   @db.Text
+  scheduled_at  DateTime  @default(now()) @db.DateTime(3)
+  sent_at       DateTime? @db.DateTime(3)
+  read_at       DateTime? @db.DateTime(3)
+  created_at    DateTime  @default(now()) @db.DateTime(3)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([status, scheduled_at])
+  @@index([user_id, read_at])
+  @@map("notification")
+}
+
+model JobRun {
+  id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  job_code    String    @db.VarChar(60)
+  started_at  DateTime  @default(now()) @db.DateTime(3)
+  finished_at DateTime? @db.DateTime(3)
+  /// RUNNING | OK | FAILED
+  status      String    @default("RUNNING") @db.VarChar(16)
+  stats       Json?
+  error       String?   @db.Text
+
+  @@index([job_code, started_at])
+  @@index([status])
+  @@map("job_run")
+}
+
+/// NEW (not in srs/to-be/00): required by the contract's Idempotency-Key rule on transitions, uploads and payments.
+model IdempotencyKey {
+  id           BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  key          String   @db.VarChar(80)
+  endpoint     String   @db.VarChar(160)
+  user_id      BigInt?  @db.UnsignedBigInt
+  request_hash String   @db.VarChar(64)
+  status_code  Int?
+  response     Json?
+  created_at   DateTime @default(now()) @db.DateTime(3)
+  expires_at   DateTime @db.DateTime(3)
+
+  @@unique([key, endpoint])
+  @@index([expires_at])
+  @@map("idempotency_key")
+}
+
+/// NEW (from srs/to-be/03): every quarantined migration row and its decision.
+model MigrationIssue {
+  id           BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  source_table String   @db.VarChar(64)
+  source_id    String?  @db.VarChar(64)
+  issue_code   String   @db.VarChar(32)
+  detail       String?  @db.Text
+  decision     String?  @db.VarChar(32)
+  created_at   DateTime @default(now()) @db.DateTime(3)
+
+  @@index([issue_code])
+  @@index([source_table, source_id])
+  @@map("migration_issue")
+}

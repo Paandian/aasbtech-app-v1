@@ -95,13 +95,13 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 4. Environment
 
-|                           |                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Local DB (this machine)   | MySQL 8.0.46 in Docker, port 3307, database `aasbtech_app_v1`                                            |
-| Local DB (other machines) | portable MySQL 8.0 on 3307 — `docs/dev-environment.md`                                                   |
-| V3 snapshot               | XAMPP MariaDB on 3306, database `auth_crud` (31 tables, 44,204 casefiles) — **forever read-only for V4** |
-| Parity check              | `pnpm db:check` — version, collation, `sql_mode`, time zone, `lower_case_table_names`                    |
-| Node                      | 22.23.4 (production runs the same)                                                                       |
+|                                |                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Local DB (Docker machines)     | MySQL 8.0.46 in Docker, port 3307, database `aasbtech_app_v1`                                            |
+| Local DB (portable, no Docker) | portable MySQL 8.0.46 on 3307, `lower_case_table_names=1` — `docs/dev-environment.md`                    |
+| V3 snapshot                    | XAMPP MariaDB on 3306, database `auth_crud` (31 tables, 44,204 casefiles) — **forever read-only for V4** |
+| Parity check                   | `pnpm db:check` — version, collation, `sql_mode`, time zone, `lower_case_table_names`                    |
+| Node                           | 22.23.4 (production runs the same)                                                                       |
 
 ---
 
@@ -139,9 +139,9 @@ owner signs off wording.
 
 ```bash
 pnpm install
-docker compose -f docker-compose.dev.yml up -d   # or a portable MySQL 8 server on 3307
+docker compose -f docker-compose.dev.yml up -d   # or .\scripts\db\mysql-console.cmd (portable, Windows)
 cp .env.example .env
-pnpm db:deploy && pnpm db:seed
+pnpm db:generate && pnpm db:deploy && pnpm db:seed
 pnpm db:check
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz

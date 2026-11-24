@@ -82,14 +82,41 @@ Archive** (the "no thanks, just start my download" link). Extract to `C:\mysql8`
 
 ```powershell
 cd C:\mysql8
-bin\mysqld --initialize-insecure --lower-case-table-names=0 --datadir=C:\mysql8\data
+bin\mysqld --initialize-insecure --datadir=C:\mysql8\data
 ```
 
 - `--initialize-insecure` creates `root` with **no password** (local dev only; the port is bound to 127.0.0.1).
-- `--lower-case-table-names=0` must be given **at initialisation**. MySQL cannot change it later without a fresh data
-  directory, and production runs 0. If you omit it, Windows defaults to 1 — harmless here because every identifier is
-  lower-case, but `pnpm db:check` will warn.
+- **Do not pass `--lower-case-table-names=0` on Windows.** NTFS is case-insensitive by default, and MySQL rejects that
+  combination at initialisation _and_ at startup with `MY-010158` ("configured to use case sensitive table names but the
+  data directory is on a case-insensitive file system"), then aborts. Windows therefore runs
+  `lower_case_table_names=1`. That is harmless for V4 — every identifier is lower-case `snake_case` (README
+  convention #6) — but `pnpm db:check` prints a warning instead of an `ok` for this one setting. It must be decided
+  **at initialisation**; changing it later requires a fresh data directory.
 - If the Docker container is still running, stop it first: they both want port 3307. `docker stop aasb-mysql8`.
+
+<details>
+<summary>Optional: exact parity with <code>lower_case_table_names=0</code></summary>
+
+Only needed if you are testing identifier case-sensitivity itself. It requires an **Administrator** PowerShell and a
+fresh data directory, and has not been exercised on this project's machines — verify with `pnpm db:check` before
+relying on it.
+
+```powershell
+# 1. stop the server, then recreate an empty data directory
+Remove-Item C:\mysql8\data -Recurse -Force
+New-Item -ItemType Directory C:\mysql8\data | Out-Null
+
+# 2. elevate first: mark the directory case-sensitive (per-directory NTFS flag)
+fsutil file setCaseSensitiveInfo C:\mysql8\data enable
+fsutil file queryCaseSensitiveInfo C:\mysql8\data   # must say enabled
+
+# 3. set lower_case_table_names=0 in my.ini, then initialise
+bin\mysqld --defaults-file=C:\mysql8\my.ini --initialize-insecure --console
+```
+
+If `MY-010158` returns, the directory flag did not take effect; fall back to `lower_case_table_names=1`.
+
+</details>
 
 ### 3. Configure
 
@@ -104,7 +131,8 @@ character-set-server=utf8mb4
 collation-server=utf8mb4_0900_ai_ci
 default-time-zone=+00:00
 sql_mode=ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
-lower_case_table_names=0
+# Windows default. 0 is rejected on a case-insensitive NTFS data directory (see step 2).
+lower_case_table_names=1
 ```
 
 ### 4. Start it
@@ -115,6 +143,17 @@ C:\mysql8\bin\mysqld --defaults-file=C:\mysql8\my.ini --console
 
 Leave that window open, or register it as a scheduled task at logon if you want it always running. It does not touch
 the XAMPP service.
+
+`scripts/db/mysql-console.ps1` opens both windows for you, client included:
+
+```powershell
+.\scripts\db\mysql-console.ps1                      # server window, then mysql client window
+.\scripts\db\mysql-console.ps1 -Database aasbtech_app_v1
+```
+
+Double-clicking `scripts/db/mysql-console.cmd` runs the same script without touching the execution policy. It starts the
+server only when `127.0.0.1:3307` is not already listening, waits until the port accepts connections, then opens the
+client — so running it twice cannot start two servers. `-MySqlRoot`, `-Port` and `-User` override the defaults.
 
 ### 5. Create the schema and point the app at it
 
@@ -133,6 +172,7 @@ DATABASE_URL="mysql://root@127.0.0.1:3307/aasbtech_app_v1"
 ```
 
 ```bash
+pnpm db:generate  # fresh clone only — the generated client is gitignored
 pnpm db:deploy
 pnpm db:seed
 pnpm db:check     # must print "parity check passed"
@@ -158,6 +198,36 @@ info  tables in schema         42
 
 parity check passed
 ```
+
+On a portable Windows install (Option B) the `lower_case_table_names` line reads `warn … 1` instead of `ok … 0`,
+because NTFS cannot use 0 — see step 2. Every other line must match, and the check still exits 0.
+
+## Browsing the database without SQL
+
+| Tool               | Start                                   | Notes                                                                                                                                                       |
+| ------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prisma Studio      | `pnpm db:studio`                        | Zero setup: reads `DATABASE_URL` from `.env`. Browses and edits rows table by table; no SQL editor. It prints a `http://localhost:<port>` URL and opens it. |
+| phpMyAdmin (XAMPP) | <http://localhost/phpmyadmin/?server=2> | The full interface, already installed with XAMPP. Choose "MySQL 8 portable (3307)" in the server list. Needs XAMPP's Apache running; its MySQL is not used. |
+| Desktop client     | HeidiSQL, DBeaver, MySQL Workbench      | Host `127.0.0.1`, port `3307`, user `root`, empty password. Host and port are the only differences from XAMPP's server.                                     |
+
+The second phpMyAdmin server is a machine-level setting, not part of this repository. On a new Windows machine, add it
+to `C:\xampp\phpMyAdmin\config.inc.php`, just before the "End of servers configuration" comment:
+
+```php
+$i++;
+$cfg['Servers'][$i]['verbose'] = 'MySQL 8 portable (3307)';
+$cfg['Servers'][$i]['auth_type'] = 'config';
+$cfg['Servers'][$i]['user'] = 'root';
+$cfg['Servers'][$i]['password'] = '';
+$cfg['Servers'][$i]['extension'] = 'mysqli';
+$cfg['Servers'][$i]['AllowNoPassword'] = true;
+$cfg['Servers'][$i]['host'] = '127.0.0.1';
+$cfg['Servers'][$i]['port'] = '3307';
+$cfg['Servers'][$i]['connect_type'] = 'tcp';
+```
+
+That entry auto-logs in as `root` with an empty password, exactly as XAMPP's default server does. Keep Apache bound to
+localhost, or stop it when phpMyAdmin is not in use.
 
 ## Where the V3 data lives
 

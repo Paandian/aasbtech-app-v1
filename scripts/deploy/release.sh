@@ -8,10 +8,10 @@
 # package.json, the lockfile, Prisma migrations and the workspace layout. See docs/deployment.md.
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/aasb/repo}"
+APP_DIR="${APP_DIR:-/var/www/aasbtech-app-v1}"
 ARTIFACT_DIR="${ARTIFACT_DIR:-}"
 REF="${REF:-origin/main}"
-BACKUP_ROOT="${BACKUP_ROOT:-/opt/aasb/backups}"
+BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/aasb}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/readyz}"
 PM2_CONFIG="${PM2_CONFIG:-deploy/ecosystem.config.cjs}"
 

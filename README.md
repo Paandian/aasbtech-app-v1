@@ -7,15 +7,15 @@ production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repositor
 
 **Status: Phase 3 in progress** — P3-01 … P3-15 complete as scripts (scaffold, schema, seed, contracts, API skeleton,
 permissions and row scope, authentication and sessions, worker and outbox, web shell and login, CI, staging deploy
-scripts). The first staging run is pending a host. Implementation state, task board and known gaps:
-**`docs/progress.md`**.
+scripts). The first staging run is pending a host. Phase 4's migration and cutover path is documented in
+**`docs/migration-plan.md`**; the ETL is next. Implementation state, task board and known gaps: **`docs/progress.md`**.
 
 |                         |                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
 | V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
 | V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | Run the staging checklist (`docs/deployment.md`), then Phase 4 migration             |
+| Next task               | Phase 4 — ETL + gates (`docs/migration-plan.md`); staging run when the host is ready |
 | Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
 
 ## Stack
@@ -42,7 +42,7 @@ prisma/                schema.prisma + migrations (P3-05, P3-06)
 prisma.config.ts       Prisma 7 CLI config (schema path, migrations path, DATABASE_URL)
 scripts/db/            migration helpers (collation normaliser)
 scripts/migrate-v3/    ETL, manifest reconciliation, gates G1–G13 (Phase 4)
-docs/                  spec pointer, baseline pin, decisions, local environment notes, deployment runbook
+docs/                  spec pointer, baseline pin, decisions, local environment notes, deployment runbook, migration plan
 deploy/                PM2 ecosystem, Nginx site, staging env template
 scripts/deploy/        release script: CI artifact overlay, migrations, PM2 reload, health check
 docker-compose.dev.yml local MySQL 8 with production settings
@@ -104,8 +104,12 @@ a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, forma
 zone explicitly because GitHub service containers cannot take extra `mysqld` flags.
 
 Deployment is a separate runbook: **`docs/deployment.md`**. In short, a release overlays the CI artifact on the git
-checkout at `/opt/aasb/repo`, applies migrations, reloads PM2 (one API, one worker) and checks `/readyz`; Nginx serves
-the SPA and proxies the API. Email is SMTP through nodemailer when `MAIL_TRANSPORT=smtp`; `log` is development-only.
+checkout at `/var/www/aasbtech-app-v1`, applies migrations, reloads PM2 (one API, one worker) and checks `/readyz`;
+Nginx serves the SPA and proxies the API. Email is SMTP through nodemailer when `MAIL_TRANSPORT=smtp`; `log` is
+development-only.
+
+The V3 → V4 pathway — local ETL development, a production-dump rehearsal, UAT on `v4.aasbtech.com`, the cutover window
+and rollback — is **`docs/migration-plan.md`**. It also defines the UAT safety switches (email, Merimen, claims, TAT).
 
 ## Conventions
 

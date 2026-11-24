@@ -358,11 +358,11 @@ a pure function in the two message builders.
 
 ## 20. Staging runs the tested artifact on one Ubuntu host
 
-**Decision.** `/opt/aasb/repo` is a git checkout; a release overlays the CI-built `apps/api/dist`,
+**Decision.** `/var/www/aasbtech-app-v1` is a git checkout; a release overlays the CI-built `apps/api/dist`,
 `apps/web/dist` and `packages/contracts/dist` onto it, installs from the lockfile, applies migrations, seeds reference
 data, reloads PM2 and polls `/readyz`. PM2 runs one API instance and one worker (fork mode). Nginx serves the SPA, proxies
 `/api`, `/healthz` and `/readyz`, and terminates TLS. The previous `dist` folders are copied to
-`/opt/aasb/backups/<timestamp>` before the overlay; a failed health check restores them. Migrations are forward-only.
+`/var/backups/aasb/<timestamp>` before the overlay; a failed health check restores them. Migrations are forward-only.
 
 **Why.** CI already builds and tests the exact JavaScript, so deploying those bytes removes the "works on my machine"
 class of failure. The host is a ~4 GB droplet that also runs MySQL; one API instance is the honest starting point, and
@@ -372,3 +372,37 @@ there is no Docker to operate.
 
 **Cost to reverse.** The release script and ecosystem file are the only coupling. A container or blue/green deploy is a
 different script with the same artifact; adding API instances is an `instances` change once the host is measured.
+
+---
+
+## 21. Non-production jobs are off by default
+
+**Decision.** Scheduled V4 work sits behind settings that default to false: `jobs.scheduler`, `jobs.email`,
+`jobs.tat_alerts`, `jobs.merimen` and `jobs.claims`. A super-admin screen (Phase 6) toggles them, every change is audited,
+and production enables each one deliberately after the cutover smoke test. Email delivery remains an environment
+setting (`MAIL_TRANSPORT`) and UAT uses a redirect/allowlist, not real recipients.
+
+**Why.** V3's TAT alert cron runs at 00:01 Malaysia time and emails real adjusters; its Merimen scheduler consumes an SFTP
+inbox; the claim cron runs even in development (MGMT-04). A UAT copy that starts the same jobs either duplicates emails,
+competes for SFTP files, or changes monthly groups while testers are comparing screens. Defaulting off makes a new
+environment quiet until someone with the permission says otherwise. Environment-based guesses are fragile; an explicit
+switch is not.
+
+**Cost to reverse.** Remove the checks and the screen; the worker and producers simply run. The settings are ordinary
+rows, so the switch state is inspectable and auditable.
+
+---
+
+## 22. The cutover is an Nginx switch over three schemas
+
+**Decision.** V3 production (`aasbtech`), the restored cutover dump (`v3_raw`) and the V4 target (`v4`) live on the same
+MySQL instance. V4 is pre-deployed on `v4.aasbtech.com`; at cutover Nginx points the apex at the V4 static root and API.
+V3 is never written to and stays installed for rollback. Files remain in place on the volume; only metadata is migrated.
+The stages, gates and go/no-go are in `docs/migration-plan.md`, extending `srs/to-be/03`.
+
+**Why.** The database is minutes; the risk is verification and the 149 GB of files. Keeping V3 untouched means rollback
+is a switch back, not a restore. Pre-deploying on a subdomain turns the midnight window into a rehearsed run rather than
+a first deploy. Same-host switching avoids DNS propagation entirely.
+
+**Cost to reverse.** A new droplet or DNS cutover would need a TTL plan and a data copy; the schemas and ETL do not
+change. The Nginx blocks are the only environment-specific part.

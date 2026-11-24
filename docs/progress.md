@@ -1,7 +1,8 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-25
-**Status:** Phase 3 in progress. P3-01 … P3-15 scripts complete; the first staging run is pending a host.
+**Status:** Phase 3 complete as scripts. P3-01 … P3-15 done (first staging run pending a host); Phase 4's migration and
+cutover path is documented in `docs/migration-plan.md`, and the ETL is next.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -102,6 +103,15 @@ than informational.
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P3-15 deploy scripts | `deploy/{ecosystem.config.cjs,nginx/aasb-staging.conf,staging.env.example}`, `scripts/deploy/release.sh`, `docs/deployment.md`; SMTP sender behind `MailTransport` (nodemailer); 113 API + 18 web tests; workflow YAML, ecosystem and shell syntax checked |
 
+### Phase 4 planning
+
+| Task                   | Evidence                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/cutover plan | `docs/migration-plan.md` — local ETL, production-dump rehearsal, UAT safety switches, cutover timeline, rollback, go/no-go; decisions 21 and 22 |
+
+The plan is documentation only; `scripts/migrate-v3/` does not exist yet. V4 currently has no Merimen, claim-cron or TAT
+code, which is why the local run is isolated: the only email path is password reset and the default transport is `log`.
+
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
 SMTP/config/message-building tests pass, and the artifact is the same three `dist` folders the release script expects.
@@ -136,7 +146,8 @@ Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
 
 ## 3. Decisions
 
-`docs/decisions.md` holds twenty decisions with alternatives and reversal cost. The ones that will surprise a reader:
+`docs/decisions.md` holds twenty-two decisions with alternatives and reversal cost. The ones that will surprise a
+reader:
 
 1. **No CHECK constraints, no generated columns.** Enforced in Zod + services; the one-active-holder rule stays in the
    database as `UNIQUE (active_key)`.
@@ -182,10 +193,13 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Run the staging checklist** (`docs/deployment.md`) when the host and DNS exist: MySQL 8 + parity, `.env`, first
-   admin, PM2, TLS, Nginx, password reset and one outbox email through SMTP. This closes P3-15 for real.
-2. **Phase 4** — the V3 migration (`scripts/migrate-v3/`, gates G1–G13). This can start before staging is live; the ETL
-   does not depend on the deployment.
+1. **Phase 4, stage 1** — build `scripts/migrate-v3/` against the local `auth_crud` snapshot: the 22 load steps, the
+   file manifest, gates G1–G13, and a one-command reset of the local V4 schema. The full path is
+   `docs/migration-plan.md`.
+2. **Phase 4, stage 2** — rehearse on a restored production dump. Read-only source; no writes to `aasbtech`.
+3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load the restored dump, run the UAT matrix
+   with all jobs off and email on a test sink.
+4. **Feature parity** (Phase 5/6) before any cutover date is set.
 
 ---
 
@@ -210,6 +224,9 @@ creates that development account once, with the `super_admin` role. Leave them u
 ## 8. Known gaps
 
 - The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
+- The UAT job switches (`jobs.email`, `jobs.tat_alerts`, `jobs.merimen`, `jobs.claims`) are specified in
+  `docs/migration-plan.md` but not implemented; they arrive with the scheduler/admin screens.
+- No ETL exists yet. `scripts/migrate-v3/` and gates G1–G13 are Phase 4's work.
 - Playwright is not wired. CI covers Vitest and Supertest (131 tests); a browser smoke test should come with the first
   casefile screen.
 - The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required
@@ -237,37 +254,34 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 **State at handoff (2026-11-25):** P3-01 … P3-15 scripts done. `pnpm typecheck`, `pnpm lint`, `pnpm test` (113 API +
 18 web), `pnpm build` green. Authentication, TOTP, the outbox worker, the login shell and CI are in place; the deployment
-scripts exist but have not touched a real host. Decisions 10–20 record the session design, bcrypt, encryption, reset
-links, TOTP, worker, session endpoint, client tokens, CI, SMTP and the deploy layout.
+scripts exist but have not touched a real host. The migration and cutover path is written down in
+**`docs/migration-plan.md`**. Decisions 10–22 record the session design, bcrypt, encryption, reset links, TOTP, worker,
+session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches and the cutover shape.
 
-### First task: run the staging checklist
+### First task: Phase 4, stage 1 — build the ETL locally
 
-`docs/deployment.md` is the script to follow. Already prepared:
+Read `docs/migration-plan.md` and `srs/to-be/03-migration-execution.md`, then build `scripts/migrate-v3/` against the
+local `auth_crud` snapshot:
 
-- CI uploads `build` = `apps/api/dist`, `apps/web/dist`, `packages/contracts/dist` (seven days).
-- `deploy/staging.env.example`, `deploy/ecosystem.config.cjs`, `deploy/nginx/aasb-staging.conf`,
-  `scripts/deploy/release.sh`.
-- `MAIL_TRANSPORT=smtp` with nodemailer; `log` is development-only.
-- `config.ts` validates every variable at boot; `.env` at the repository root is read by both the API and the worker.
-- `pnpm db:deploy` is the production migration command; `pnpm db:seed` is idempotent; the admin is created only when
-  `SEED_ADMIN_*` is set.
-- The refresh cookie is `Secure` when `NODE_ENV=production`, so TLS comes first.
+1. Load `auth_crud` into a local `v3_raw` schema.
+2. Implement the 22 load steps, the file manifest/reconciliation, and gates G1–G13.
+3. Keep a one-command reset for the local V4 schema (`aasbtech_app_v1`): drop/recreate, `db:deploy`, `db:seed`.
+4. Record counts, timings and every unresolved row in `migration_issue`.
 
-Order:
+`auth_crud` is development data. The cutover source is production `aasbtech`; stage 2 repeats the run on a restored
+production dump. Nothing writes to `auth_crud` or `aasbtech`.
 
-1. DNS `A` record, host packages, MySQL settings and `pnpm db:check` on the server shape.
-2. `.env` with generated secrets, the database user and SMTP; mode 600.
-3. Install, `db:deploy`, `db:seed`, create the first admin deliberately, then remove `SEED_ADMIN_*`.
-4. PM2 start + `pm2 save` + startup; Nginx site + certbot; `/healthz` and `/readyz` over TLS.
-5. Smoke: sign in, reload (session restore), sign out, password reset arrives, queue a notification and watch the worker
-   send it and write `job_run`.
-6. The first CI run happens on the next push; confirm the badge and keep the green artifact for the first release.
+### Local run now (tonight)
 
-### Or start Phase 4 in parallel
+`docs/migration-plan.md` §14 has the commands. The short version: start local MySQL on 3307, confirm `.env` is local and
+`MAIL_TRANSPORT` is unset (log), then run the API, worker and web in three terminals and open
+<http://localhost:5173>. V4 has no Merimen, claim-cron or TAT code yet, so nothing fires at midnight; the worker idles
+unless a notification row exists. The only email path is password reset, and it is log-only.
 
-The migration work does not need staging. Read `srs/to-be/03-migration-execution.md`, `srs/09-migration-risk-register.md`
-and the V3 reference trees under `aasbtech-v3/`. Build `scripts/migrate-v3/` against the `auth_crud` snapshot (XAMPP on
-3306), with a `v3_raw` schema and the G1–G13 gates; nothing writes to `auth_crud`.
+### Deferred
+
+- Staging/UAT on `v4.aasbtech.com` once the host is confirmed (stages 3–4 in the plan).
+- Feature parity (Phase 5/6) before any cutover date.
 
 ### Rules that must not break
 

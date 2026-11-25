@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 
 import express, { type Express } from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorHandler } from '../http/error-handler.js';
 import { requestId } from '../http/request-id.js';
@@ -18,7 +18,7 @@ const auth: AuthContext = {
   user_id: 5n,
   tenant_id: 1n,
   roles: ['manager'],
-  permissions: ['casefile.read.all', 'document.read'],
+  permissions: ['casefile.read.all', 'document.read', 'document.upload', 'document.delete'],
   branch_ids: [],
 };
 
@@ -45,12 +45,14 @@ function store(overrides: Partial<DocumentStore> = {}): DocumentStore {
       original_name: 'adjuster report.pdf',
       mime_type: 'application/pdf',
     }),
+    create: async () => documentRow,
+    delete: async () => ({ casefile_id: 12345, storage_key: '12345/abc.pdf' }),
     ...overrides,
   };
 }
 
 function storage(read: DocumentStorage['read']): DocumentStorage {
-  return { read, describe: () => 'test' };
+  return { read, write: async () => undefined, describe: () => 'test' };
 }
 
 function appWith(deps: DocumentStore, files: DocumentStorage, context: AuthContext | null = auth): Express {
@@ -93,6 +95,71 @@ describe('GET /casefiles/:id/documents', () => {
     const response = await request(appWith(store(), storage(streamOf('x')), noDocs)).get('/casefiles/12345/documents');
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('POST /casefiles/:id/documents', () => {
+  it('writes the bytes, hashes them and creates the metadata row', async () => {
+    const write = vi.fn(async () => undefined);
+    const create = vi.fn(async () => documentRow);
+    const files: DocumentStorage = { read: streamOf('x'), write, describe: () => 'test' };
+
+    const response = await request(appWith(store({ create }), files))
+      .post('/casefiles/12345/documents')
+      .field('section_code', 'INITIAL')
+      .field('document_type_id', '3')
+      .attach('file', Buffer.from('abc'), { filename: 'report.pdf', contentType: 'application/pdf' });
+
+    expect(response.status).toBe(201);
+    expect(create).toHaveBeenCalledWith(
+      auth,
+      12345n,
+      expect.objectContaining({
+        section_code: 'INITIAL',
+        document_type_id: 3,
+        original_name: 'report.pdf',
+        size_bytes: 3,
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        storage_key: expect.stringMatching(/^12345\/[0-9a-f]{64}$/),
+      }),
+    );
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/^12345\/[0-9a-f]{64}$/), Buffer.from('abc'));
+  });
+
+  it('does not let an adjuster upload an initial document', async () => {
+    const adjuster: AuthContext = {
+      ...auth,
+      roles: ['adjuster'],
+      permissions: ['casefile.read.assigned', 'document.upload'],
+    };
+    const response = await request(appWith(store(), storage(streamOf('x')), adjuster))
+      .post('/casefiles/12345/documents')
+      .field('section_code', 'INITIAL')
+      .attach('file', Buffer.from('abc'), { filename: 'report.pdf', contentType: 'application/pdf' });
+
+    expect(response.status).toBe(403);
+  });
+
+  it('rejects a file extension that is not allowed', async () => {
+    const response = await request(appWith(store(), storage(streamOf('x'))))
+      .post('/casefiles/12345/documents')
+      .field('section_code', 'INITIAL')
+      .attach('file', Buffer.from('<script>'), { filename: 'payload.html', contentType: 'text/html' });
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('DELETE /documents/:id', () => {
+  it('soft-deletes a document', async () => {
+    const response = await request(appWith(store(), storage(streamOf('x')))).delete('/documents/900');
+    expect(response.status).toBe(204);
+  });
+
+  it('requires document.delete', async () => {
+    const noDelete: AuthContext = { ...auth, permissions: ['casefile.read.all', 'document.read'] };
+    const response = await request(appWith(store(), storage(streamOf('x')), noDelete)).delete('/documents/900');
+    expect(response.status).toBe(403);
   });
 });
 

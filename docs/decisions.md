@@ -536,6 +536,26 @@ so no historical amounts are lost.
 
 ---
 
+## 34. Document writes are content-addressed; delete is soft and admin/manager-only
+
+**Decision.** An upload writes bytes to `{casefile_id}/{sha256}` through the storage provider, computes size and SHA-256,
+then inserts the metadata row and a `DOCUMENT_UPLOADED` event in one transaction. The file limit is 25 MB and only the
+V3 formats (PDF, Word, Excel, images, RTF, ZIP) are accepted. Delete sets `document.deleted_at` and writes
+`DOCUMENT_DELETED`; the bytes stay on the volume. Only `admin`, `super_admin` and `manager` hold `document.delete`;
+`branchmanager` no longer inherits it. Section upload rules match V3: management for initial/final, plus adjuster for
+section 2 and editor for section 3.
+
+**Why.** V3 wrote the file and the metadata in two uncoordinated calls, with no checksum, so orphans were routine. The
+content-addressed key makes a retry idempotent and the hash verifies the bytes. Soft delete is necessary because
+migrated V3 rows share `storage_key`; removing the file would break the other rows. Keeping the bytes also preserves the
+audit trail. The owner’s requested delete-request workflow (notify admin/branch manager/branch clerk) is a later V4
+feature; this slice matches V3’s direct admin/manager delete.
+
+**Cost to reverse.** A retention job can purge bytes with no live metadata row, and a hard-delete endpoint can remove
+the row. Restoring a soft-deleted row is clearing `deleted_at`. Removing the role restriction is a seed change.
+
+---
+
 ## 29. Docker where it exists, portable MySQL 8 where it does not
 
 **Decision.** A machine may run the development database either in Docker (`docker-compose.dev.yml`, port 3307,

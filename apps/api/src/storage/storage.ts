@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 
 import type { Readable } from 'node:stream';
@@ -17,6 +17,7 @@ export type StorageRead =
 
 export type DocumentStorage = {
   read(storageKey: string): Promise<StorageRead | null>;
+  write(storageKey: string, data: Buffer): Promise<void>;
   describe(): string;
 };
 
@@ -54,13 +55,25 @@ export class LocalDocumentStorage implements DocumentStorage {
       return null;
     }
   }
+
+  async write(storageKey: string, data: Buffer): Promise<void> {
+    if (!isSafeKey(storageKey)) throw new Error('unsafe storage key');
+
+    const full = resolve(this.root, storageKey);
+    if (full !== this.root && !full.startsWith(this.root + sep)) throw new Error('unsafe storage key');
+
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, data);
+  }
 }
 
 export class AccelDocumentStorage implements DocumentStorage {
   private readonly prefix: string;
+  private readonly root: string | null;
 
-  constructor(prefix: string) {
+  constructor(prefix: string, root: string | null = null) {
     this.prefix = prefix.replace(/\/+$/, '');
+    this.root = root === null ? null : resolve(root);
   }
 
   describe(): string {
@@ -75,10 +88,16 @@ export class AccelDocumentStorage implements DocumentStorage {
       header: `${this.prefix}/${storageKey.split(/[\\/]/).map(encodeURIComponent).join('/')}`,
     };
   }
+
+  /** Writes to the shared volume even when Nginx serves the bytes; the API is the only writer. */
+  async write(storageKey: string, data: Buffer): Promise<void> {
+    if (this.root === null) throw new Error('writable storage root is not configured');
+    await new LocalDocumentStorage(this.root).write(storageKey, data);
+  }
 }
 
 export function createDocumentStorage(options: { root: string; accelPrefix?: string }): DocumentStorage {
-  if (options.accelPrefix) return new AccelDocumentStorage(options.accelPrefix);
+  if (options.accelPrefix) return new AccelDocumentStorage(options.accelPrefix, options.root);
   return new LocalDocumentStorage(options.root);
 }
 

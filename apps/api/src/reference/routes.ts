@@ -27,12 +27,37 @@ const canAssign: RequestHandler = (req, _res, next) => {
   next();
 };
 
+/** The upload dialog needs the document-type list; uploaders and deleters may read it. */
+const canUploadDocument: RequestHandler = (req, _res, next) => {
+  const auth: AuthContext | undefined = req.auth;
+  if (!auth) throw AppError.unauthenticated();
+  if (!auth.permissions.includes('document.upload') && !auth.permissions.includes('document.delete')) {
+    throw AppError.forbidden('Missing permission: document.upload');
+  }
+  next();
+};
+
 /**
  * Small, purpose-built lookups for the assignment dialogs. They are not the master-data screens (P5-02); they exist so a
  * manager can pick a person or a branch without downloading the whole user table.
  */
 export function referenceRouter(prisma: PrismaClient): Router {
   const router = Router();
+
+  router.get('/document-types', canUploadDocument, async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const types = await prisma.documentType.findMany({
+      where: { tenant_id: auth.tenant_id, is_active: true },
+      orderBy: { name_en: 'asc' },
+      select: { id: true, code: true, name_en: true },
+    });
+
+    res.json({
+      data: types.map((type) => ({ id: Number(type.id), code: type.code, name_en: type.name_en })),
+    });
+  });
 
   router.get('/branches', canAssign, async (req, res) => {
     const auth = req.auth;

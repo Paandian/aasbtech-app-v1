@@ -47,6 +47,24 @@ describe('LocalDocumentStorage', () => {
     }
   });
 
+  it('writes a nested content-addressed key and reads it back', async () => {
+    const storage = new LocalDocumentStorage(root);
+    await storage.write('12345/abc.pdf', Buffer.from('nested'));
+
+    const read = await storage.read('12345/abc.pdf');
+    expect(read?.kind).toBe('stream');
+    if (read?.kind === 'stream') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of read.stream) chunks.push(Buffer.from(chunk));
+      expect(Buffer.concat(chunks).toString('utf8')).toBe('nested');
+    }
+  });
+
+  it('refuses to write outside the root', async () => {
+    const storage = new LocalDocumentStorage(root);
+    await expect(storage.write('../escape.pdf', Buffer.from('x'))).rejects.toThrow('unsafe storage key');
+  });
+
   it('returns null for a missing file, so the route can answer DOCUMENT_FILE_MISSING', async () => {
     const storage = new LocalDocumentStorage(root);
     expect(await storage.read('nope.pdf')).toBeNull();

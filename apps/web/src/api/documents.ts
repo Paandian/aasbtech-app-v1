@@ -1,10 +1,30 @@
-import { apiFetch, apiFetchBlob } from './client';
+import { apiFetch, apiFetchBlob, apiFetchForm } from './client';
 
-import type { Document } from '@aasb/contracts';
+import type { Document, DocumentSectionCode } from '@aasb/contracts';
 
 export async function listDocuments(casefileId: number): Promise<Document[]> {
   const body = await apiFetch<{ data: Document[] }>(`/casefiles/${String(casefileId)}/documents`);
   return body.data;
+}
+
+export type UploadDocumentInput = {
+  section_code: DocumentSectionCode;
+  document_type_id: number | null;
+  file: File;
+};
+
+export async function uploadDocument(casefileId: number, input: UploadDocumentInput): Promise<Document> {
+  const form = new FormData();
+  form.set('section_code', input.section_code);
+  if (input.document_type_id !== null) form.set('document_type_id', String(input.document_type_id));
+  form.set('file', input.file);
+
+  const body = await apiFetchForm<{ data: Document }>(`/casefiles/${String(casefileId)}/documents`, form);
+  return body.data;
+}
+
+export function deleteDocument(documentId: number): Promise<void> {
+  return apiFetch<void>(`/documents/${String(documentId)}`, { method: 'DELETE' });
 }
 
 /** Fetches the bytes with the bearer token, then lets the browser save them under the original name. */

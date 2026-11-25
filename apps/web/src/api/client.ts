@@ -135,6 +135,25 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
  * Binary download with the same auth and refresh behaviour as `apiFetch`. The access token lives in memory, so a plain
  * `<a href>` cannot authenticate; the file is fetched and handed to the browser as a blob.
  */
+/** Multipart upload with the same auth/refresh behaviour. The browser sets the boundary; never set content-type here. */
+export async function apiFetchForm<T>(path: string, form: FormData): Promise<T> {
+  const send = async (): Promise<Response> =>
+    fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+      body: form,
+    });
+
+  let response = await send();
+  if (response.status === 401 && (await refreshAccessToken())) {
+    response = await send();
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as T;
+}
+
 export async function apiFetchBlob(path: string): Promise<Blob> {
   const send = async (): Promise<Response> =>
     fetch(`${API_BASE}${path}`, {

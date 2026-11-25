@@ -16,7 +16,7 @@ never a role name.
 | `super_admin`     | every permission                                                   | all                 |
 | `manager`         | clerk bundle + approve + edit + claim review + document delete     | all                 |
 | `clerk`           | create, assign, transfer, format, invoice, dispatch, close, cancel | all                 |
-| `branchmanager`   | as manager                                                         | own branch          |
+| `branchmanager`   | as manager except direct document delete                           | own branch          |
 | `branchclerk`     | as clerk                                                           | own branch          |
 | `adjuster`        | investigate, own claim, documents                                  | active assignment   |
 | `editor`          | edit, documents                                                    | active assignment   |
@@ -62,6 +62,10 @@ Branch scoping also applies to the clerk picker: a manager or admin who is not l
 `user_branches` will **not** appear for that file, even though they hold `casefile.transition.format`. User management
 must expose that branch link. This is why Paandian (admin/manager, no HQKL link) is absent from casefile `238564`'s
 clerk list.
+
+Document delete is narrower than the other management actions: V3 only showed the delete icon for `ADMIN` and `MANAGER`.
+V4 keeps that as `document.delete` for `admin`, `super_admin` and `manager`; `branchmanager` is excluded. A
+delete-request flow for branch managers/clerk is a deferred V4 feature (see `docs/parity.md`).
 
 Because managers hold `casefile.transition.edit`, they appear in the editor picker; the client can create real `editor`
 users and they appear automatically.

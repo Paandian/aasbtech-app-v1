@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 
-import type { Assignee, BranchRef, MasterReference } from '@aasb/contracts';
+import type { Assignee, BranchRef, DocumentTypeRef, MasterReference } from '@aasb/contracts';
 
 export type AssignmentRole = 'BRANCH' | 'ADJUSTER' | 'EDITOR' | 'CLERK';
 
@@ -12,6 +12,11 @@ export async function listBranches(): Promise<BranchRef[]> {
 export async function listAssignees(role: AssignmentRole, branchId: number | null = null): Promise<Assignee[]> {
   const suffix = branchId === null ? '' : `&branch_id=${String(branchId)}`;
   const body = await apiFetch<{ data: Assignee[] }>(`/reference/assignees?role=${role}${suffix}`);
+  return body.data;
+}
+
+export async function listDocumentTypes(): Promise<DocumentTypeRef[]> {
+  const body = await apiFetch<{ data: DocumentTypeRef[] }>('/reference/document-types');
   return body.data;
 }
 

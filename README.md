@@ -5,20 +5,22 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 4 stage 1 complete locally** — Phase 3 is complete as scripts (P3-01 … P3-15; first staging run pending
-a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference data, 191 users, 45,626 casefiles with holders and
-timeline, 193,618 document rows reconciled against the 194,638-file volume (193,569 size+SHA-256 verified), 43,013
-archived claims, 2,307 monthly groups, settings and 171 pending Merimen rows. Remaining before cutover: staging/UAT,
-feature parity, and owner review of 2,015 orphan files; the 45 missing files are accepted broken links. Deployment and
-cutover are documented in
-`docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps: **`docs/progress.md`**.
+**Status: Phase 4 stage 1 complete locally; Phase 5 in progress** — Phase 3 is complete as scripts (P3-01 … P3-15;
+first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference data, 191 users, 45,626
+casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file volume (193,569
+size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen rows. Phase 5
+already has casefile list/detail/edit, document download/upload/delete, the 20 workflow actions and claim capture at
+complete investigation. Remaining: user management, comments/audit, monthly claims and reports, staging/UAT, feature
+parity and owner review of 2,015 orphan files; the 45 missing files are accepted broken links. Deployment and cutover
+are documented in `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps:
+**`docs/progress.md`**.
 
 |                         |                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                        |
 | V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here |
 | V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                            |
-| Next task               | Phase 4 — hash fill, G7 review, staging rehearsal, G1–G13 (`docs/migration-plan.md`) |
+| Next task               | Phase 5 — upload confirmation, user management, comments/audit, claims, reports      |
 | Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker       |
 
 ## Stack

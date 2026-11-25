@@ -18,6 +18,14 @@ export const BranchRefSchema = z.object({
 });
 export type BranchRef = z.infer<typeof BranchRefSchema>;
 
+/** A document type in the upload dialog. */
+export const DocumentTypeRefSchema = z.object({
+  id: IdSchema,
+  code: z.string(),
+  name_en: z.string(),
+});
+export type DocumentTypeRef = z.infer<typeof DocumentTypeRefSchema>;
+
 const CodedRefSchema = z.object({ id: IdSchema, code: z.string(), name: z.string() });
 
 /** The small lookups the edit and assign dialogs need, in one round trip. */

@@ -3,12 +3,18 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
-import type { AvailableTransition, Document, TransitionClaim, TransitionRequest } from '@aasb/contracts';
+import type {
+  AvailableTransition,
+  Document,
+  DocumentSectionCode,
+  TransitionClaim,
+  TransitionRequest,
+} from '@aasb/contracts';
 
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
-import { downloadDocument, listDocuments } from '../api/documents';
-import { listAssignees, listBranches } from '../api/reference';
+import { deleteDocument, downloadDocument, listDocuments, uploadDocument } from '../api/documents';
+import { listAssignees, listBranches, listDocumentTypes } from '../api/reference';
 import { applyTransition, availableTransitions } from '../api/transitions';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
@@ -91,6 +97,120 @@ const documentGroups = computed(() =>
 
 const downloading = ref<number | null>(null);
 const fileError = ref<{ id: number; message: string } | null>(null);
+
+const MANAGEMENT_ROLES = new Set(['admin', 'super_admin', 'manager', 'branchmanager', 'branchclerk', 'clerk']);
+
+/** V3 section rules: management for initial/final, adjuster for section 2, editor for section 3. */
+function canUploadSection(section: DocumentSectionCode): boolean {
+  if (!auth.hasPermission('document.upload')) return false;
+  const roles = auth.user?.roles ?? [];
+  const management = roles.some((role) => MANAGEMENT_ROLES.has(role));
+  if (section === 'ADJUSTER') return management || roles.includes('adjuster');
+  if (section === 'EDITED') return management || roles.includes('editor');
+  return management;
+}
+
+const canDelete = computed(() => auth.hasPermission('document.delete'));
+
+const uploadSection = ref<DocumentSectionCode | null>(null);
+const uploadTypeId = ref<number | ''>('');
+const uploadFile = ref<File | null>(null);
+const uploading = ref(false);
+const uploadError = ref<string | null>(null);
+
+const deleteTarget = ref<Document | null>(null);
+const deleting = ref(false);
+const deleteError = ref<string | null>(null);
+
+const { data: documentTypes, isPending: documentTypesPending } = useQuery({
+  queryKey: ['reference', 'document-types'],
+  queryFn: listDocumentTypes,
+  enabled: computed(() => uploadSection.value !== null),
+});
+
+function sectionTitle(section: DocumentSectionCode): string {
+  return DOCUMENT_SECTIONS.find((row) => row.code === section)?.title ?? section;
+}
+
+function openUpload(section: DocumentSectionCode): void {
+  uploadSection.value = section;
+  uploadTypeId.value = '';
+  uploadFile.value = null;
+  uploadError.value = null;
+}
+
+function closeUpload(): void {
+  if (uploading.value) return;
+  uploadSection.value = null;
+  uploadFile.value = null;
+  uploadError.value = null;
+}
+
+function onUploadFile(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  uploadFile.value = input.files?.[0] ?? null;
+  uploadError.value = null;
+}
+
+async function submitUpload(): Promise<void> {
+  const section = uploadSection.value;
+  const file = uploadFile.value;
+  if (section === null || file === null) {
+    uploadError.value = 'Choose a file to upload.';
+    return;
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    uploadError.value = 'The file must be 25 MB or smaller.';
+    return;
+  }
+
+  uploading.value = true;
+  uploadError.value = null;
+  try {
+    await uploadDocument(id.value, {
+      section_code: section,
+      document_type_id: uploadTypeId.value === '' ? null : Number(uploadTypeId.value),
+      file,
+    });
+    await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'documents'] });
+    await queryClient.invalidateQueries({ queryKey: ['casefile', id.value] });
+    uploadSection.value = null;
+    uploadFile.value = null;
+  } catch (error) {
+    uploadError.value = error instanceof ApiError || error instanceof Error ? error.message : 'Upload failed.';
+  } finally {
+    uploading.value = false;
+  }
+}
+
+function askDelete(document: Document): void {
+  deleteTarget.value = document;
+  deleteError.value = null;
+}
+
+function closeDelete(): void {
+  if (deleting.value) return;
+  deleteTarget.value = null;
+  deleteError.value = null;
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value;
+  if (!target) return;
+
+  deleting.value = true;
+  deleteError.value = null;
+  try {
+    await deleteDocument(target.id);
+    await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'documents'] });
+    await queryClient.invalidateQueries({ queryKey: ['casefile', id.value] });
+    deleteTarget.value = null;
+  } catch (error) {
+    deleteError.value = error instanceof ApiError || error instanceof Error ? error.message : 'Delete failed.';
+  } finally {
+    deleting.value = false;
+  }
+}
 
 async function download(document: Document): Promise<void> {
   downloading.value = document.id;
@@ -555,7 +675,17 @@ async function submitAction(): Promise<void> {
             <p v-if="filesPending" class="quiet">Loading documents…</p>
             <div v-else class="doc-groups">
               <section v-for="group in documentGroups" :key="group.code" class="doc-group">
-                <h3>{{ group.title }}</h3>
+                <div class="doc-group-head">
+                  <h3>{{ group.title }}</h3>
+                  <button
+                    v-if="canUploadSection(group.code)"
+                    class="btn btn-secondary btn-xs"
+                    type="button"
+                    @click="openUpload(group.code)"
+                  >
+                    Upload
+                  </button>
+                </div>
                 <p v-if="group.files.length === 0" class="quiet doc-empty">—</p>
                 <ul v-else class="doc-list">
                   <li v-for="file in group.files" :key="file.id">
@@ -573,6 +703,9 @@ async function submitAction(): Promise<void> {
                         @click="download(file)"
                       >
                         {{ downloading === file.id ? 'Downloading…' : 'Download' }}
+                      </button>
+                      <button v-if="canDelete" class="btn btn-secondary btn-xs" type="button" @click="askDelete(file)">
+                        Delete
                       </button>
                       <span
                         v-else
@@ -682,6 +815,63 @@ async function submitAction(): Promise<void> {
           </button>
         </template>
       </AppDialog>
+
+      <AppDialog v-if="uploadSection" title="Upload document" @close="closeUpload">
+        <p class="dialog-note">Section: {{ uploadSection ? sectionTitle(uploadSection) : '' }}</p>
+        <p class="dialog-note">PDF, Word, Excel, images, RTF or ZIP; maximum 25 MB.</p>
+
+        <label class="dialog-field">
+          <span class="dialog-label">Document type</span>
+          <select v-model="uploadTypeId" class="input" :disabled="documentTypesPending">
+            <option value="">Unknown</option>
+            <option v-for="type in documentTypes ?? []" :key="type.id" :value="type.id">{{ type.name_en }}</option>
+          </select>
+        </label>
+
+        <label class="dialog-field">
+          <span class="dialog-label">File</span>
+          <input
+            class="input"
+            type="file"
+            accept=".pdf,.doc,.docm,.docx,.dot,.xls,.xlsx,.jpg,.jpeg,.jfif,.png,.bmp,.tif,.tiff,.gif,.rtf,.zip"
+            @change="onUploadFile"
+          />
+        </label>
+
+        <p v-if="uploadFile" class="dialog-hint">{{ uploadFile.name }} · {{ formatBytes(uploadFile.size) }}</p>
+        <p v-if="uploadError" class="dialog-error" role="alert">{{ uploadError }}</p>
+
+        <template #footer>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="uploading" @click="closeUpload">
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary btn-sm"
+            type="button"
+            :disabled="uploading || uploadFile === null"
+            @click="submitUpload"
+          >
+            {{ uploading ? 'Uploading…' : 'Upload' }}
+          </button>
+        </template>
+      </AppDialog>
+
+      <AppDialog v-if="deleteTarget" title="Delete document" @close="closeDelete">
+        <p class="dialog-note">
+          Delete <strong>{{ deleteTarget.document_type_name ?? deleteTarget.original_name }}</strong>?
+        </p>
+        <p class="dialog-note">The metadata is hidden and the file is retained for audit.</p>
+        <p v-if="deleteError" class="dialog-error" role="alert">{{ deleteError }}</p>
+
+        <template #footer>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="deleting" @click="closeDelete">
+            Cancel
+          </button>
+          <button class="btn btn-primary btn-sm" type="button" :disabled="deleting" @click="confirmDelete">
+            {{ deleting ? 'Deleting…' : 'Delete' }}
+          </button>
+        </template>
+      </AppDialog>
     </template>
   </AppShell>
 </template>
@@ -770,6 +960,13 @@ async function submitAction(): Promise<void> {
   margin: 0;
   color: var(--color-regression-tomato);
   font-size: var(--text-date);
+}
+
+.doc-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
 }
 
 @media (max-width: 560px) {

@@ -91,7 +91,13 @@ const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: Readonl
   { code: 'clerk', name_en: 'Clerk', permissions: clerkBundle },
   { code: 'branchclerk', name_en: 'Branch Clerk', permissions: branchScoped(clerkBundle) },
   { code: 'manager', name_en: 'Manager', permissions: managerBundle },
-  { code: 'branchmanager', name_en: 'Branch Manager', permissions: branchScoped(managerBundle) },
+  {
+    code: 'branchmanager',
+    name_en: 'Branch Manager',
+    // V3 only let ADMIN/MANAGER delete a document from the documents tab; branch managers may approve later through
+    // the deferred delete-request flow, but cannot delete directly.
+    permissions: branchScoped(managerBundle).filter((code) => code !== 'document.delete'),
+  },
   { code: 'director', name_en: 'Director', permissions: ['casefile.read.all', 'report.view'] },
   { code: 'account', name_en: 'Account', permissions: ['report.view'] },
   {
@@ -590,8 +596,14 @@ async function main(): Promise<void> {
     const existingAdmin = await prisma.user.findUnique({
       where: { tenant_id_email: { tenant_id: tenant.id, email: adminEmail } },
     });
+    // A migrated V3 database already has an `Admin` user; MySQL compares usernames case-insensitively, so creating
+    // another `admin` would fail. The migrated account is the intended login; skip the development account.
+    const usernameTaken = await prisma.user.findFirst({
+      where: { tenant_id: tenant.id, username: adminUsername },
+      select: { id: true },
+    });
 
-    if (!existingAdmin) {
+    if (!existingAdmin && usernameTaken === null) {
       const superAdmin = await prisma.role.findUnique({
         where: { tenant_id_code: { tenant_id: tenant.id, code: 'super_admin' } },
       });
@@ -612,7 +624,15 @@ async function main(): Promise<void> {
       await prisma.userRole.create({ data: { user_id: admin.id, role_id: superAdmin.id } });
     }
 
-    console.log(`  admin user ${adminEmail} ${existingAdmin ? 'already present' : 'created'}`);
+    console.log(
+      `  admin user ${adminEmail} ${
+        existingAdmin
+          ? 'already present'
+          : usernameTaken === null
+            ? 'created'
+            : `skipped (username ${adminUsername} exists)`
+      }`,
+    );
   } else {
     console.log('  admin user skipped (set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create one)');
   }

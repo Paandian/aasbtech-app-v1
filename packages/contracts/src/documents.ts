@@ -18,6 +18,8 @@ export const DocumentSchema = z.object({
   casefile_id: IdSchema,
   section_code: DocumentSectionCodeSchema,
   document_type_id: IdSchema.nullable(),
+  /** Display name of the document type (V3 `documents.Type`); null when the type is unknown. */
+  document_type_name: z.string().nullable(),
   original_name: z.string(),
   mime_type: z.string().nullable(),
   size_bytes: z.number().int().nonnegative().nullable(),

@@ -27,6 +27,7 @@ const documentRow: Document = {
   casefile_id: 12345,
   section_code: 'ADJUSTER',
   document_type_id: 3,
+  document_type_name: 'Adjuster Report',
   original_name: 'adjuster report.pdf',
   mime_type: 'application/pdf',
   size_bytes: 2048,

@@ -67,6 +67,22 @@ const { data: files, isPending: filesPending } = useQuery({
   enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
 });
 
+const DOCUMENT_SECTIONS = [
+  { code: 'INITIAL', title: 'Initial Documents' },
+  { code: 'ADJUSTER', title: 'Adjuster Report' },
+  { code: 'EDITED', title: "Editor's Report" },
+  { code: 'FINAL', title: 'Final Report' },
+] as const;
+
+/** Always the four V3 stages, in order, even when empty — users navigate by them. */
+const documentGroups = computed(() =>
+  DOCUMENT_SECTIONS.map((section) => ({
+    code: section.code,
+    title: section.title,
+    files: (files.value ?? []).filter((file) => file.section_code === section.code),
+  })),
+);
+
 const downloading = ref<number | null>(null);
 const fileError = ref<{ id: number; message: string } | null>(null);
 
@@ -330,30 +346,40 @@ const assignments = computed(() =>
           <section class="card">
             <h2>Documents</h2>
             <p v-if="filesPending" class="quiet">Loading documents…</p>
-            <p v-else-if="!files || files.length === 0" class="quiet">No documents on this file.</p>
-            <ul v-else class="docs">
-              <li v-for="file in files" :key="file.id">
-                <span class="doc-name" :title="file.original_name">{{ file.original_name }}</span>
-                <span class="doc-meta">
-                  <span class="sect">{{ file.section_code.toLowerCase() }}</span>
-                  <span class="mono">{{ formatBytes(file.size_bytes) }}</span>
-                  <span class="quiet">{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
-                  <button
-                    v-if="file.has_file"
-                    class="btn btn-secondary btn-xs"
-                    type="button"
-                    :disabled="downloading === file.id"
-                    @click="download(file)"
-                  >
-                    {{ downloading === file.id ? 'Downloading…' : 'Download' }}
-                  </button>
-                  <span v-else class="unavailable" title="The V3 volume never held this file (accepted broken link)">
-                    file unavailable
-                  </span>
-                </span>
-                <p v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</p>
-              </li>
-            </ul>
+            <div v-else class="doc-groups">
+              <section v-for="group in documentGroups" :key="group.code" class="doc-group">
+                <h3>{{ group.title }}</h3>
+                <p v-if="group.files.length === 0" class="quiet doc-empty">—</p>
+                <ul v-else class="doc-list">
+                  <li v-for="file in group.files" :key="file.id">
+                    <span class="doc-name" :title="file.original_name">
+                      {{ file.document_type_name ?? file.original_name }}
+                    </span>
+                    <span class="doc-meta">
+                      <span class="mono">{{ formatBytes(file.size_bytes) }}</span>
+                      <span class="quiet">{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
+                      <button
+                        v-if="file.has_file"
+                        class="btn btn-secondary btn-xs"
+                        type="button"
+                        :disabled="downloading === file.id"
+                        @click="download(file)"
+                      >
+                        {{ downloading === file.id ? 'Downloading…' : 'Download' }}
+                      </button>
+                      <span
+                        v-else
+                        class="unavailable"
+                        title="The V3 volume never held this file (accepted broken link)"
+                      >
+                        file unavailable
+                      </span>
+                    </span>
+                    <p v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</p>
+                  </li>
+                </ul>
+              </section>
+            </div>
           </section>
         </aside>
       </div>
@@ -572,24 +598,40 @@ const assignments = computed(() =>
   list-style: none;
 }
 
-.docs {
+.doc-groups {
   display: grid;
-  gap: var(--space-10);
+  gap: var(--space-12);
   margin-top: var(--space-16);
+}
+
+.doc-group + .doc-group {
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.doc-group h3 {
+  color: var(--color-ash-gray);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.doc-empty {
+  margin-top: var(--space-6);
+}
+
+.doc-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-8) 0 0;
   padding: 0;
   list-style: none;
 }
 
-.docs li {
+.doc-list li {
   display: grid;
   gap: 3px;
-  padding-bottom: var(--space-10);
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.docs li:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
 }
 
 .doc-name {

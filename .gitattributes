@@ -1,2 +1,18 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalise every text file to LF in the repository and in the working tree.
+#
+# The project targets Windows development machines and an Ubuntu server, and Prettier is configured with
+# endOfLine: lf. `eol=lf` makes the checkout identical on both, so a Windows clone does not show every file as
+# modified just because core.autocrlf is on.
+* text=auto eol=lf
+
+# Binary assets must never be converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary

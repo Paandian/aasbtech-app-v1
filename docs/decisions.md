@@ -515,3 +515,19 @@ must render a clear "file unavailable" state for these rows rather than a generi
 **Cost to reverse.** If the files are confirmed unrecoverable and the owner later wants the rows gone, they can be
 deleted by the 45 keys in one statement, but that loses the historical record. If a backup is restored, rerun the
 manifest step; no code change is needed.
+
+---
+
+## 29. Docker where it exists, portable MySQL 8 where it does not
+
+**Decision.** A machine may run the development database either in Docker (`docker-compose.dev.yml`, port 3307,
+password `aasb_dev`) or as a portable MySQL 8 server (`C:\mysql8`, port 3307, empty password). The schema, migrations,
+seed and ETL are identical. `pnpm db:check` is the acceptance test for either.
+
+**Why.** The requirement is the _server_, not the way it is started: MySQL 8.0.46, `utf8mb4_0900_ai_ci`, strict mode,
+`+00:00`. Docker is the least-effort way to get that on a machine that already has it; the portable install covers
+machines where Docker is not allowed or not installed. Making the runtime a per-machine choice keeps one codebase and one
+migration history, which is what matters — a second database engine (XAMPP's MariaDB 10.4) would not.
+
+**Cost to reverse.** None for the code. Switching a machine is editing one password in `DATABASE_URL`; the data is
+rebuilt from the dump either way.

@@ -27,5 +27,19 @@ services:
       timeout: 3s
       retries: 20
 
+  # Optional browser UI, the phpMyAdmin equivalent. Not started by default:
+  #   docker compose -f docker-compose.dev.yml --profile tools up -d
+  # then http://localhost:8082  ·  server "mysql8" · user root · password aasb_dev
+  adminer:
+    image: adminer:latest
+    container_name: aasb-adminer
+    restart: unless-stopped
+    profiles: ['tools']
+    ports:
+      - '8082:8080'
+    depends_on:
+      mysql8:
+        condition: service_healthy
+
 volumes:
   aasb-mysql8-data:

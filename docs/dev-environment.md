@@ -1,6 +1,66 @@
-# Working on a machine without Docker
+# Database environment
 
-Two setups are supported. Both run the same code; they differ in how close the database is to production.
+Three ways to run the database are supported. They differ only in how the MySQL 8 server is started — the schema, the
+application and the parity check are identical.
+
+| Setup                                     | Port | Where it is the right choice                                                 |
+| ----------------------------------------- | ---- | ---------------------------------------------------------------------------- |
+| Docker Desktop + `docker-compose.dev.yml` | 3307 | A machine with Docker. Recommended default; nothing else on the host changes |
+| Portable MySQL 8 zip in `C:\mysql8`       | 3307 | A machine without Docker                                                     |
+| XAMPP MariaDB 10.4                        | 3306 | **V3 snapshot only** (`auth_crud`). Never the V4 target                      |
+
+`pnpm db:check` is the contract: if it prints `parity check passed`, the machine is good, whichever of the first two
+options it runs.
+
+## Docker Desktop, in plain terms
+
+Four words cover everything you need here.
+
+- **Image** — a read-only template, e.g. `mysql:8.0`. It is not running and holds no data.
+- **Container** — a running copy of an image. Ours is named `aasb-mysql8`. You can stop, start and delete it; deleting it
+  does not delete your data.
+- **Volume** — the disk area the container writes to. Ours is the named volume `aasb-mysql8-data`. **This is where the
+  database actually lives.** Recreating the container reattaches the same volume, so the tables are still there.
+- **Port mapping** — `3307:3306` means "port 3307 on Windows → port 3306 inside the container". MySQL always thinks it is
+  on 3306; your tools connect to 3307. That is why the port is in `DATABASE_URL` and nowhere else.
+
+It is not a virtual machine. There is no second operating system to patch, boot or log into; the container shares the
+Windows kernel through Docker Desktop's Linux layer. That is why it starts in seconds and costs a few hundred MB.
+
+Why 3307: XAMPP already owns 3306. The two never touch each other — different ports, different data directories,
+different engines. You can run both at once, and stopping Docker leaves XAMPP untouched.
+
+### Everyday commands
+
+Run these from the repository root. The compose file is checked in, so there is nothing to configure.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d      # start (creates the container on first run)
+docker compose -f docker-compose.dev.yml stop       # stop, keep the data
+docker compose -f docker-compose.dev.yml start      # start again
+docker compose -f docker-compose.dev.yml logs -f mysql8   # what the server is saying
+docker compose -f docker-compose.dev.yml down       # remove the container, KEEP the volume
+docker compose -f docker-compose.dev.yml down -v    # remove the container AND the data (destructive)
+```
+
+Inside the container, for a SQL prompt without any Windows client:
+
+```bash
+docker exec -it aasb-mysql8 mysql -uroot -paasb_dev aasbtech_app_v1
+```
+
+The credentials in the compose file are local development only: user `root`, password `aasb_dev`, bound to `127.0.0.1`.
+They exist so a fresh machine needs no configuration; they are not used anywhere near production.
+
+### If Docker Desktop is not running
+
+The CLI reports `failed to connect to the docker API at npipe://…dockerDesktopLinuxEngine`. Start **Docker Desktop**
+from the Start menu and wait for the whale icon to stop animating (about a minute). Then `docker compose … up -d`.
+
+### Docker vs the portable install
+
+Same server version, same settings, same schema — the only differences are who owns the process (Docker Desktop vs a
+`mysqld.exe` you start) and the root password (Docker `aasb_dev`, portable empty). Both are covered by `pnpm db:check`.
 
 |                      | XAMPP MariaDB 10.4         | MySQL 8.0 (Docker or portable) | Production           |
 | -------------------- | -------------------------- | ------------------------------ | -------------------- |
@@ -204,11 +264,15 @@ because NTFS cannot use 0 — see step 2. Every other line must match, and the c
 
 ## Browsing the database without SQL
 
-| Tool               | Start                                   | Notes                                                                                                                                                       |
-| ------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prisma Studio      | `pnpm db:studio`                        | Zero setup: reads `DATABASE_URL` from `.env`. Browses and edits rows table by table; no SQL editor. It prints a `http://localhost:<port>` URL and opens it. |
-| phpMyAdmin (XAMPP) | <http://localhost/phpmyadmin/?server=2> | The full interface, already installed with XAMPP. Choose "MySQL 8 portable (3307)" in the server list. Needs XAMPP's Apache running; its MySQL is not used. |
-| Desktop client     | HeidiSQL, DBeaver, MySQL Workbench      | Host `127.0.0.1`, port `3307`, user `root`, empty password. Host and port are the only differences from XAMPP's server.                                     |
+| Tool               | Start                                                            | Notes                                                                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prisma Studio      | `pnpm db:studio`                                                 | Zero setup: reads `DATABASE_URL` from `.env`. Browses and edits rows table by table; no SQL editor. It prints a `http://localhost:<port>` URL and opens it.                                         |
+| Adminer (Docker)   | `docker compose -f docker-compose.dev.yml --profile tools up -d` | <http://localhost:8082> — server `mysql8`, user `root`, password `aasb_dev`. The phpMyAdmin equivalent: raw SQL, import/export, table editing. Not started unless the `tools` profile is requested. |
+| phpMyAdmin (XAMPP) | <http://localhost/phpmyadmin/?server=2>                          | The full interface, already installed with XAMPP. Choose "MySQL 8 (3307)" in the server list. Needs XAMPP's Apache running; its MySQL is not used.                                                  |
+| Desktop client     | HeidiSQL, DBeaver, MySQL Workbench                               | Host `127.0.0.1`, port `3307`, user `root`. Password: **`aasb_dev`** on Docker, **empty** on the portable install.                                                                                  |
+
+The password is the only difference between the two ways of running the server. Host `127.0.0.1` and port `3307` are the
+same in both.
 
 The second phpMyAdmin server is a machine-level setting, not part of this repository. On a new Windows machine, add it
 to `C:\xampp\phpMyAdmin\config.inc.php`, just before the "End of servers configuration" comment:
@@ -254,11 +318,22 @@ The repository alone is not enough. Carry these five things:
 
 Steps:
 
-1. Install Node 22 and pnpm; extract portable MySQL 8 to `C:\mysql8` and follow Option B above (initialize, `my.ini`,
-   start on 3307). `lower_case_table_names=1` must be set before initialization.
+1. Install Node 22 and pnpm, then choose how this machine runs MySQL 8:
+   - **Docker available (office PC)** — `docker compose -f docker-compose.dev.yml up -d`. Nothing else to install; the
+     credentials and settings are in the compose file.
+   - **No Docker (laptop)** — extract portable MySQL 8 to `C:\mysql8` and follow Option B above (initialize, `my.ini`,
+     start on 3307). `lower_case_table_names=1` must be set before initialization.
+
+   The `.env` from the other machine works unchanged in both cases (`127.0.0.1:3307`, `aasbtech_app_v1`). Only the root
+   password differs — `aasb_dev` in Docker, empty in the portable install — so edit that one line if you switch.
+
 2. Restore the source. The dump contains `CREATE DATABASE v3_raw` and `USE v3_raw`:
 
    ```powershell
+   # Docker
+   docker exec -i aasb-mysql8 mysql -uroot -paasb_dev < data\v3_raw-20261125.sql
+
+   # portable
    C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root < data\v3_raw-20261125.sql
    ```
 
@@ -271,6 +346,11 @@ Steps:
 
 3. Copy `.env`. For a fresh ETL any valid 32-byte base64 `APP_ENCRYPTION_KEY` works because NRICs are re-encrypted; use
    the same key only if you also restore an already-migrated target.
+
+   If the source machine used the portable server (empty root password) and this one uses Docker, add the password to
+   `DATABASE_URL`: `mysql://root:aasb_dev@127.0.0.1:3307/aasbtech_app_v1`. Skipping this shows up as
+   `Access denied for user 'root' … (using password: NO)` from `pnpm db:check`, not as an authentication prompt.
+
 4. Install and verify:
 
    ```powershell

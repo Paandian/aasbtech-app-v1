@@ -1,8 +1,9 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-25
-**Status:** Phase 3 complete as scripts. P3-01 … P3-15 done (first staging run pending a host). Phase 4 stage 1 is in
-progress: `scripts/migrate-v3/` loads reference data and users from `v3_raw`; casefiles and the rest are next.
+**Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
+`scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
+dump and manifest at one freeze, and the staging rehearsal.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -146,7 +147,7 @@ exercise TLS, PM2 startup, migrations and a real SMTP provider.
 | P3-14 | CI                                                           | done                              |
 | P3-15 | Staging deploy script                                        | done (scripts); first run pending |
 
-Phases 4–6 are untouched. `scripts/migrate-v3/` does not exist yet.
+Phase 4 stage 1 exists in `scripts/migrate-v3/`; Phases 5 and 6 have not started.
 
 ---
 
@@ -179,6 +180,29 @@ reader:
 | Web dev                        | Vite on <http://localhost:5173>, proxying `/api`, `/healthz` and `/readyz` to the API on 8080             |
 | Node                           | 22.23.4 (production runs the same)                                                                        |
 
+### Carried data on the office PC (2026-11-25)
+
+| File                          | What it is                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `data/v3_raw-20261125.sql`    | dump of the restored `v3_raw` snapshot, 62 MB — **the file to restore on this machine**                                          |
+| `data/data-dump-20261125.sql` | the production `aasbtech` dump taken on the droplet (Linux MySQL 8.0.46), 62 MB — keep as the archival original                  |
+| `data/docs-manifest.tsv.gz`   | 194k-path file manifest for G7                                                                                                   |
+| `data/docs-sha256.txt`        | hashes for G7 (18 MB)                                                                                                            |
+| `data/.env,copy.from.laptop`  | the laptop `.env`. **Copy it to `.env`** — it carries `JWT_SECRET` and `APP_ENCRYPTION_KEY`, without which the API will not boot |
+
+`data/` is gitignored, and must stay that way: the dumps contain production personal data (NRIC, contacts, claim
+details). Do not copy them to a shared drive or a cloud folder, and delete them from a machine once it no longer needs
+them.
+
+These are **source** data, not migrated data. The V4 target (`aasbtech_app_v1`) is rebuilt from them by the ETL in about
+three minutes; it is not in `data/`.
+
+**Rebuilt on the office PC, 2026-11-25:** Docker MySQL 8 restored from `data/v3_raw-20261125.sql` (31 tables,
+45,626 casefiles), `migrate-v3:reset -- --yes` then `migrate-v3` in **79.5 s**. Final counts: 125,062 assignments,
+558,425 events, 193,618 documents, 43,013 legacy claims, 2,307 claim groups, 171 Merimen rows, 3,335 migration issues.
+All gates pass, including the G4 stage bijection with 0 mismatches and the money totals to 2 dp. G7 is still the review
+item: 45 accepted broken links, 2,015 orphan files. Super-admin login: `m.paandian@gmail.com`.
+
 ---
 
 ## 5. Open questions (from the SRS, still owned by the project lead)
@@ -202,12 +226,13 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Phase 4 stage 1, next slice** — casefiles, assignments and events from `v3_raw`. Then documents (metadata and
-   manifest), claims/monthly groups, settings, and the full G1–G13.
-2. **Rerun against a fresh production dump** when the dump is newer; the same ETL, no code change.
-3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load the restored dump, run the UAT matrix
-   with all jobs off and email on a test sink.
-4. **Feature parity** (Phase 5/6) before any cutover date is set.
+1. **Owner decisions on the 2,015 `ORPHAN_FILE` groups** — import, ignore or delete each; the 45 `MISSING_FILE` links are
+   already accepted (decision 28).
+2. **First CI run** on the next push, then branch protection with that check required.
+3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load a restored dump, run the UAT matrix with
+   non-production jobs off and email on a test sink.
+4. **G9–G13** once the casefile screens and reports exist (Phase 5).
+5. **Feature parity** (Phase 5/6) before any cutover date is set.
 
 ---
 

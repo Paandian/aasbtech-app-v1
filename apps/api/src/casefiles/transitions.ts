@@ -54,8 +54,22 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
         orderBy: { action_code: 'asc' },
       });
 
+      // Assignee-only steps are offered only to the active holder of that role; an admin cannot accept on their behalf.
+      const liveAssignments = await prisma.casefileAssignment.findMany({
+        where: { casefile_id: casefileId, ended_at: null },
+        select: { role_type: true, user_id: true },
+      });
+
       return rows
         .filter((row) => auth.permissions.includes(row.required_permission as never))
+        .filter(
+          (row) =>
+            !row.requires_assignee_role ||
+            liveAssignments.some(
+              (assignment) =>
+                assignment.role_type === row.requires_assignee_role && assignment.user_id === auth.user_id,
+            ),
+        )
         .map((row) => ({
           action: row.action_code as AvailableTransition['action'],
           to_phase: row.to_phase as AvailableTransition['to_phase'],

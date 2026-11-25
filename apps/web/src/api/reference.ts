@@ -9,8 +9,9 @@ export async function listBranches(): Promise<BranchRef[]> {
   return body.data;
 }
 
-export async function listAssignees(role: AssignmentRole): Promise<Assignee[]> {
-  const body = await apiFetch<{ data: Assignee[] }>(`/reference/assignees?role=${role}`);
+export async function listAssignees(role: AssignmentRole, branchId: number | null = null): Promise<Assignee[]> {
+  const suffix = branchId === null ? '' : `&branch_id=${String(branchId)}`;
+  const body = await apiFetch<{ data: Assignee[] }>(`/reference/assignees?role=${role}${suffix}`);
   return body.data;
 }
 

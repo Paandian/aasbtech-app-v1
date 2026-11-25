@@ -44,13 +44,13 @@ const insuredName = ref(text(props.casefile.insured_name));
 const insurerComment = ref(text(props.casefile.insurer_comment));
 
 const classifications = computed(() =>
-  (master.value?.classifications ?? []).filter(
-    (row) => departmentId.value === '' || row.department_id === departmentId.value,
-  ),
+  departmentId.value === ''
+    ? []
+    : (master.value?.classifications ?? []).filter((row) => row.department_id === departmentId.value),
 );
 
 const handlers = computed(() =>
-  (master.value?.handlers ?? []).filter((row) => insurerId.value === '' || row.insurer_id === insurerId.value),
+  insurerId.value === '' ? [] : (master.value?.handlers ?? []).filter((row) => row.insurer_id === insurerId.value),
 );
 
 const districts = computed(() =>
@@ -136,10 +136,11 @@ function onDepartmentChange(): void {
 
       <label class="field">
         <span class="field-label">File classification</span>
-        <select v-model="classificationId" class="input">
+        <select v-model="classificationId" class="input" :disabled="departmentId === ''">
           <option value="">—</option>
           <option v-for="row in classifications" :key="row.id" :value="row.id">{{ row.code }}</option>
         </select>
+        <span v-if="departmentId === ''" class="field-hint">Choose a department first</span>
       </label>
 
       <label class="field">
@@ -162,10 +163,11 @@ function onDepartmentChange(): void {
 
       <label class="field">
         <span class="field-label">Claim handler</span>
-        <select v-model="handlerId" class="input">
+        <select v-model="handlerId" class="input" :disabled="insurerId === ''">
           <option value="">—</option>
           <option v-for="row in handlers" :key="row.id" :value="row.id">{{ row.name }}</option>
         </select>
+        <span v-if="insurerId === ''" class="field-hint">Choose an insurer first</span>
       </label>
 
       <label class="field">

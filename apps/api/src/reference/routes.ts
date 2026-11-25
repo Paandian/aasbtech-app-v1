@@ -56,6 +56,11 @@ export function referenceRouter(prisma: PrismaClient): Router {
     const assignmentRole = parsed.data ?? 'ADJUSTER';
     const permission = PERMISSION_BY_ASSIGNMENT[assignmentRole];
 
+    /** Adjusters and clerks belong to branches; when the file has one, only people in it are eligible. */
+    const branchParam = req.query['branch_id'];
+    const branchId = typeof branchParam === 'string' && /^\d{1,12}$/.test(branchParam) ? BigInt(branchParam) : null;
+    const filterByBranch = branchId !== null && (assignmentRole === 'ADJUSTER' || assignmentRole === 'CLERK');
+
     const users = await prisma.user.findMany({
       where: {
         tenant_id: auth.tenant_id,
@@ -65,6 +70,7 @@ export function referenceRouter(prisma: PrismaClient): Router {
         user_roles: {
           some: { role: { role_permissions: { some: { permission: { code: permission } } } } },
         },
+        ...(filterByBranch ? { user_branches: { some: { branch_id: branchId } } } : {}),
       },
       orderBy: [{ full_name: 'asc' }],
       select: { id: true, username: true, full_name: true },

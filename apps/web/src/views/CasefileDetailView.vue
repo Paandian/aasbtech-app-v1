@@ -161,9 +161,15 @@ const submitError = ref<string | null>(null);
 const needsAssignee = computed(() => chosen.value?.requires_assignee === true && chosen.value.assigns_role !== null);
 const needsBranch = computed(() => chosen.value?.action === 'ASSIGN_BRANCH');
 
+/** Adjusters and clerks are branch people; editors and managers are not branch-scoped in V3. */
+const pickerBranchId = computed(() => {
+  const role = chosen.value?.assigns_role;
+  return role === 'ADJUSTER' || role === 'CLERK' ? (detail.value?.branch_id ?? null) : null;
+});
+
 const { data: assignees } = useQuery({
-  queryKey: computed(() => ['assignees', chosen.value?.assigns_role ?? 'NONE']),
-  queryFn: () => listAssignees(chosen.value?.assigns_role ?? 'ADJUSTER'),
+  queryKey: computed(() => ['assignees', chosen.value?.assigns_role ?? 'NONE', pickerBranchId.value ?? 'any']),
+  queryFn: () => listAssignees(chosen.value?.assigns_role ?? 'ADJUSTER', pickerBranchId.value),
   enabled: needsAssignee,
 });
 
@@ -541,13 +547,18 @@ async function submitAction(): Promise<void> {
         </label>
 
         <label v-if="needsAssignee" class="dialog-field">
-          <span class="dialog-label">Assign to</span>
+          <span class="dialog-label">{{
+            chosen.assigns_role === 'BRANCH' ? 'Assign to' : `Assign ${chosen.assigns_role?.toLowerCase()} to`
+          }}</span>
           <select v-model="assigneeId" class="input">
             <option value="" disabled>Choose a person</option>
             <option v-for="person in assignees ?? []" :key="person.id" :value="person.id">
               {{ person.username }} — {{ person.full_name }}
             </option>
           </select>
+          <span v-if="assignees && assignees.length === 0" class="dialog-hint">
+            No eligible people found{{ pickerBranchId ? ' in this branch' : '' }}.
+          </span>
         </label>
 
         <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
@@ -651,6 +662,11 @@ async function submitAction(): Promise<void> {
 .dialog-error {
   margin: 0;
   color: var(--color-regression-tomato);
+  font-size: var(--text-date);
+}
+
+.dialog-hint {
+  color: var(--color-ash-gray);
   font-size: var(--text-date);
 }
 

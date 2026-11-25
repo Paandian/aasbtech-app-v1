@@ -58,6 +58,8 @@ const clerkBundle = [
 const managerBundle = [
   ...clerkBundle,
   'casefile.transition.approve',
+  // V3 managers could act as editors; the editing steps were not exclusive to the editor role.
+  'casefile.transition.edit',
   'document.delete',
   'claim.read.all',
   'claim.review.manager',

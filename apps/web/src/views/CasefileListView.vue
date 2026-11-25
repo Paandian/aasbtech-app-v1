@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PHASES, type PhaseCode } from '@aasb/contracts';
+import { LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
@@ -22,8 +22,7 @@ const router = useRouter();
 
 const searchInput = ref('');
 const search = ref('');
-const phases = ref<PhaseCode[]>([]);
-const archived = ref(false);
+const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
 
@@ -36,17 +35,26 @@ watch(searchInput, (value) => {
   }, 250);
 });
 
-watch([phases, archived], () => {
+watch(stages, () => {
   page.value = 1;
 });
 
-const phaseLabel = computed(() => {
-  if (phases.value.length === 0) return 'All phases';
-  if (phases.value.length === 1) {
-    const code = phases.value[0];
-    return PHASES.find((item) => item.code === code)?.name_en ?? String(code);
+/** The Archive toggle is a shortcut for the two archived stages; the stage menu remains the precise control. */
+const archiveOnly = computed({
+  get: () => stages.value.length === 2 && stages.value.includes('CLO') && stages.value.includes('CANC'),
+  set: (on: boolean) => {
+    stages.value = on ? ['CLO', 'CANC'] : [];
+  },
+});
+
+/** Filter names use the client's vocabulary: the 18 V3 stages, not the internal phases. */
+const stageFilterLabel = computed(() => {
+  if (stages.value.length === 0) return 'All stages';
+  if (stages.value.length === 1) {
+    const code = stages.value[0];
+    return code ? stageLabel(code) : 'All stages';
   }
-  return `${String(phases.value.length)} phases`;
+  return `${String(stages.value.length)} stages`;
 });
 
 /** Opening the popover should show the selection, even when the checked item is far down the list. */
@@ -60,9 +68,9 @@ function revealChecked(): void {
 }
 
 const filters = computed<CasefileFilters>(() => {
-  const value: CasefileFilters = { page: page.value, page_size: pageSize.value, archived: archived.value };
+  const value: CasefileFilters = { page: page.value, page_size: pageSize.value };
   if (search.value) value.q = search.value;
-  if (phases.value.length > 0) value.phase = [...phases.value];
+  if (stages.value.length > 0) value.stage = [...stages.value];
   return value;
 });
 
@@ -110,8 +118,9 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
         <p class="eyebrow mono">Casefiles</p>
         <h1>Working queue</h1>
         <p class="lede">
-          {{ formatQuantity(total) }} {{ archived ? 'archived' : 'active' }} files in your scope.
-          {{ archived ? 'Closed and cancelled files.' : 'Closed and cancelled files are in the archive.' }}
+          {{ formatQuantity(total) }}
+          {{ stages.length > 0 ? 'files for the selected stages' : 'active files' }} in your scope. Closed and cancelled
+          files appear when you choose those stages.
         </p>
       </div>
       <button
@@ -141,33 +150,33 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
             </label>
 
             <label class="select">
-              <span class="visually-hidden">Phase</span>
+              <span class="visually-hidden">Stage</span>
               <details ref="menu" class="menu" @toggle="revealChecked">
                 <summary class="input menu-summary">
-                  {{ phaseLabel }}
+                  {{ stageFilterLabel }}
                   <button
-                    v-if="phases.length > 0"
+                    v-if="stages.length > 0"
                     class="menu-clear-x"
                     type="button"
-                    title="Clear phases"
-                    aria-label="Clear phases"
-                    @click.prevent.stop="phases = []"
+                    title="Clear stages"
+                    aria-label="Clear stages"
+                    @click.prevent.stop="stages = []"
                   >
                     ×
                   </button>
                   <span class="caret" aria-hidden="true">▾</span>
                 </summary>
                 <div class="menu-panel">
-                  <label v-for="item in PHASES" :key="item.code" class="menu-item">
-                    <input v-model="phases" type="checkbox" :value="item.code" />
-                    <span>{{ item.name_en }}</span>
+                  <label v-for="code in LEGACY_STAGES" :key="code" class="menu-item">
+                    <input v-model="stages" type="checkbox" :value="code" />
+                    <span>{{ stageLabel(code) }}</span>
                   </label>
                 </div>
               </details>
             </label>
 
             <label class="toggle">
-              <input v-model="archived" type="checkbox" />
+              <input v-model="archiveOnly" type="checkbox" />
               <span>Archive</span>
             </label>
           </div>
@@ -211,14 +220,13 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
                 <td colspan="8" class="empty">
                   No casefiles match these filters.
                   <button
-                    v-if="search || phases.length > 0 || archived"
+                    v-if="search || stages.length > 0"
                     class="btn-link"
                     type="button"
                     @click="
                       searchInput = '';
                       search = '';
-                      phases = [];
-                      archived = false;
+                      stages = [];
                     "
                   >
                     Clear filters

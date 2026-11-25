@@ -1,12 +1,17 @@
 import { z } from 'zod';
 
 import { BusinessDateSchema, IdSchema, IsoDateTimeSchema, PageQuerySchema } from './common.js';
-import { CaseActionCodeSchema, PhaseCodeSchema, WorkStateCodeSchema } from './workflow.js';
+import { CaseActionCodeSchema, LegacyStageCodeSchema, PhaseCodeSchema, WorkStateCodeSchema } from './workflow.js';
 
 /** Offset filters for `GET /casefiles`. Strict, so an unknown filter is a 400 rather than a silent full scan. */
 export const CasefileListQuerySchema = z.strictObject({
   ...PageQuerySchema.shape,
   phase: z.union([PhaseCodeSchema, z.array(PhaseCodeSchema)]).optional(),
+  /**
+   * The 18 V3 stages. This is the vocabulary the client uses ("show me NEW files"); the server maps each stage to its
+   * `(phase, work_state)` pair, so storage stays structural and filtering stays familiar.
+   */
+  stage: z.union([LegacyStageCodeSchema, z.array(LegacyStageCodeSchema)]).optional(),
   work_state: WorkStateCodeSchema.optional(),
   branch_id: IdSchema.optional(),
   department_id: IdSchema.optional(),

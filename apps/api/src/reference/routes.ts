@@ -7,12 +7,12 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { RequestHandler } from 'express';
 
-/** The roles that may hold each assignment type. Mirrors the V3 mapping the RBAC matrix describes. */
-const ROLES_BY_ASSIGNMENT = {
-  BRANCH: ['branchmanager', 'branchclerk', 'manager', 'clerk'],
-  ADJUSTER: ['adjuster'],
-  EDITOR: ['editor'],
-  CLERK: ['clerk', 'branchclerk'],
+/** The permission that makes a user eligible for each assignment type. A manager who may edit is eligible as an editor. */
+const PERMISSION_BY_ASSIGNMENT = {
+  BRANCH: 'casefile.assign.adjuster',
+  ADJUSTER: 'casefile.transition.investigate',
+  EDITOR: 'casefile.transition.edit',
+  CLERK: 'casefile.transition.format',
 } as const;
 
 const AssignmentRoleQuery = AssignmentRoleCodeSchema.optional();
@@ -54,14 +54,17 @@ export function referenceRouter(prisma: PrismaClient): Router {
     const parsed = AssignmentRoleQuery.safeParse(req.query['role']);
     if (!parsed.success) throw new AppError('INVALID_REQUEST', 'role must be BRANCH, ADJUSTER, EDITOR or CLERK');
     const assignmentRole = parsed.data ?? 'ADJUSTER';
-    const roleCodes = ROLES_BY_ASSIGNMENT[assignmentRole];
+    const permission = PERMISSION_BY_ASSIGNMENT[assignmentRole];
 
     const users = await prisma.user.findMany({
       where: {
         tenant_id: auth.tenant_id,
         is_active: true,
         deleted_at: null,
-        user_roles: { some: { role: { code: { in: [...roleCodes] } } } },
+        // Eligible means "holds a role that grants the permission this stage needs", not "has this role name".
+        user_roles: {
+          some: { role: { role_permissions: { some: { permission: { code: permission } } } } },
+        },
       },
       orderBy: [{ full_name: 'asc' }],
       select: { id: true, username: true, full_name: true },

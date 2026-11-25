@@ -29,7 +29,8 @@
     "migrate-v3:reset": "tsx scripts/migrate-v3/reset-target.ts",
     "test": "pnpm -r test",
     "report:orphans": "tsx scripts/migrate-v3/report-orphans.ts",
-    "decide:orphans": "tsx scripts/migrate-v3/decide-orphans.ts"
+    "decide:orphans": "tsx scripts/migrate-v3/decide-orphans.ts",
+    "dev": "pnpm -r --parallel dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

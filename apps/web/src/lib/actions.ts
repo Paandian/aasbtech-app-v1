@@ -2,7 +2,7 @@ import type { CaseActionCode } from '@aasb/contracts';
 
 /** Button text for the 20 actions. Kept apart from stage labels: these are verbs. */
 const ACTION_LABELS: Record<CaseActionCode, string> = {
-  APPLY_DOCUMENT: 'Documents applied',
+  APPLY_DOCUMENT: 'Apply documents',
   ASSIGN_BRANCH: 'Assign branch',
   BRANCH_ACCEPT: 'Accept branch',
   ACCEPT_ASSIGNMENT: 'Accept assignment',
@@ -20,8 +20,8 @@ const ACTION_LABELS: Record<CaseActionCode, string> = {
   INVOICE: 'Invoice',
   DISPATCH: 'Dispatch',
   CONFIRM_DISPATCH: 'Confirm dispatch',
-  CLOSE: 'Close file',
-  CANCEL: 'Cancel file',
+  CLOSE: 'Close',
+  CANCEL: 'Cancel',
 };
 
 export function actionLabel(action: CaseActionCode | string): string {

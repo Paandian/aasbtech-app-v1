@@ -1,4 +1,4 @@
-import { legacyStageFor, PHASES } from '@aasb/contracts';
+import { LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
 
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
@@ -62,33 +62,45 @@ export function buildCasefileWhere(auth: AuthContext, query: CasefileListQuery):
   };
 
   /**
-   * Phase and archive mode are one decision. Selected phases win; the Archive toggle only applies when no phase is
-   * chosen. Without any phase, the default is active files (V3's Home), never the whole table.
+   * Stage is the client's vocabulary: each of the 18 codes maps to exactly one `(phase, work_state)` pair. Selected
+   * stages win over both phase and archive mode, because picking `CLO` obviously means the archive.
    */
-  const selected = query.phase === undefined ? [] : Array.isArray(query.phase) ? query.phase : [query.phase];
-  if (selected.length > 0) {
-    where.phase = { in: selected };
+  const stages = query.stage === undefined ? [] : Array.isArray(query.stage) ? query.stage : [query.stage];
+  const conditions: NonNullable<CasefileWhere['AND']> = [];
+
+  if (stages.length > 0) {
+    conditions.push({
+      OR: stages.map((stage) => {
+        const position = LEGACY_STAGE_MAP[stage];
+        return { phase: position.phase, work_state: position.work_state };
+      }),
+    });
   } else {
-    where.phase = { in: query.archived === true ? ARCHIVED_PHASES : ACTIVE_PHASES };
+    const selected = query.phase === undefined ? [] : Array.isArray(query.phase) ? query.phase : [query.phase];
+    where.phase =
+      selected.length > 0 ? { in: selected } : { in: query.archived === true ? ARCHIVED_PHASES : ACTIVE_PHASES };
   }
+
   if (query.branch_id) where.branch_id = BigInt(query.branch_id);
   if (query.department_id) where.department_id = BigInt(query.department_id);
   if (query.file_classification_id) where.file_classification_id = BigInt(query.file_classification_id);
   if (query.insurer_id) where.insurer_id = BigInt(query.insurer_id);
 
-  // `archived` is derived: CLOSED and CANCELLED are the only archived phases.
-
   if (query.q) {
     const q = query.q;
     const numeric = /^\d{1,12}$/.test(q) ? BigInt(q) : null;
-    where.OR = [
-      { claim_no: { contains: q } },
-      { vehicle_no: { contains: q } },
-      { insured_name: { contains: q } },
-      { policy_no: { contains: q } },
-      ...(numeric ? [{ id: numeric }] : []),
-    ];
+    conditions.push({
+      OR: [
+        { claim_no: { contains: q } },
+        { vehicle_no: { contains: q } },
+        { insured_name: { contains: q } },
+        { policy_no: { contains: q } },
+        ...(numeric ? [{ id: numeric }] : []),
+      ],
+    });
   }
+
+  if (conditions.length > 0) where.AND = conditions;
 
   return where;
 }

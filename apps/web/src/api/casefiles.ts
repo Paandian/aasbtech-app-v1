@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 
-import type { CasefileDetail, CasefileSummary, PhaseCode } from '@aasb/contracts';
+import type { CasefileDetail, CasefileSummary, LegacyStageCode, PhaseCode } from '@aasb/contracts';
 
 export type CasefilePage = {
   data: CasefileSummary[];
@@ -10,12 +10,13 @@ export type CasefilePage = {
 export type CasefileFilters = {
   q?: string;
   phase?: PhaseCode | PhaseCode[];
+  stage?: LegacyStageCode | LegacyStageCode[];
   archived?: boolean;
   page?: number;
   page_size?: number;
 };
 
-/** The API rejects unknown filters, so only send keys that exist. Repeated `phase` becomes an array on the server. */
+/** The API rejects unknown filters, so only send keys that exist. Repeated `stage` becomes an array on the server. */
 export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
   const params = new URLSearchParams();
 
@@ -23,6 +24,10 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
   if (filters.phase !== undefined) {
     const list = Array.isArray(filters.phase) ? filters.phase : [filters.phase];
     for (const value of list) params.append('phase', value);
+  }
+  if (filters.stage !== undefined) {
+    const list = Array.isArray(filters.stage) ? filters.stage : [filters.stage];
+    for (const value of list) params.append('stage', value);
   }
   if (filters.archived !== undefined) params.set('archived', String(filters.archived));
   if (filters.page) params.set('page', String(filters.page));

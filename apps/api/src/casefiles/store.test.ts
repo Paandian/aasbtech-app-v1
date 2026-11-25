@@ -12,6 +12,12 @@ function auth(permissions: PermissionCode[], branchIds: bigint[] = [], roles: Ro
 
 const base: CasefileListQuery = { page: 1, page_size: 25 };
 
+/** `AND` accepts an object or an array; tests read it as an array. */
+function andClauses(where: ReturnType<typeof buildCasefileWhere>): Array<Record<string, unknown>> {
+  const value = where.AND;
+  return (Array.isArray(value) ? value : value ? [value] : []) as Array<Record<string, unknown>>;
+}
+
 describe('assertCanReadCasefiles', () => {
   it('allows any casefile read permission', () => {
     expect(() => assertCanReadCasefiles(auth(['casefile.read.branch']))).not.toThrow();
@@ -68,15 +74,44 @@ describe('buildCasefileWhere', () => {
     expect(where.phase).toEqual({ in: ['CLOSED'] });
   });
 
+  it('maps a legacy stage to its phase and work state', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, stage: 'NEW' });
+    expect(where.phase).toBeUndefined();
+    expect(where.AND).toEqual([{ OR: [{ phase: 'INTAKE', work_state: 'UNASSIGNED' }] }]);
+  });
+
+  it('accepts several stages and keeps search as a separate condition', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), {
+      ...base,
+      stage: ['NEW', 'BRAC'],
+      q: '2019',
+    });
+    expect(where.AND).toHaveLength(2);
+    expect(andClauses(where)[0]).toEqual({
+      OR: [
+        { phase: 'INTAKE', work_state: 'UNASSIGNED' },
+        { phase: 'INTAKE', work_state: 'ASSIGNED' },
+      ],
+    });
+  });
+
+  it('lets closed stages be selected without the archive flag', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, stage: 'CLO', archived: false });
+    expect(where.AND).toEqual([{ OR: [{ phase: 'CLOSED', work_state: 'DONE' }] }]);
+    expect(where.phase).toBeUndefined();
+  });
+
   it('searches text and an exact numeric id', () => {
     const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, q: '12345' });
-    expect(where.OR).toContainEqual({ id: 12345n });
-    expect(where.OR).toContainEqual({ claim_no: { contains: '12345' } });
+    const search = andClauses(where)[0]?.['OR'];
+    expect(search).toContainEqual({ id: 12345n });
+    expect(search).toContainEqual({ claim_no: { contains: '12345' } });
   });
 
   it('does not treat a non-numeric search as an id', () => {
     const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, q: 'PKR 1234' });
-    expect(where.OR?.some((clause) => 'id' in clause)).toBe(false);
+    const search = (andClauses(where)[0]?.['OR'] ?? []) as Array<Record<string, unknown>>;
+    expect(search.some((clause) => 'id' in clause)).toBe(false);
   });
 
   it('applies explicit filters alongside the scope', () => {

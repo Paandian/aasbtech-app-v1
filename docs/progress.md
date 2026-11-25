@@ -5,9 +5,10 @@
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
 documents (read/download/upload/delete), workflow transitions, permission-based assignee pickers and claim capture at
-complete investigation are built; user management, comments/audit, monthly claims and reports remain. Deferred V4-only
-features (delete-request notifications, personal notification bell, admin/super-admin dashboards) are listed in
-`docs/parity.md`.
+complete investigation are built; user management, comments/audit, monthly claims and reports remain. The UI/UX
+mockups are built (Design 01, 02 and the Design 03 corporate combo); the final direction is to be confirmed at the
+next session. Deferred V4-only features (delete-request notifications, personal notification bell, admin/super-admin
+dashboards) are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -110,13 +111,21 @@ management, monthly claims and reports are the next slices.
 
 ### UI/UX mockups (2026-11-26)
 
-| Piece            | Evidence                                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design system    | **`design.md`** — Interfere foundation adapted for an Operate surface: Paper/hairline/Ink, semantic action/status roles, 12px functional-label floor, AA-adjusted greys, button hierarchy and casefile-detail composition |
-| Review artifacts | **`HTML/index.html`** links the component library and two casefile-detail variants; `HTML/components.html`, `HTML/Design-01/index.html`, `HTML/Design-02/index.html`; no Vue page was changed                             |
-| Action placement | Workflow card has one filled primary + **More actions**; **Edit details** is an amber warning button in the case-details header; **Cancel casefile** is a red danger action in its own zone, never among transitions      |
-| Variants         | Design-01 quiet hairline (Carbon Black primary, white cards, danger zone in rail); Design-02 operational colour (Action Blue primary, tinted card headers, full-width danger strip)                                       |
-| Verification     | Rendered in the desktop and 390px mobile browser; mobile document rows stack actions below the name; design detector leaves only the pinned Inter “overused-font” warning — no contrast, tiny-text or side-tab findings   |
+| Piece            | Evidence                                                                                                                                                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design system    | **`design.md`** — Interfere foundation adapted for an Operate surface: Paper/hairline/Ink, semantic action/status roles, 12px functional-label floor, AA-adjusted greys, button hierarchy and casefile-detail composition                                                                 |
+| Review artifacts | **`HTML/index.html`** links the component library and three directions; the candidate is the Design 03 combo: `HTML/Design-03-Login.html`, `HTML/Design-03-Casefile.html`, `HTML/Design-03-Casefile-Detail.html` (Design 01 and 02 kept for comparison); no Vue page was changed          |
+| Action placement | Workflow card has one filled primary + **More actions**; **Edit details** is an amber warning button in the case-details header; **Cancel casefile** is a red danger action in its own zone, never among transitions                                                                      |
+| Variants         | **Design 03 (candidate):** AASB Blue `#0d4e95` and AASB Green `#069349` from the supplied logo, sign-in → list → detail, New→Closed stage track with Closed in green, refined case ribbon; Design-01 quiet hairline; Design-02 operational colour                                         |
+| Verification     | Rendered in the desktop and 390px mobile browser; mobile document rows stack actions below the name and the casefile table becomes one card per file; design detector leaves only the pinned Inter “overused-font” warning — no contrast, tiny-text, cramped-padding or side-tab findings |
+
+**Likely direction (2026-11-26, to confirm):** use the operational colour structure of **Design 02** as the base and
+take selected **Design 03** elements: the AASB corporate palette, full company logo, New→Closed stage track and case
+ribbon. No Vue page is ported until the mix is confirmed.
+
+**Brand sources:** `Resources/aasb-logo.svg` is the standalone mark used in the mockups; the new
+`Resources/aasb-logo.d0bf795f.png` is the full **Associated Adjusters Sdn Bhd (Co. No: 30757-A)** lockup for report and
+print headers.
 
 ### Web
 
@@ -302,13 +311,15 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
+1. **Confirm the UI direction** (likely Design 02 base + Design 03 corporate elements), then port the chosen tokens,
+   ribbon, stage track and button hierarchy into the Vue pages. This is the next session's first task.
+2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
    candidates. The 2,015 themselves are already decided — see §1.
-2. **First CI run** on the next push, then branch protection with that check required.
-3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load a restored dump, run the UAT matrix with
+3. **First CI run** on the next push, then branch protection with that check required.
+4. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load a restored dump, run the UAT matrix with
    non-production jobs off and email on a test sink.
-4. **G9–G13** once the casefile screens and reports exist (Phase 5).
-5. **Feature parity** (Phase 5/6) before any cutover date is set.
+5. **G9–G13** once the casefile screens and reports exist (Phase 5).
+6. **Feature parity** (Phase 5/6) before any cutover date is set.
 
 ---
 
@@ -347,8 +358,8 @@ creates that development account once, with the `super_admin` role. Leave them u
   `docs/migration-plan.md` but not implemented; they arrive with the scheduler/admin screens.
 - The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
-- Playwright is not wired. CI covers Vitest and Supertest (117 API + 22 web tests); a browser smoke test should come
-  with the first casefile screen.
+- Playwright is not wired. CI covers Vitest and Supertest (186 API + 37 web tests); a browser smoke test should come
+  with the redesigned casefile screen.
 - CI is green on `main`. Branch protection and required checks are not configured, so a red run does not block a push.
 - Password-reset mail and outbox EMAIL use the development log senders unless `MAIL_TRANSPORT=smtp`; staging must set it.
   The `Mailer` and `NotificationSender` interfaces are the seams.
@@ -362,7 +373,7 @@ creates that development account once, with the `super_admin` role. Leave them u
   staging/production hardening, not an in-memory per-process map.
 - The shell has no account pages yet: change password and MFA enrol/disable exist in the API but have no UI. Account
   settings belong with the user-administration screens.
-- The casefile table is a deliberate placeholder; casefile data arrives with the casefile module (Phase 5).
+- The Vue casefile screens still use the pre-redesign shell; the chosen design mix is not ported yet.
 - `department.code` is still the ETL's synthetic `DEPT-<id>`; the reference uses `department.name` (as V3 did). Normalise
   the code before department filters and URLs depend on it.
 - Claims contracts cover groups and receipts only; line-level DTOs come with P5-08.
@@ -373,8 +384,12 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
-`pnpm lint`, `pnpm test` (117 API + 22 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
+**Paused for the day (2026-11-26).** The temporary mockup preview server is stopped; the existing API/web listeners on
+8080/5173 were left untouched, and MySQL on 3307 remains. Resume with the design direction confirmation, then the Vue
+port.
+
+**State at handoff (2026-11-26):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
+`pnpm lint`, `pnpm test` (186 API + 37 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
 every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with
 size and hash), 43,013 legacy claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,333 recorded issues.
 G7 has review items, not errors: 45 accepted broken links (decision 28) and 2,015 orphan files awaiting the owner. The
@@ -385,7 +400,11 @@ encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP
 shape, the per-connection UTC rule, the non-unique document key, the assignment history loss, the claim-note/approval
 handling, the SMTP/Merimen import rules and the broken-link decision.
 
-### First task: Phase 4 stage 1, next slice
+Phase 5 also has the design work: the component library, Design 01, Design 02 and the Design 03 corporate combo are
+built in `HTML/`. The likely direction is Design 02 as the base with selected Design 03 elements (corporate palette,
+full logo, New→Closed stage track, case ribbon). The project lead will confirm the mix; no Vue page has been ported.
+
+### First task: confirm the design direction, then Phase 4/5
 
 Already in place:
 
@@ -397,14 +416,16 @@ Already in place:
 
 Next, in order:
 
-1. Review the 2,015 `ORPHAN_FILE` groups with the owner (import/ignore/delete decisions); the 45 `MISSING_FILE` links
+1. Confirm the design mix and port it: start from Design 02's structure, take the Design 03 corporate palette, logo,
+   stage track and case ribbon; then replace the existing casefile list/detail/edit screens in Vue. Keep Design 01/02/03
+   in `HTML/` as the review record.
+2. Review the 2,015 `ORPHAN_FILE` groups with the owner (import/ignore/delete decisions); the 45 `MISSING_FILE` links
    are already accepted.
-2. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
-3. G1–G13 end to end (G9–G13 need the casefile screens and reports).
-4. Phase 5 next slices: choose/merge a UI direction from `HTML/index.html`, port the chosen tokens and components into
-   the Vue pages, then add the upload confirmation (a V4 enhancement; the V3 checklist was commented out), user
-   management (including `user_branches`), comments/audit, monthly claims and reports.
-5. Deferred V4 features, last: delete-request notifications, personal notification bell wired to audit events, and the
+3. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
+4. G1–G13 end to end (G9–G13 need the casefile screens and reports).
+5. Phase 5 remaining slices after the redesign: upload confirmation (a V4 enhancement; the V3 checklist was commented
+   out), user management (including `user_branches`), comments/audit, monthly claims and reports.
+6. Deferred V4 features, last: delete-request notifications, personal notification bell wired to audit events, and the
    admin/super-admin dashboards. Requirements are recorded in `docs/parity.md`.
 
 ### Local login

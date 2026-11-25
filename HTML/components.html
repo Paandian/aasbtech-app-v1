@@ -6,8 +6,9 @@
     <title>AASB component library</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/app.css" />
+    <link rel="stylesheet" href="assets/design-03.css" />
   </head>
-  <body>
+  <body class="theme-c">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="i-edit" viewBox="0 0 24 24">
         <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
@@ -66,8 +67,8 @@
 
     <header class="topbar">
       <div class="topbar-inner">
-        <a class="brand" href="#" aria-label="AASB home">
-          <span class="brand-mark" aria-hidden="true"></span>
+        <a class="brand brand-logo" href="#" aria-label="AASB home">
+          <img class="brand-logo-img" src="assets/aasb-logo.svg" alt="" />
           <span class="brand-word">AASB <small>Online</small></span>
         </a>
         <nav class="nav" aria-label="Primary">
@@ -119,8 +120,16 @@
             <div class="swatch-meta"><strong>Mist</strong><code>#f9f9f9</code></div>
           </div>
           <div class="swatch">
-            <div class="swatch-chip" style="background: var(--color-signal-blue)"></div>
-            <div class="swatch-meta"><strong>Signal Blue</strong><code>#0588f0</code></div>
+            <div class="swatch-chip" style="background: #0d4e95"></div>
+            <div class="swatch-meta"><strong>AASB Blue</strong><code>#0d4e95</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: #069349"></div>
+            <div class="swatch-meta"><strong>AASB Green</strong><code>#069349</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: #057a3c"></div>
+            <div class="swatch-meta"><strong>AASB Green Ink</strong><code>#057a3c</code></div>
           </div>
           <div class="swatch">
             <div class="swatch-chip" style="background: var(--color-warning-wash)"></div>
@@ -131,8 +140,8 @@
             <div class="swatch-meta"><strong>Danger</strong><code>#b42318</code></div>
           </div>
           <div class="swatch">
-            <div class="swatch-chip" style="background: var(--color-success)"></div>
-            <div class="swatch-meta"><strong>Success</strong><code>#237a4b</code></div>
+            <div class="swatch-chip" style="background: var(--color-success-wash)"></div>
+            <div class="swatch-meta"><strong>Success wash</strong><code>#e8f6ee</code></div>
           </div>
         </div>
       </section>
@@ -296,6 +305,57 @@
 
       <section class="specimen">
         <div class="specimen-head">
+          <h2>Stage progression</h2>
+          <p>New → Closed · Closed is green · action colour follows the stage</p>
+        </div>
+        <div class="stage-panel">
+          <div class="stage-panel-head">
+            <span class="label">Case progression</span>
+            <span class="stage-pill stage-pill--formatting">Formatting</span>
+          </div>
+          <ol class="stage-track">
+            <li class="stage-step is-done" data-stage="new">
+              <span class="stage-dot"></span><span class="stage-name">New</span>
+            </li>
+            <li class="stage-step is-done" data-stage="investigation">
+              <span class="stage-dot"></span><span class="stage-name">Investigation</span>
+            </li>
+            <li class="stage-step is-done" data-stage="editing">
+              <span class="stage-dot"></span><span class="stage-name">Editing</span>
+            </li>
+            <li class="stage-step is-done" data-stage="approval">
+              <span class="stage-dot"></span><span class="stage-name">Approval</span>
+            </li>
+            <li class="stage-step is-current" data-stage="formatting">
+              <span class="stage-dot"></span><span class="stage-name">Formatting</span>
+            </li>
+            <li class="stage-step" data-stage="invoicing">
+              <span class="stage-dot"></span><span class="stage-name">Invoicing</span>
+            </li>
+            <li class="stage-step" data-stage="dispatch">
+              <span class="stage-dot"></span><span class="stage-name">Dispatch</span>
+            </li>
+            <li class="stage-step is-closed" data-stage="closed">
+              <span class="stage-dot"></span><span class="stage-name">Closed</span>
+            </li>
+          </ol>
+        </div>
+        <div class="row" style="margin-top: 16px">
+          <button class="btn btn-stage btn-sm" type="button" data-stage="formatting">Assign clerk · formatting</button>
+          <button class="btn btn-stage btn-sm" type="button" data-stage="closed">Close casefile · green</button>
+          <span class="stage-pill stage-pill--new">New</span>
+          <span class="stage-pill stage-pill--investigation">Investigation</span>
+          <span class="stage-pill stage-pill--editing">Editing</span>
+          <span class="stage-pill stage-pill--approval">Approval</span>
+          <span class="stage-pill stage-pill--formatting">Formatting</span>
+          <span class="stage-pill stage-pill--invoicing">Invoicing</span>
+          <span class="stage-pill stage-pill--dispatch">Dispatch</span>
+          <span class="stage-pill stage-pill--closed">Closed</span>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
           <h2>Fields</h2>
           <p>Labels above · 34px controls · visible focus</p>
         </div>
@@ -351,7 +411,7 @@
           <h2>Cards</h2>
           <p>Hairline cards · tinted headers only in variant B</p>
         </div>
-        <div class="cols-3 theme-b">
+        <div class="cols-3">
           <div class="card">
             <div class="card-head">
               <h2>Assignments</h2>

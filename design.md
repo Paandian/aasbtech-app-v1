@@ -43,6 +43,35 @@ product's workhorse face, not a decorative choice.
 
 ---
 
+### Corporate direction (Design 03 — candidate)
+
+The supplied AASB logo establishes the brand palette: **AASB Blue `#0D4E95`** and **AASB Green `#069349`**. Design 03
+keeps the quiet Paper/hairline foundation but uses these two as the only brand colours:
+
+- Blue: primary action, current/info stage, branch and document icon tiles.
+- Green: success, genuine/clear states, **Closed**, and the final close action. `#069349` is the brand dot; text and
+  button fills use **AASB Green Ink `#057a3c`** so white labels and green-on-wash labels clear AA.
+- Amber and tomato stay semantic warnings/dangers, not brand colours.
+
+The case progression is a horizontal track:
+
+`New → Investigation → Editing → Approval → Formatting → Invoicing → Dispatch → Closed`
+
+Completed steps carry their own stage colour; the current step is filled and ringed; the final **Closed** dot and label
+are green. A stage-aware primary button uses the same colour as the stage it moves into. The **Close casefile** action
+must be green, not neutral.
+
+Stage colours, in order: New `#64748b`, Investigation `#0d4e95`, Editing `#4f46e5`, Approval `#b45309`, Formatting
+`#0f766e`, Invoicing `#0369a1`, Dispatch `#0d4e95`, Closed `#057a3c` (dot `#069349`).
+
+**Direction status (2026-11-26):** Design 03 is the candidate, but the likely final direction is the operational colour
+structure of Design 02 with selected Design 03 elements — corporate AASB palette, full company logo, New→Closed stage
+track and case ribbon. Confirm before porting into Vue.
+
+**Brand assets:** `Resources/aasb-logo.svg` is the standalone mark used in the mockups.
+`Resources/aasb-logo.d0bf795f.png` is the full **Associated Adjusters Sdn Bhd (Co. No: 30757-A)** lockup
+(2008×591) for headers, reports and print; do not stretch or recolour either mark.
+
 ## 3. Tokens
 
 ### Colour
@@ -59,6 +88,9 @@ product's workhorse face, not a decorative choice.
 | Hairline          | `#f0f0f0` | `--color-hairline`            | 1px borders and dividers                                         |
 | Signal Blue       | `#0588f0` | `--color-signal-blue`         | Current stage, info states, stage pills                          |
 | Action Blue       | `#0369a1` | `--color-primary` (variant B) | Primary action in variant B; white label clears AA               |
+| AASB Blue         | `#0d4e95` | `--color-primary` (variant C) | Corporate primary action, branch/document icon tiles             |
+| AASB Green        | `#069349` | `--color-accent` (variant C)  | Brand dot, Closed marker, success accents                        |
+| AASB Green Ink    | `#057a3c` | `--color-success` (variant C) | Genuine/Closed text, the final green close button (AA on white)  |
 | Signal Wash       | `#e6f4fe` | `--color-signal-wash`         | Info pills, tinted card headers                                  |
 | Patch Green       | `#30a46c` | `--color-patch-green`         | Success accents                                                  |
 | Success Wash      | `#edf8f2` | `--color-success-wash`        | Success pills and cards                                          |
@@ -71,7 +103,8 @@ product's workhorse face, not a decorative choice.
 
 **Semantic aliases:** `--color-primary`, `--color-warning`, `--color-warning-strong`, `--color-danger`,
 `--color-danger-strong`, `--color-success`, `--color-info`, and their wash variants. Variant B remaps
-`--color-primary` to Action Blue `#0369a1`; Signal Blue stays the info/stage accent.
+`--color-primary` to Action Blue `#0369a1`; Signal Blue stays the info/stage accent. Variant C (Design 03) uses AASB
+Blue `#0d4e95` as primary and AASB Green `#069349` as accent/success.
 
 ### Type
 
@@ -164,7 +197,7 @@ unavailable (neutral), overdue (amber). Stage pills use the phase colour; never 
 
 ### Forms
 
-- Labels above fields, 10px uppercase.
+- Labels above fields, 12px uppercase.
 - 34px inputs with a visible border (not only a shadow); focus is a 3px blue ring.
 - Error text in tomato below the field; `aria-invalid` on the control.
 - File input: a dashed Mist drop zone with the chosen name, size, allowed formats and 25 MB limit.
@@ -241,11 +274,14 @@ hierarchy do not change.
 
 ## 7. Mockups
 
-| File                        | Purpose                                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `HTML/components.html`      | Buttons, fields, file input, pills, cards, dialogs, action bar, danger zone, timeline, table, tokens |
-| `HTML/Design-01/index.html` | Quiet hairline variant: Carbon Black primary, white cards, danger zone in the rail                   |
-| `HTML/Design-02/index.html` | Operational colour variant: Action Blue primary, tinted card headers, full-width danger strip        |
+| File                                  | Purpose                                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `HTML/components.html`                | Buttons, fields, file input, pills, cards, dialogs, action bar, danger zone, timeline, table, tokens |
+| `HTML/Design-01/index.html`           | Quiet hairline variant: Carbon Black primary, white cards, danger zone in the rail                   |
+| `HTML/Design-02/index.html`           | Operational colour variant: Action Blue primary, tinted card headers, full-width danger strip        |
+| `HTML/Design-03-Login.html`           | **Candidate:** corporate sign-in with the AASB logo and blue brand panel                             |
+| `HTML/Design-03-Casefile.html`        | **Candidate:** casefile queue with stage pills and a green Closed row                                |
+| `HTML/Design-03-Casefile-Detail.html` | **Candidate:** improved case ribbon, New→Closed stage track, blue/green actions, danger strip        |
 
-Both mockups use the same content and actions. Open them directly in a browser; no build step. Review at 1440px and
-390px wide. Once a direction is chosen, port the chosen components into `apps/web`; do not port both.
+All mockups use the same content and actions. Open them directly in a browser; no build step. Review at 1440px and
+390px wide. Once a direction is chosen, port that one direction into `apps/web`; do not port more than one.

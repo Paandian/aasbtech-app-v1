@@ -6,19 +6,63 @@
     <title>AASB design mockups</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/app.css" />
+    <link rel="stylesheet" href="assets/design-03.css" />
   </head>
-  <body>
+  <body class="theme-c">
     <main class="library">
       <div class="library-head">
+        <a class="brand-logo" href="#" style="margin-bottom: 16px" aria-label="AASB home">
+          <img class="brand-logo-img" src="assets/aasb-logo.svg" alt="" />
+          <span class="brand-word">AASB <small>Online</small></span>
+        </a>
         <p class="reference">AASB Online Reporting · static design review</p>
-        <h1>Casefile detail mockups</h1>
+        <h1>AASB design mockups</h1>
         <p>
-          Two directions built on the same Interfere foundation and the same content. Compare the action hierarchy,
-          colour use and card treatment; open the component library for the full vocabulary.
+          Three directions built on the same foundation and content. The likely final mix is Design 02's operational
+          colour structure with Design 03's corporate palette, logo, stage track and case ribbon; Design 01 remains the
+          quieter reference. Open the component library for the full vocabulary.
         </p>
       </div>
 
-      <div class="cols-2" style="margin-top: 24px">
+      <section class="card" style="margin-top: 24px; border-color: #cfe0f2">
+        <div class="card-head">
+          <div>
+            <p class="reference" style="color: var(--color-primary)">Candidate</p>
+            <h2>Design 03 — AASB corporate combo</h2>
+          </div>
+          <span class="stage-pill stage-pill--closed">Candidate</span>
+        </div>
+        <p class="quiet">
+          AASB blue and green from the supplied logo. A stage track from New to Closed with Closed in green, a refined
+          case ribbon, and the full sign-in → list → detail journey.
+        </p>
+        <div class="cols-3" style="margin-top: 16px">
+          <a class="card" href="Design-03-Login.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Sign in</h2>
+              <span class="stage-pill stage-pill--investigation">01</span>
+            </div>
+            <p class="quiet">Corporate blue brand panel, white sign-in card and the supplied logo.</p>
+          </a>
+          <a class="card" href="Design-03-Casefile.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Casefile list</h2>
+              <span class="stage-pill stage-pill--formatting">02</span>
+            </div>
+            <p class="quiet">Queue stats, active/archive tabs, stage-aware rows and a closed row in green.</p>
+          </a>
+          <a class="card" href="Design-03-Casefile-Detail.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Casefile detail</h2>
+              <span class="stage-pill stage-pill--closed">03</span>
+            </div>
+            <p class="quiet">Improved case ribbon, stage track, blue/green actions and the new danger zone.</p>
+          </a>
+        </div>
+      </section>
+
+      <p class="section-label" style="margin-top: 32px">Earlier directions</p>
+      <div class="cols-2" style="margin-top: 12px">
         <a class="card" href="Design-01/index.html" style="text-decoration: none">
           <div class="card-head">
             <h2>Design 01 — Quiet hairline</h2>

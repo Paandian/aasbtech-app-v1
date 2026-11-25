@@ -493,9 +493,29 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 }
 
 .table {
+  /* Fixed layout: the table takes the window's width and cells truncate, instead of widening to fit long names. */
   width: 100%;
-  min-width: 1060px;
+  min-width: 900px;
   border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th:nth-child(1),
+.table td:nth-child(1) {
+  width: 44px;
+}
+
+.table th:nth-child(2) {
+  width: 190px;
+}
+
+.table th:nth-child(5) {
+  width: 130px;
+}
+
+.table th:nth-child(7),
+.table th:nth-child(8) {
+  width: 128px;
 }
 
 .table th {
@@ -561,7 +581,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 /* Long names truncate; the full value is in the cell's title attribute. */
 .truncate {
   display: block;
-  max-width: 240px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

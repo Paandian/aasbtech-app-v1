@@ -31,7 +31,7 @@ async function signOut(): Promise<void> {
           <RouterLink class="nav-link" :to="{ name: 'casefiles' }" active-class="is-current">Casefiles</RouterLink>
         </nav>
         <div class="account">
-          <span class="account-name">{{ auth.user?.full_name }}</span>
+          <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
           <span class="pill" :title="roles.map((role) => roleLabel(role)).join(', ')">
             {{ roleLabel(badgeRole ?? '') }}{{ roles.length > 1 ? ` +${String(roles.length - 1)}` : '' }}
           </span>
@@ -48,7 +48,7 @@ async function signOut(): Promise<void> {
 
     <footer class="page-foot page-container">
       <span class="mono">AASB V4</span>
-      <span class="mono">UTC storage · Asia/Kuala_Lumpur display</span>
+      <span class="mono">Times shown in Malaysia time (UTC+8)</span>
     </footer>
   </div>
 </template>

@@ -94,9 +94,12 @@ P3-13 verified in a real browser (headless Chromium at 1440×900 and 390×844) a
   revealed the six-digit field, and the TOTP code completed the sign-in. MFA was then disabled again for the local admin.
 - no console errors on either breakpoint; the table collapses to three columns on mobile.
 
-P3-14's workflow is validated locally (YAML parsed, every step is an existing `pnpm` gate) and will produce its first
-real run on the next push. It uses the same MySQL 8 shape as `docker-compose.dev.yml`; `db:check` is a hard gate rather
-than informational.
+P3-14's workflow first ran on GitHub on 2026-11-24 and is green on `main`: 14 steps in ~1m53s (typecheck, lint, format,
+MySQL 8 service, migrate, seed, parity, 117 API + 22 web tests, build, artifact). Its first run failed on a real
+TypeScript error — `scripts/migrate-v3/gates.ts`: block-scoped `failed` used before its declaration — which the next
+commit fixed. The fragile `docker exec ${{ job.services.mysql.id }}` step that set the session time zone was removed;
+`db:check` now asserts the effective offset (`TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) = 0`), which is true on the
+Ubuntu runner and on both local server flavours. Branch protection is not configured yet.
 
 ### Deploy
 
@@ -304,8 +307,7 @@ creates that development account once, with the `super_admin` role. Leave them u
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
 - Playwright is not wired. CI covers Vitest and Supertest (117 API + 22 web tests); a browser smoke test should come
   with the first casefile screen.
-- The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required
-  checks are not configured.
+- CI is green on `main`. Branch protection and required checks are not configured, so a red run does not block a push.
 - Password-reset mail and outbox EMAIL use the development log senders unless `MAIL_TRANSPORT=smtp`; staging must set it.
   The `Mailer` and `NotificationSender` interfaces are the seams.
 - Only the email outbox runs. The scheduled jobs named in `to-be/01` (monthly claims, Merimen SFTP, retention, document

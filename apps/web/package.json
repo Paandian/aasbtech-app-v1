@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "pnpm --filter @aasb/contracts build && vitest run",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "visual:shot": "node visual/shot.mjs"
   },
   "dependencies": {
     "@aasb/contracts": "workspace:*",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",
     "happy-dom": "^21.0.4",
+    "playwright": "^1.65.1",
     "vite": "^8.3.8",
     "vitest": "^5.1.1",
     "vue-tsc": "^3.3.14"

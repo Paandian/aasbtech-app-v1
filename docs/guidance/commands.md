@@ -86,6 +86,26 @@ cd /mnt/volume_sgp1_01/aasb
 
 It hash-verifies every file before adding it, refuses to overwrite, and deletes nothing.
 
+## Visual check
+
+The screens can be screenshotted and measured without a human looking at the browser. Requires the API (8080) and web
+(5173) dev servers, and a local account whose credentials you set in the environment.
+
+```powershell
+$env:VISUAL_EMAIL='you@local.test'
+$env:VISUAL_PASSWORD='...'
+$env:VISUAL_BASE='http://localhost:5173'      # omit if Vite got 5173; it picks 5174 when busy
+
+pnpm --filter @aasb/web visual:shot list 1440
+pnpm --filter @aasb/web visual:shot detail 1440 /casefiles/236982
+
+# computed layout: element rects, scroll containers, overflow and z-index
+node apps/web/visual/diagnose.mjs
+```
+
+The script signs in through the real form, waits for the table, writes `visual-<name>.png` (gitignored) and prints any
+inner scroll containers plus console errors. `448`-wide viewports are worth running for the mobile collapse.
+
 ## Git and CI
 
 ```bash

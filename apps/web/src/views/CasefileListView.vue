@@ -99,7 +99,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
       </button>
     </div>
 
-    <div class="stage">
+    <div class="queue">
       <section class="window" aria-labelledby="queue-title">
         <header class="window-head">
           <h2 id="queue-title">All casefiles</h2>
@@ -240,6 +240,8 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 
 <style scoped>
 .page-head {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -264,21 +266,25 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   font-size: var(--text-ui);
 }
 
-.stage {
+.queue {
   position: relative;
   margin-top: var(--space-32);
 }
 
-.stage::before {
+/* A soft wash that fades out before the table; no rectangle edges, no blur band over content. */
+.queue::before {
   position: absolute;
   z-index: 0;
-  inset: -40px 16% auto 2%;
-  height: 200px;
+  inset: -120px 4% auto 4%;
+  height: 260px;
+  border-radius: var(--radius-pill);
   background: var(--gradient-aurora);
-  filter: blur(90px);
-  opacity: 0.22;
+  filter: blur(64px);
+  opacity: 0.16;
   pointer-events: none;
   content: '';
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
 }
 
 .window {
@@ -396,9 +402,16 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   box-shadow: var(--shadow-hairline-lift);
 }
 
+/* One scrollbar: the page scrolls, not the table. Horizontal scrolling only where the table cannot fit. */
 .table-wrap {
-  overflow-x: auto;
+  overflow: visible;
   transition: opacity 0.15s var(--ease-out);
+}
+
+@media (max-width: 1080px) {
+  .table-wrap {
+    overflow-x: auto;
+  }
 }
 
 .table-wrap.is-busy {

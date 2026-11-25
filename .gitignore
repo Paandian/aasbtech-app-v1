@@ -13,6 +13,9 @@ aasbtech-v3/
 do-backend-v3/
 do-client-v3/
 
+# Local visual-check screenshots (apps/web/visual)
+visual-*.png
+
 # Runtime data
 uploads/
 docs-files/

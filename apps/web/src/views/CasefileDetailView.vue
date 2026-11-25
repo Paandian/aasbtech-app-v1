@@ -6,7 +6,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import AppShell from '../components/AppShell.vue';
-import { formatBusinessDate, formatMoney, formatTimestamp, stageLabel, stageTone } from '../lib/format';
+import { formatBusinessDate, formatMoment, formatMoney, formatTimestamp, stageLabel, stageTone } from '../lib/format';
 
 const route = useRoute();
 
@@ -273,7 +273,7 @@ const assignments = computed(() =>
                 <span class="role">{{ assignment.role_type.toLowerCase() }}</span>
                 <span class="who">{{ assignment.user_name }}</span>
                 <span class="when mono">
-                  {{ formatTimestamp(assignment.assigned_at) }}
+                  {{ formatMoment(assignment.assigned_at) }}
                   <template v-if="assignment.ended_at">
                     → ended {{ assignment.end_reason?.toLowerCase() ?? '' }}</template
                   >

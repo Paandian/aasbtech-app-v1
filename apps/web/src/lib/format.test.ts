@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatBusinessDate, formatMoney, formatQuantity, formatTimestamp, stageLabel, stageTone } from './format';
+import {
+  formatBusinessDate,
+  formatMoment,
+  formatMoney,
+  formatQuantity,
+  formatTimestamp,
+  stageLabel,
+  stageTone,
+} from './format';
 
 describe('formatBusinessDate', () => {
   it('formats a date as DD/MM/YYYY by string, without time zone conversion', () => {
@@ -57,5 +65,16 @@ describe('stageLabel and stageTone', () => {
 describe('formatQuantity', () => {
   it('groups thousands', () => {
     expect(formatQuantity(45626)).toBe('45,626');
+  });
+});
+
+describe('formatMoment', () => {
+  it('drops a midnight time so a migrated date reads as a date', () => {
+    // 16:00Z is midnight in Kuala Lumpur.
+    expect(formatMoment('2026-10-22T16:00:00.000Z')).toBe('23/10/2026');
+  });
+
+  it('keeps a real time', () => {
+    expect(formatMoment('2026-10-23T01:30:00.000Z')).toBe('23/10/2026 09:30');
   });
 });

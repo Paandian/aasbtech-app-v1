@@ -88,5 +88,19 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
 
+  // Visual-check scripts: Node process, plus the browser globals used inside page.evaluate callbacks.
+  {
+    files: ['apps/web/visual/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        document: 'readonly',
+        window: 'readonly',
+        getComputedStyle: 'readonly',
+      },
+    },
+  },
+
   prettier,
 );

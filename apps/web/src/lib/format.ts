@@ -76,3 +76,12 @@ export function formatMoney(value: string | null): string {
 export function formatQuantity(value: number): string {
   return value.toLocaleString('en-MY');
 }
+
+/**
+ * Migrated assignment times come from a V3 date column, so they land at midnight. Show those as a plain date instead of
+ * "00:00"; a real time still shows in full.
+ */
+export function formatMoment(value: string | null): string {
+  const formatted = formatTimestamp(value);
+  return formatted.endsWith(' 00:00') ? formatted.slice(0, 10) : formatted;
+}

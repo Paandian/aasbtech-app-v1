@@ -518,6 +518,24 @@ manifest step; no code change is needed.
 
 ---
 
+## 33. One current claim per casefile; replaced amounts live in the event payload
+
+**Decision.** `COMPLETE_INVESTIGATION` requires the eight V3 claim amounts and upserts the single `casefile_claim` row
+for that casefile. The `INVESTIGATION_COMPLETED` event payload contains the submitted `claim`; when a claim already
+existed (for example after re-investigation), it also contains `previous_claim` with the amounts that were replaced.
+The action requires both `casefile.transition.investigate` and `claim.submit`.
+
+**Why.** V3 created a new `claims` row on every completion, but the V4 model deliberately has one current claim per
+casefile (`casefile_claim.casefile_id` is unique). Keeping the replaced snapshot in the append-only event preserves the
+history the owner needs without adding a second claim table now. The claim is captured in the same transaction as the
+stage change, so a failed amount cannot leave the file in `PEDI`/editing with no claim.
+
+**Cost to reverse.** If reporting needs first-class claim history, add a `casefile_claim_history` table and backfill it
+from the existing event payloads; the current claim remains the editable row. The event payloads are already written,
+so no historical amounts are lost.
+
+---
+
 ## 29. Docker where it exists, portable MySQL 8 where it does not
 
 **Decision.** A machine may run the development database either in Docker (`docker-compose.dev.yml`, port 3307,

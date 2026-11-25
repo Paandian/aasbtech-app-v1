@@ -58,6 +58,11 @@ The picker lists **people whose roles grant the permission the next stage needs*
 | `CLERK`    | `casefile.transition.format`                          | the file's branch (`user_branch`) |
 | `BRANCH`   | `casefile.assign.adjuster`                            | the branch itself                 |
 
+Branch scoping also applies to the clerk picker: a manager or admin who is not linked to the casefile's branch in
+`user_branches` will **not** appear for that file, even though they hold `casefile.transition.format`. User management
+must expose that branch link. This is why Paandian (admin/manager, no HQKL link) is absent from casefile `238564`'s
+clerk list.
+
 Because managers hold `casefile.transition.edit`, they appear in the editor picker; the client can create real `editor`
 users and they appear automatically.
 

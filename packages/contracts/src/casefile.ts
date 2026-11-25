@@ -78,6 +78,24 @@ export type CasefileAssignment = z.infer<typeof CasefileAssignmentSchema>;
 /** Money travels as a decimal string so no binary float rounding is introduced between database and browser. */
 export const MoneySchema = z.string().regex(/^-?\d+\.\d{2}$/);
 
+/** A claim component is never negative; the dialog formats every value to two places before sending it. */
+export const ClaimAmountSchema = z
+  .string()
+  .regex(/^\d{1,10}\.\d{2}$/, 'amount must be a non-negative decimal with 2 places');
+
+/** The eight amounts V3 captures when the adjuster completes the investigation. */
+export const TransitionClaimSchema = z.strictObject({
+  mileage: ClaimAmountSchema,
+  additional: ClaimAmountSchema,
+  sd_stamps: ClaimAmountSchema,
+  medical_report: ClaimAmountSchema,
+  police_doc: ClaimAmountSchema,
+  jpj_doc: ClaimAmountSchema,
+  misc: ClaimAmountSchema,
+  typing: ClaimAmountSchema,
+});
+export type TransitionClaim = z.infer<typeof TransitionClaimSchema>;
+
 export const CasefileClaimSchema = z.object({
   adjuster_id: IdSchema,
   mileage: MoneySchema,
@@ -236,6 +254,8 @@ export const TransitionRequestSchema = z.strictObject({
   /** Required by `ASSIGN_BRANCH`: the branch the file moves into. */
   branch_id: IdSchema.optional(),
   comment: z.string().max(2000).optional(),
+  /** Required by `COMPLETE_INVESTIGATION`: the eight amounts V3 captures before editing starts. */
+  claim: TransitionClaimSchema.optional(),
   /** Required by `INVOICE`: the three values V3 captures at finalisation. */
   invoice: z
     .strictObject({

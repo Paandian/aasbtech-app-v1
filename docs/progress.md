@@ -4,8 +4,8 @@
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
-documents (read/download), workflow transitions and permission-based assignee pickers are built; user management,
-comments/audit, uploads, claims and reports remain.
+documents (read/download), workflow transitions, permission-based assignee pickers and claim capture at complete
+investigation are built; user management, comments/audit, uploads, monthly claims and reports remain.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -96,9 +96,15 @@ five-second poll.
 | RBAC rules                  | Assignee-only acceptance is enforced **and** hidden; assignee pickers are permission-based, branch-scoped for adjuster/clerk (`user_branch`) and branch-agnostic for editor/manager. Living ruleset: `docs/rbac.md` (includes the V3 area-of-loss/state defect and the flag-model gap).                                                                                                                                                                                                                                                                                         |
 | District correction         | `regions.branchId` holds a **state** id (155/155 districts resolve to the 15 states; Johor owns 15). `district.state_id` now references `state`; the ETL no longer invents branches 1 and 15; the edit dialog filters Area of loss by State. Verified after a full reload: 13 branches, 155 districts all with a state, 45,626 casefiles, gates green. Decision 32.                                                                                                                                                                                                             |
 
-Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,838 open), real branch/insurer/adjuster names
-resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Downloads, transitions and field editing are the
-next slices.
+**Claim capture** is now part of `COMPLETE_INVESTIGATION`: the eight V3 amounts are required
+(`TransitionClaimSchema`), `casefile_claim` is upserted in the same transaction, and the `INVESTIGATION_COMPLETED`
+event stores `claim` plus `previous_claim` when replacing an earlier completion. The dialog has the eight fields and
+V3’s all-zero confirmation. Verified on a throwaway casefile: amounts stored, a second completion preserved the first
+set in `previous_claim`, test rows deleted. 179 API + 37 web tests. Decision 33.
+
+Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,838 open), real branch/insurer/adjuster
+names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Upload/delete, comments/audit, user
+management, monthly claims and reports are the next slices.
 
 ### Web
 
@@ -383,6 +389,8 @@ Next, in order:
    are already accepted.
 2. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
 3. G1–G13 end to end (G9–G13 need the casefile screens and reports).
+4. Phase 5 next slices: document upload/delete with an upload confirmation (a V4 enhancement; the V3 checklist was
+   commented out), user management (including `user_branches`), comments/audit, monthly claims and reports.
 
 ### Local login
 

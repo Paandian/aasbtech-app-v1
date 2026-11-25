@@ -113,6 +113,11 @@ export function decideTransition(input: DecideInput): TransitionDecision | Trans
     return { ok: false, error: 'FORBIDDEN', message: `Missing permission: ${transition.required_permission}` };
   }
 
+  // Claim capture is part of completing the investigation, not a separate screen. The adjuster role carries both.
+  if (request.action === 'COMPLETE_INVESTIGATION' && !auth.permissions.includes('claim.submit')) {
+    return { ok: false, error: 'FORBIDDEN', message: 'Missing permission: claim.submit' };
+  }
+
   if (transition.requires_comment && !request.comment?.trim()) {
     return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'A remark is required for this action.' };
   }
@@ -142,6 +147,14 @@ export function decideTransition(input: DecideInput): TransitionDecision | Trans
     if (action === 'ASSIGN_BRANCH' && !request.branch_id) {
       return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'Choose the branch.' };
     }
+  }
+
+  if (action === 'COMPLETE_INVESTIGATION' && !request.claim) {
+    return {
+      ok: false,
+      error: 'BUSINESS_RULE_VIOLATION',
+      message: 'Enter the claim amounts before completing the investigation.',
+    };
   }
 
   if (action === 'INVOICE' && !request.invoice) {

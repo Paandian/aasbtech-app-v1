@@ -124,6 +124,12 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           select: { id: true, role_type: true, user_id: true },
         });
 
+        // Keep the amounts being replaced in the event, because `casefile_claim` holds only the current claim.
+        const existingClaim =
+          request.action === 'COMPLETE_INVESTIGATION'
+            ? await tx.casefileClaim.findUnique({ where: { casefile_id: casefileId } })
+            : null;
+
         const decision = decideTransition({ auth, casefile, request, transition, liveAssignments });
         if (!decision.ok) throw new AppError(decision.error, decision.message);
 
@@ -208,6 +214,40 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           });
         }
 
+        if (request.action === 'COMPLETE_INVESTIGATION' && request.claim) {
+          const amounts = {
+            adjuster_id: auth.user_id,
+            mileage: request.claim.mileage,
+            additional: request.claim.additional,
+            sd_stamps: request.claim.sd_stamps,
+            medical_report: request.claim.medical_report,
+            police_doc: request.claim.police_doc,
+            jpj_doc: request.claim.jpj_doc,
+            misc: request.claim.misc,
+            typing: request.claim.typing,
+          };
+          await tx.casefileClaim.upsert({
+            where: { casefile_id: casefileId },
+            create: { casefile_id: casefileId, ...amounts, created_by: auth.user_id, created_at: now, updated_at: now },
+            update: { ...amounts, updated_at: now },
+          });
+        }
+
+        const previousClaim =
+          existingClaim === null
+            ? null
+            : {
+                adjuster_id: Number(existingClaim.adjuster_id),
+                mileage: existingClaim.mileage.toFixed(2),
+                additional: existingClaim.additional.toFixed(2),
+                sd_stamps: existingClaim.sd_stamps.toFixed(2),
+                medical_report: existingClaim.medical_report.toFixed(2),
+                police_doc: existingClaim.police_doc.toFixed(2),
+                jpj_doc: existingClaim.jpj_doc.toFixed(2),
+                misc: existingClaim.misc.toFixed(2),
+                typing: existingClaim.typing.toFixed(2),
+              };
+
         const event = await tx.casefileEvent.create({
           data: {
             tenant_id: auth.tenant_id,
@@ -222,6 +262,8 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             payload: {
               action: request.action,
               ...(request.comment ? { comment: request.comment } : {}),
+              ...(request.claim ? { claim: request.claim } : {}),
+              ...(previousClaim ? { previous_claim: previousClaim } : {}),
               ...(request.invoice ? { invoice: request.invoice } : {}),
             },
             correlation_id: idempotencyKey,

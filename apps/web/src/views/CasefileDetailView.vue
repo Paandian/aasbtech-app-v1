@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
-import type { AvailableTransition, Document, TransitionRequest } from '@aasb/contracts';
+import type { AvailableTransition, Document, TransitionClaim, TransitionRequest } from '@aasb/contracts';
 
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
@@ -158,6 +158,37 @@ const invoiceNote = ref('');
 const submitting = ref(false);
 const submitError = ref<string | null>(null);
 
+/** V3 captures these eight amounts in the Complete Investigation dialog. */
+const CLAIM_FIELDS = [
+  { key: 'mileage', label: 'Travelling / Mileage' },
+  { key: 'additional', label: 'Additional' },
+  { key: 'sd_stamps', label: 'SD & Stamps' },
+  { key: 'medical_report', label: 'Medical Report' },
+  { key: 'police_doc', label: 'Police Document' },
+  { key: 'jpj_doc', label: 'JPJ Document' },
+  { key: 'misc', label: 'Miscellaneous' },
+  { key: 'typing', label: 'Typing' },
+] as const;
+
+type ClaimKey = (typeof CLAIM_FIELDS)[number]['key'];
+
+const claim = reactive<Record<ClaimKey, string>>({
+  mileage: '0.00',
+  additional: '0.00',
+  sd_stamps: '0.00',
+  medical_report: '0.00',
+  police_doc: '0.00',
+  jpj_doc: '0.00',
+  misc: '0.00',
+  typing: '0.00',
+});
+
+const zeroConfirm = ref(false);
+const claimValid = computed(() =>
+  CLAIM_FIELDS.every((field) => /^\d+(\.\d{1,2})?$/.test(claim[field.key]) && Number(claim[field.key]) >= 0),
+);
+const claimAllZero = computed(() => CLAIM_FIELDS.every((field) => Number(claim[field.key]) === 0));
+
 const needsAssignee = computed(() => chosen.value?.requires_assignee === true && chosen.value.assigns_role !== null);
 const needsBranch = computed(() => chosen.value?.action === 'ASSIGN_BRANCH');
 
@@ -186,6 +217,7 @@ const canSubmit = computed(() => {
   if (action.requires_assignee && assigneeId.value === '') return false;
   if (action.action === 'ASSIGN_BRANCH' && branchId.value === '') return false;
   if (action.action === 'INVOICE' && (invoiceNo.value.trim() === '' || invoiceTotal.value.trim() === '')) return false;
+  if (action.action === 'COMPLETE_INVESTIGATION' && !claimValid.value) return false;
   return true;
 });
 
@@ -198,6 +230,12 @@ function openAction(action: AvailableTransition): void {
   invoiceTotal.value = '';
   invoiceNote.value = '';
   submitError.value = null;
+  zeroConfirm.value = false;
+
+  const existing = detail.value?.claim;
+  for (const field of CLAIM_FIELDS) {
+    claim[field.key] = existing?.[field.key] ?? '0.00';
+  }
 }
 
 function closeAction(): void {
@@ -210,6 +248,17 @@ async function submitAction(): Promise<void> {
   const record = detail.value;
   if (!action || !record) return;
 
+  if (action.action === 'COMPLETE_INVESTIGATION') {
+    if (!claimValid.value) {
+      submitError.value = 'Enter a non-negative claim amount for every category (maximum 2 decimal places).';
+      return;
+    }
+    if (claimAllZero.value && !zeroConfirm.value) {
+      zeroConfirm.value = true;
+      return;
+    }
+  }
+
   submitting.value = true;
   submitError.value = null;
 
@@ -220,6 +269,19 @@ async function submitAction(): Promise<void> {
   }
   if (action.action === 'ASSIGN_BRANCH' && branchId.value !== '') {
     request.branch_id = Number(branchId.value);
+  }
+  if (action.action === 'COMPLETE_INVESTIGATION') {
+    const amounts: TransitionClaim = {
+      mileage: Number(claim.mileage).toFixed(2),
+      additional: Number(claim.additional).toFixed(2),
+      sd_stamps: Number(claim.sd_stamps).toFixed(2),
+      medical_report: Number(claim.medical_report).toFixed(2),
+      police_doc: Number(claim.police_doc).toFixed(2),
+      jpj_doc: Number(claim.jpj_doc).toFixed(2),
+      misc: Number(claim.misc).toFixed(2),
+      typing: Number(claim.typing).toFixed(2),
+    };
+    request.claim = amounts;
   }
   if (action.action === 'INVOICE') {
     request.invoice = {
@@ -576,6 +638,27 @@ async function submitAction(): Promise<void> {
           <textarea v-model="invoiceNote" class="input input-area" rows="2"></textarea>
         </label>
 
+        <div v-if="chosen.action === 'COMPLETE_INVESTIGATION'" class="claim-block">
+          <p class="dialog-note">Please enter your claim amounts (MYR). Use <strong>0.00</strong> if not applicable.</p>
+          <div class="claim-grid">
+            <label v-for="field in CLAIM_FIELDS" :key="field.key" class="dialog-field">
+              <span class="dialog-label">{{ field.label }}</span>
+              <input
+                v-model="claim[field.key]"
+                class="input"
+                type="number"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                @input="zeroConfirm = false"
+              />
+            </label>
+          </div>
+          <p v-if="zeroConfirm" class="claim-warning" role="alert">
+            You are submitting <strong>0.00</strong> for every claim category. Press “Confirm 0.00” to proceed.
+          </p>
+        </div>
+
         <label v-if="chosen.requires_comment" class="dialog-field">
           <span class="dialog-label">
             {{ chosen.action === 'CANCEL' ? 'Reason for cancelling' : 'Remark' }}
@@ -595,7 +678,7 @@ async function submitAction(): Promise<void> {
             :disabled="submitting || !canSubmit"
             @click="submitAction"
           >
-            {{ submitting ? 'Applying…' : 'Apply' }}
+            {{ submitting ? 'Applying…' : zeroConfirm ? 'Confirm 0.00' : 'Apply' }}
           </button>
         </template>
       </AppDialog>
@@ -668,6 +751,31 @@ async function submitAction(): Promise<void> {
 .dialog-hint {
   color: var(--color-ash-gray);
   font-size: var(--text-date);
+}
+
+.claim-block {
+  display: grid;
+  gap: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.claim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.claim-warning {
+  margin: 0;
+  color: var(--color-regression-tomato);
+  font-size: var(--text-date);
+}
+
+@media (max-width: 560px) {
+  .claim-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .eyebrow {

@@ -142,6 +142,72 @@ describe('decideTransition', () => {
     if (assigned.ok) expect(assigned.assign).toEqual({ role: 'EDITOR', user_id: 88n, branch_id: null });
   });
 
+  it('requires the eight claim amounts and claim.submit when completing the investigation', () => {
+    const complete: TransitionRow = {
+      ...approve,
+      action_code: 'COMPLETE_INVESTIGATION',
+      from_phase: 'INVESTIGATION',
+      from_state: 'IN_PROGRESS',
+      to_phase: 'EDITING',
+      to_state: 'UNASSIGNED',
+      required_permission: 'casefile.transition.investigate',
+      requires_assignee_role: 'ADJUSTER',
+    };
+    const position = { ...casefile, phase: 'INVESTIGATION', work_state: 'IN_PROGRESS' };
+    const adjusterAuth: AuthContext = {
+      ...auth,
+      roles: ['adjuster'],
+      permissions: ['casefile.transition.investigate', 'claim.submit'],
+    };
+    const held = [{ id: 9n, role_type: 'ADJUSTER', user_id: 5n }];
+    const claim = {
+      mileage: '10.00',
+      additional: '0.00',
+      sd_stamps: '0.00',
+      medical_report: '0.00',
+      police_doc: '0.00',
+      jpj_doc: '0.00',
+      misc: '0.00',
+      typing: '0.00',
+    };
+
+    expect(
+      decideTransition(
+        input({
+          auth: adjusterAuth,
+          transition: complete,
+          casefile: position,
+          request: { action: 'COMPLETE_INVESTIGATION' },
+          liveAssignments: held,
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: 'BUSINESS_RULE_VIOLATION' });
+
+    expect(
+      decideTransition(
+        input({
+          auth: { ...adjusterAuth, permissions: ['casefile.transition.investigate'] },
+          transition: complete,
+          casefile: position,
+          request: { action: 'COMPLETE_INVESTIGATION', claim },
+          liveAssignments: held,
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: 'FORBIDDEN' });
+
+    const accepted = decideTransition(
+      input({
+        auth: adjusterAuth,
+        transition: complete,
+        casefile: position,
+        request: { action: 'COMPLETE_INVESTIGATION', claim },
+        liveAssignments: held,
+      }),
+    );
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) expect(accepted.eventCode).toBe('INVESTIGATION_COMPLETED');
+  });
+
   it('requires the invoice values when finalising', () => {
     const invoice: TransitionRow = {
       ...approve,

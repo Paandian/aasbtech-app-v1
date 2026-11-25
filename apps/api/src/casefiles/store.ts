@@ -1,4 +1,4 @@
-import { legacyStageFor } from '@aasb/contracts';
+import { legacyStageFor, PHASES } from '@aasb/contracts';
 
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
@@ -27,6 +27,9 @@ const dateOnly = (value: Date | null): string | null => (value ? value.toISOStri
 const timeOnly = (value: Date | null): string | null => (value ? value.toISOString().slice(11, 16) : null);
 
 const SORTABLE = new Set(['id', 'received_at', 'invoiced_at', 'closed_at', 'updated_at', 'phase']);
+
+const ACTIVE_PHASES = PHASES.filter((phase) => !phase.is_archived).map((phase) => phase.code);
+const ARCHIVED_PHASES = PHASES.filter((phase) => phase.is_archived).map((phase) => phase.code);
 
 /**
  * The client-facing reference, exactly as V3 formatted it (`CaseDetail.vue`: `AA/{deptName}/{subRefCode}/{id}/{year}/{brCode}`).
@@ -58,19 +61,22 @@ export function buildCasefileWhere(auth: AuthContext, query: CasefileListQuery):
     ...casefileWhere(scope, auth.user_id),
   };
 
-  if (query.phase !== undefined) {
-    const phases = Array.isArray(query.phase) ? query.phase : [query.phase];
-    if (phases.length > 0) where.phase = { in: phases };
+  /**
+   * Phase and archive mode are one decision. Selected phases win; the Archive toggle only applies when no phase is
+   * chosen. Without any phase, the default is active files (V3's Home), never the whole table.
+   */
+  const selected = query.phase === undefined ? [] : Array.isArray(query.phase) ? query.phase : [query.phase];
+  if (selected.length > 0) {
+    where.phase = { in: selected };
+  } else {
+    where.phase = { in: query.archived === true ? ARCHIVED_PHASES : ACTIVE_PHASES };
   }
-  if (query.work_state) where.work_state = query.work_state;
   if (query.branch_id) where.branch_id = BigInt(query.branch_id);
   if (query.department_id) where.department_id = BigInt(query.department_id);
   if (query.file_classification_id) where.file_classification_id = BigInt(query.file_classification_id);
   if (query.insurer_id) where.insurer_id = BigInt(query.insurer_id);
 
   // `archived` is derived: CLOSED and CANCELLED are the only archived phases.
-  if (query.archived === true) where.phase = { in: ['CLOSED', 'CANCELLED'] };
-  if (query.archived === false) where.phase = { notIn: ['CLOSED', 'CANCELLED'] };
 
   if (query.q) {
     const q = query.q;

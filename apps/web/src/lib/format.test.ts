@@ -8,6 +8,7 @@ import {
   formatQuantity,
   formatTimestamp,
   stageLabel,
+  stageShortLabel,
   stageTone,
 } from './format';
 
@@ -48,6 +49,12 @@ describe('stageLabel and stageTone', () => {
   it('uses the legacy V3 label', () => {
     expect(stageLabel('INVE')).toBe('Under Investigation');
     expect(stageLabel('CANC')).toBe('Cancelled');
+  });
+
+  it('offers a short label for the list column', () => {
+    expect(stageShortLabel('INFI')).toBe('Invoicing');
+    expect(stageShortLabel('PFORM')).toBe('Pending Format');
+    expect(stageShortLabel(null)).toBe('—');
   });
 
   it('falls back to the code for an unknown stage', () => {

@@ -7,7 +7,14 @@ import { RouterLink, useRouter } from 'vue-router';
 import { listCasefiles, type CasefileFilters } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import AppShell from '../components/AppShell.vue';
-import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel, stageTone } from '../lib/format';
+import {
+  formatBusinessDate,
+  formatQuantity,
+  formatTimestamp,
+  stageLabel,
+  stageShortLabel,
+  stageTone,
+} from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -240,9 +247,13 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
                   <span class="secondary truncate" :title="row.branch_name ?? ''">{{ row.branch_name ?? '—' }}</span>
                 </td>
                 <td>
-                  <span class="stage" :class="`is-${stageTone(row.legacy_stage)}`">{{
-                    stageLabel(row.legacy_stage)
-                  }}</span>
+                  <span
+                    class="stage"
+                    :class="`is-${stageTone(row.legacy_stage)}`"
+                    :title="stageLabel(row.legacy_stage)"
+                  >
+                    {{ stageShortLabel(row.legacy_stage) }}
+                  </span>
                 </td>
                 <td>
                   <span class="truncate" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
@@ -634,11 +645,14 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 .stage {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   height: 22px;
   padding: 0 8px;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

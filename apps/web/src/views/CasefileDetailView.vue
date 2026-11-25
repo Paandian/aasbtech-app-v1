@@ -340,7 +340,7 @@ const assignments = computed(() =>
                   <span class="quiet">{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
                   <button
                     v-if="file.has_file"
-                    class="btn-link"
+                    class="btn btn-secondary btn-xs"
                     type="button"
                     :disabled="downloading === file.id"
                     @click="download(file)"

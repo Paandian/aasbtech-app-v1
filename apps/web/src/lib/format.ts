@@ -29,6 +29,36 @@ export function stageLabel(code: string | null): string {
   return STAGE_LABELS[code] ?? code;
 }
 
+/**
+ * Short labels for the list column, where the full V3 label ("Invoicing and Finalisation") does not fit. The detail
+ * screen and printed artefacts keep the full label.
+ */
+const STAGE_SHORT_LABELS: Record<string, string> = {
+  NEW: 'New',
+  PEND: 'Pending Docs',
+  BRAC: 'Branch Accept',
+  ADAC: 'Adjuster Accept',
+  INVE: 'Investigation',
+  PEDI: 'Pending Edit',
+  EDAC: 'Editor Accept',
+  EDI: 'Editing',
+  PAPP: 'Pending Approval',
+  HOLD: 'On Hold',
+  PFORM: 'Pending Format',
+  CLERK: 'Clerk Accept',
+  FOIN: 'Formatting',
+  INFI: 'Invoicing',
+  DISP: 'Dispatch',
+  PDISP: 'Pending Dispatch',
+  CLO: 'Closed',
+  CANC: 'Cancelled',
+};
+
+export function stageShortLabel(code: string | null): string {
+  if (!code) return '—';
+  return STAGE_SHORT_LABELS[code] ?? code;
+}
+
 export type StageTone = 'open' | 'hold' | 'done' | 'cancel';
 
 export function stageTone(code: string | null): StageTone {

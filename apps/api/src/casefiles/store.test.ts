@@ -56,9 +56,16 @@ describe('buildCasefileWhere', () => {
     expect(where.phase).toEqual({ in: ['CLOSED', 'CANCELLED'] });
   });
 
-  it('turns archived=false into everything else', () => {
-    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, archived: false });
-    expect(where.phase).toEqual({ notIn: ['CLOSED', 'CANCELLED'] });
+  it('defaults to the seven active phases', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), base);
+    expect(where.phase).toEqual({
+      in: ['INTAKE', 'INVESTIGATION', 'EDITING', 'APPROVAL', 'FORMATTING', 'INVOICING', 'DISPATCH'],
+    });
+  });
+
+  it('lets a selected phase win over the archive mode', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, archived: false, phase: 'CLOSED' });
+    expect(where.phase).toEqual({ in: ['CLOSED'] });
   });
 
   it('searches text and an exact numeric id', () => {

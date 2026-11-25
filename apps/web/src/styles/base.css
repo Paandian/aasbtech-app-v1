@@ -225,6 +225,14 @@ svg {
   width: 100%;
 }
 
+/* Row-level action: the same hairline-lift key, one size down. */
+.btn-xs {
+  height: 26px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-nav);
+  font-size: var(--text-date);
+}
+
 .btn-link {
   height: auto;
   padding: 0;

@@ -550,3 +550,24 @@ recording the decision loses nothing that can be recovered and keeps the quarant
 **Cost to reverse.** If a file is later identified, importing it needs a casefile id and a `document` row; the hash is
 already recorded, so the ETL can be extended without re-hashing the volume. If the client wants only 2025+, pass
 `data/orphan-2025-plus-<date>.txt` to `scripts/migrate-v3/zip-orphans.sh`; the remaining files stay on disk untouched.
+
+---
+
+## 31. Transfer is allowed to every casefile role; row scope decides where
+
+**Decision.** `ADMIN`, `MANAGER`, `CLERK`, `BRANCHMANAGER` and `BRANCHCLERK` all hold `casefile.transfer`. Branch roles can
+only see — and therefore only transfer — files in their own branches, because scope comes from the token. `ADJUSTER` and
+`EDITOR` cannot transfer. This is already what the seed bundles do.
+
+**Why.** V3 has **no central RBAC for casefiles**: `authJwt.isAdmin`/`isManager` guard exactly two user routes
+(`user.routes.js#L25`, `#L31`), 203 of 280 endpoints have no auth middleware, and every casefile action is authorised in
+the browser (`srs/05-rbac-matrix.md#L26`). The only V3 rule for this action is the component guard
+`transferCase.vue#L115-L127` (ADMIN, MANAGER, BRANCHMANAGER, BRANCHCLERK — it omits CLERK), which contradicts the SRS
+matrix at `05-rbac-matrix.md#L109` (all five roles). The owner's policy resolves the conflict in favour of the matrix:
+clerks do transfer work, and a branch role is already limited by visibility.
+
+**Recorded discrepancy.** The SRS matrix and the V3 component disagree for `CLERK`. The component is the shipped
+behaviour, the matrix is the business rule; neither was enforced server-side, so V3 itself cannot be used to settle it.
+
+**Cost to reverse.** One line in the seeded `clerk` bundle if clerks should lose the ability; the permission check and the
+scope resolver are unaffected.

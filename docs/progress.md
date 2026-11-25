@@ -1,9 +1,11 @@
 # Progress — V4 implementation
 
-**Last updated:** 2026-11-25
+**Last updated:** 2026-11-26
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
-dump and manifest at one freeze, and the staging rehearsal.
+dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
+documents (read/download), workflow transitions and permission-based assignee pickers are built; user management,
+comments/audit, uploads, claims and reports remain.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -203,7 +205,7 @@ exercise TLS, PM2 startup, migrations and a real SMTP provider.
 | P3-14 | CI                                                           | done                              |
 | P3-15 | Staging deploy script                                        | done (scripts); first run pending |
 
-Phase 4 stage 1 exists in `scripts/migrate-v3/`; Phases 5 and 6 have not started.
+Phase 4 stage 1 exists in `scripts/migrate-v3/`; Phase 5 is in progress (see §Phase 5); Phase 6 has not started.
 
 ---
 
@@ -255,7 +257,7 @@ three minutes; it is not in `data/`.
 
 **Rebuilt on the office PC, 2026-11-25:** Docker MySQL 8 restored from `data/v3_raw-20261125.sql` (31 tables,
 45,626 casefiles), `migrate-v3:reset -- --yes` then `migrate-v3` in **79.5 s**. Final counts: 125,062 assignments,
-558,425 events, 193,618 documents, 43,013 legacy claims, 2,307 claim groups, 171 Merimen rows, 3,335 migration issues.
+558,425 events, 193,618 documents, 43,013 legacy claims, 2,307 claim groups, 171 Merimen rows, 3,333 migration issues.
 All gates pass, including the G4 stage bijection with 0 mismatches and the money totals to 2 dp. G7 is still the review
 item: 45 accepted broken links, 2,015 orphan files. Super-admin login: `m.paandian@gmail.com`.
 
@@ -309,6 +311,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 # Phase 4 ETL (local; destructive on the target schema only)
 pnpm migrate-v3:reset -- --yes                   # drop/recreate target, seed without admin
 pnpm migrate-v3                                  # v3_raw -> target (DATABASE_URL)
+pnpm exec prisma migrate status                  # must say "Database schema is up to date!"
 
 pnpm --filter @aasb/api dev                      # http://localhost:8080/healthz
 pnpm --filter @aasb/api worker                   # outbox worker, separate process
@@ -355,7 +358,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 **State at handoff (2026-11-25):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
 `pnpm lint`, `pnpm test` (117 API + 22 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
 every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with
-size and hash), 43,013 legacy claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,335 recorded issues.
+size and hash), 43,013 legacy claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,333 recorded issues.
 G7 has review items, not errors: 45 accepted broken links (decision 28) and 2,015 orphan files awaiting the owner. The
 super-admin account resolves all 37 permissions; the
 correct-password sign-in is the manual check. Authentication, TOTP, the outbox worker, the login shell and CI are in
@@ -411,4 +414,5 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish Phase 4 (orphan-file decisions, staging rehearsal, G1–G13), then Phase 5 casefile screens on the migrated data.
+Finish Phase 4 (orphan-file decisions, staging rehearsal, G1–G13) alongside Phase 5 parity (user management, comments/audit,
+uploads, claims/reports), then Phase 6 cutover.

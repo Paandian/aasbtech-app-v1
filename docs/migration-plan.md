@@ -56,14 +56,14 @@ The file names in `documents.name` contain no slashes, so the docs directory is 
 missing passwords, duplicate usernames and 957 duplicate document-name rows are handled as follows; each becomes a
 `migration_issue` row, never a silent fix:
 
-| Finding                                                                                              | Proposed handling                                                                                                                                                               |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 16 districts (15 at branch 1, 1 at branch 15) and 9 casefiles at branch 1 reference missing branches | Insert `LEGACY-1` and `LEGACY-15` placeholders so the links survive; flag `MISSING_REFERENCE` for owner review                                                                  |
-| 1 handler references a missing insurer                                                               | Quarantine the handler; do not invent an insurer                                                                                                                                |
-| 15 documents have no casefile, 1 claim has no casefile                                               | Quarantine; a document without a casefile is already an orphan in V3                                                                                                            |
-| 2 duplicate `username` values (`SIMON `, `Shashi`)                                                   | Keep the first, suffix the later rows with `-<id>`, flag `DUPLICATE`; sign-in is by email                                                                                       |
-| 9 users have NULL password (6 active)                                                                | Store a valid unusable bcrypt hash, keep `is_active`, flag `NULL_REQUIRED`; they must use password reset                                                                        |
-| 957 rows share a document name (790 name groups)                                                     | Preserve valid rows and flag `DUPLICATE`; 8 NULL/empty-name rows and 15 orphan rows are quarantined. Dedupe the 572 same-case/same-section groups after UAT with owner approval |
+| Finding                                                                             | Proposed handling                                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 155 districts: V3 `regions.branchId` actually holds a **state** id, not a branch id | Map to `district.state_id`; no branch placeholders. The V3 column name is a defect (decision 32)                                                                                |
+| 1 handler references a missing insurer                                              | Quarantine the handler; do not invent an insurer                                                                                                                                |
+| 15 documents have no casefile, 1 claim has no casefile                              | Quarantine; a document without a casefile is already an orphan in V3                                                                                                            |
+| 2 duplicate `username` values (`SIMON `, `Shashi`)                                  | Keep the first, suffix the later rows with `-<id>`, flag `DUPLICATE`; sign-in is by email                                                                                       |
+| 9 users have NULL password (6 active)                                               | Store a valid unusable bcrypt hash, keep `is_active`, flag `NULL_REQUIRED`; they must use password reset                                                                        |
+| 957 rows share a document name (790 name groups)                                    | Preserve valid rows and flag `DUPLICATE`; 8 NULL/empty-name rows and 15 orphan rows are quarantined. Dedupe the 572 same-case/same-section groups after UAT with owner approval |
 
 Still needed from the droplet: the docs root and its file count/layout (flat vs nested) because gate G7 compares
 `documents.name` to files. A production dump, the manifest and a rehearsal are stage 2, not today.
@@ -144,8 +144,8 @@ clean schema.
 - `config.ts` (source/target schemas, guarded target, UTC), `db.ts`, `helpers.ts` (case-insensitive usernames, +08→UTC).
 - `steps/reference.ts` and `steps/users.ts`, with `reset-target.ts` (drops/recreates the target, applies migrations and
   seeds reference data **without** the development admin) and `gates.ts`.
-- Loaded: 15 branches (13 + `LEGACY-1`/`LEGACY-15`), 4 departments, 25 classifications, 15 states, 155 districts,
-  26 insurers, 389 valid handlers, 108 TAT rows, 191 users, 212 role links, 201 branch links, 488 department links.
+- Loaded: 13 branches, 4 departments, 25 classifications, 15 states, 155 districts (all with a state), 26 insurers,
+  389 valid handlers, 108 TAT rows, 191 users, 212 role links, 201 branch links, 488 department links.
 - Gates pass: counts, password hashes (0 mismatches), every user has a role. The 6 active NULL-password users have an
   unusable hash and a `NULL_REQUIRED` issue; real duplicate usernames were suffixed and flagged (the 38 trailing-space
   trims are silent).
@@ -157,10 +157,10 @@ clean schema.
   `casefile:<id>:<field>`.
 - `pnpm --filter @aasb/api test` includes a `$2a$` bcrypt case; the super-admin login is `m.paandian@gmail.com` with the
   existing V3 password. The wrong-password path was verified live (403, not 500).
-- A local run takes ~195 seconds (including the 194k-line manifest and hash file) and writes **3,335** `migration_issue` rows:
-  2,015 orphan files, 789 duplicate document groups, 360 orphaned monthly notes, 50 department/classification
-  mismatches, 45 missing files, 31 dropped Merimen refetches, 15 quarantined documents, 9 NULL-password users,
-  8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 placeholder branches, 2 suffixed usernames,
+- A local run takes ~3–5 minutes on a laptop (including the 194k-line manifest and hash file) and writes **3,333**
+  `migration_issue` rows: 2,015 orphan files, 789 duplicate document groups, 360 orphaned monthly notes, 50
+  department/classification mismatches, 45 missing files, 31 dropped Merimen refetches, 15 quarantined documents,
+  9 NULL-password users, 8 truncated text values, 4 rounded invoice amounts, 3 missing handlers, 2 suffixed usernames,
   1 archive-only claim and 1 removed SMTP secret.
 
 - `steps/claims.ts`: **43,013** archived claims, **42,546** current claims (one per casefile; the one orphan stays

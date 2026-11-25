@@ -31,3 +31,9 @@ apps/api/src/generated/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Agent skills / editor tooling (developer tooling, not application code)
+.agents/
+.claude/
+.windsurf/
+skills-lock.json

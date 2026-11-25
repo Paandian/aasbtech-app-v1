@@ -363,16 +363,23 @@ Steps:
    pnpm db:check                 # must print "parity check passed"
    ```
 
-5. Rebuild the target from `v3_raw`. This is destructive on `aasbtech_app_v1` only:
+5. Rebuild the target from `v3_raw`. This is destructive on `aasbtech_app_v1` only. **Run `pnpm install` and
+   `pnpm db:generate` first** — on a fresh clone, the reset command cannot find `tsx`/Prisma and may leave the old
+   schema in place:
 
    ```powershell
    pnpm migrate-v3:reset -- --yes
    pnpm migrate-v3
+   pnpm exec prisma migrate status     # must say "Database schema is up to date!"
    ```
 
-   Expected: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with size and
-   SHA-256), 43,013 legacy claims, 2,307 monthly groups, 171 Merimen rows. Every gate passes; G7 reports 45 accepted
-   broken links and 2,015 orphan files for review.
+   `pnpm db:check` only checks server settings (version, collation, SQL mode, time zone); it does **not** check whether
+   Prisma migrations are applied. `migrate status` is the schema check.
+
+   Expected: 13 branches, 4 departments, 25 classifications, 15 states, 155 districts, 26 insurers, 191 users, 45,626
+   casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with size and SHA-256), 43,013 legacy
+   claims, 2,307 monthly groups, 171 Merimen rows. Every gate passes; G7 reports 45 accepted broken links and 2,015
+   orphan files for review.
 
 6. Start the API, worker and web in separate terminals:
 
@@ -385,3 +392,20 @@ Steps:
    Sign in at <http://localhost:5173> with `m.paandian@gmail.com` and the existing V3 password.
 
 Numbers will change when you restore a newer production dump; the gates are the authority, not this list.
+
+### “Could not load branches and insurers” after a fresh setup
+
+`GET /api/v1/reference/master` failed. The usual cause is a **stale target schema**, not a login or permission
+problem: the API now selects `district.state_id`, while the database still has the old `district.branch_id`. This
+happens when `migrate-v3:reset` is run before `pnpm install`/`pnpm db:generate` on a fresh clone. Check and fix with:
+
+```powershell
+pnpm exec prisma migrate status      # pending 20261125170000_district_state?
+pnpm db:generate
+pnpm migrate-v3:reset -- --yes
+pnpm migrate-v3
+pnpm exec prisma migrate status      # must be up to date
+```
+
+Then restart the API and hard-refresh the browser (`Ctrl+Shift+R`) so the failed `reference/master` query is not
+served from cache. The correct response has 13 branches, 26 insurers and 155 districts.

@@ -1,9 +1,10 @@
-import { CasefileListQuerySchema } from '@aasb/contracts';
+import { CasefileListQuerySchema, TransitionRequestSchema } from '@aasb/contracts';
 import { Router } from 'express';
 
 import { AppError } from '../http/errors.js';
 
 import type { CasefileStore } from './store.js';
+import type { TransitionService } from './transitions.js';
 
 function parseCasefileId(raw: unknown): bigint {
   const value = Number(raw);
@@ -17,7 +18,7 @@ function parseCasefileId(raw: unknown): bigint {
  * GET /casefiles and GET /casefiles/:id — read-only. The store applies tenant and row scope; the route only validates
  * shape and turns "not visible" into 404, so a file outside the caller's scope is indistinguishable from a missing one.
  */
-export function casefileRouter(store: CasefileStore): Router {
+export function casefileRouter(store: CasefileStore, transitions: TransitionService): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
@@ -26,6 +27,29 @@ export function casefileRouter(store: CasefileStore): Router {
 
     const query = CasefileListQuerySchema.parse(req.query);
     res.json(await store.list(auth, query));
+  });
+
+  /** The actions this caller may take from the file's current position. Drives the buttons on the detail screen. */
+  router.get('/:id/transitions', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    res.json({ data: await transitions.available(auth, id) });
+  });
+
+  router.post('/:id/transitions', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    const idempotencyKey = req.header('idempotency-key');
+    if (!idempotencyKey || idempotencyKey.length < 8) {
+      throw new AppError('INVALID_REQUEST', 'An Idempotency-Key header of at least 8 characters is required.');
+    }
+
+    const request = TransitionRequestSchema.parse(req.body);
+    res.status(200).json(await transitions.apply(auth, id, request, idempotencyKey));
   });
 
   router.get('/:id', async (req, res) => {

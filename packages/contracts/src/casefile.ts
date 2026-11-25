@@ -221,11 +221,33 @@ export type CasefilePatch = z.infer<typeof CasefilePatchSchema>;
 /** `POST /casefiles/:id/transitions` — the only workflow write. */
 export const TransitionRequestSchema = z.strictObject({
   action: CaseActionCodeSchema,
+  /** Required by the actions that hand the file to a person (branch, adjuster, editor, clerk). */
   assignee_user_id: IdSchema.optional(),
+  /** Required by `ASSIGN_BRANCH`: the branch the file moves into. */
+  branch_id: IdSchema.optional(),
   comment: z.string().max(2000).optional(),
+  /** Required by `INVOICE`: the three values V3 captures at finalisation. */
+  invoice: z
+    .strictObject({
+      invoice_no: z.string().min(1).max(100),
+      invoice_total: MoneySchema,
+      invoice_fee_note: z.string().max(2000).optional(),
+    })
+    .optional(),
   expected_version: z.number().int().positive().optional(),
 });
 export type TransitionRequest = z.infer<typeof TransitionRequestSchema>;
+
+/** One action the caller may take from the file's current position. */
+export const AvailableTransitionSchema = z.object({
+  action: CaseActionCodeSchema,
+  to_phase: PhaseCodeSchema,
+  to_state: WorkStateCodeSchema,
+  requires_comment: z.boolean(),
+  requires_assignee_role: z.string().nullable(),
+  requires_assignee: z.boolean(),
+});
+export type AvailableTransition = z.infer<typeof AvailableTransitionSchema>;
 
 export const CasefileEventSchema = z.object({
   id: IdSchema,

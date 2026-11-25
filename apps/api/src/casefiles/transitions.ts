@@ -1,0 +1,248 @@
+import { createHash } from 'node:crypto';
+
+import { AppError } from '../http/errors.js';
+import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
+
+import { decideTransition, kualaLumpurDate } from './transition-rules.js';
+
+import type { AuthContext } from '../auth/context.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AvailableTransition, TransitionRequest, TransitionResponse } from '@aasb/contracts';
+
+/**
+ * The only write path for a casefile's workflow position. Everything happens in one transaction: the casefile update,
+ * the assignment change, the event, and the idempotency record. A retry with the same key returns the first answer.
+ */
+
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+
+type CasefileUpdateData = NonNullable<Parameters<PrismaClient['casefile']['updateMany']>[0]>['data'];
+
+export type TransitionService = {
+  available(auth: AuthContext, casefileId: bigint): Promise<AvailableTransition[]>;
+  apply(
+    auth: AuthContext,
+    casefileId: bigint,
+    request: TransitionRequest,
+    idempotencyKey: string,
+  ): Promise<TransitionResponse>;
+};
+
+export function createTransitionService(prisma: PrismaClient): TransitionService {
+  const scopeFor = (auth: AuthContext, casefileId: bigint) => ({
+    id: casefileId,
+    tenant_id: auth.tenant_id,
+    deleted_at: null,
+    ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
+  });
+
+  return {
+    async available(auth, casefileId) {
+      const casefile = await prisma.casefile.findFirst({
+        where: scopeFor(auth, casefileId),
+        select: { phase: true, work_state: true, workflow_definition_id: true },
+      });
+      if (!casefile) throw AppError.notFound('Casefile not found');
+
+      const rows = await prisma.workflowTransition.findMany({
+        where: {
+          workflow_definition_id: casefile.workflow_definition_id,
+          from_phase: casefile.phase,
+          from_state: casefile.work_state,
+        },
+        orderBy: { action_code: 'asc' },
+      });
+
+      return rows
+        .filter((row) => auth.permissions.includes(row.required_permission as never))
+        .map((row) => ({
+          action: row.action_code as AvailableTransition['action'],
+          to_phase: row.to_phase as AvailableTransition['to_phase'],
+          to_state: row.to_state as AvailableTransition['to_state'],
+          requires_comment: row.requires_comment,
+          requires_assignee_role: row.requires_assignee_role,
+          requires_assignee: row.action_code.startsWith('ASSIGN_') || row.action_code === 'BRANCH_ACCEPT',
+        }));
+    },
+
+    async apply(auth, casefileId, request, idempotencyKey) {
+      const endpoint = `POST /casefiles/${String(casefileId)}/transitions`;
+      const requestHash = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+
+      const stored = await prisma.idempotencyKey.findUnique({
+        where: { key_endpoint: { key: idempotencyKey, endpoint } },
+      });
+
+      if (stored && stored.expires_at > new Date()) {
+        if (stored.request_hash !== requestHash) {
+          throw new AppError('CONFLICT', 'This Idempotency-Key was already used with a different request.');
+        }
+        return stored.response as TransitionResponse;
+      }
+
+      return prisma.$transaction(async (tx) => {
+        const casefile = await tx.casefile.findFirst({
+          where: scopeFor(auth, casefileId),
+          select: {
+            id: true,
+            phase: true,
+            work_state: true,
+            row_version: true,
+            workflow_definition_id: true,
+            branch_id: true,
+          },
+        });
+        if (!casefile) throw AppError.notFound('Casefile not found');
+
+        const transition = await tx.workflowTransition.findFirst({
+          where: {
+            workflow_definition_id: casefile.workflow_definition_id,
+            action_code: request.action,
+            from_phase: casefile.phase,
+            from_state: casefile.work_state,
+          },
+        });
+
+        const liveAssignments = await tx.casefileAssignment.findMany({
+          where: { casefile_id: casefileId, ended_at: null },
+          select: { id: true, role_type: true, user_id: true },
+        });
+
+        const decision = decideTransition({ auth, casefile, request, transition, liveAssignments });
+        if (!decision.ok) throw new AppError(decision.error, decision.message);
+
+        if (decision.assign) {
+          const assignee = await tx.user.findFirst({
+            where: {
+              id: decision.assign.user_id,
+              tenant_id: auth.tenant_id,
+              is_active: true,
+              deleted_at: null,
+            },
+            select: { id: true },
+          });
+          if (!assignee) throw new AppError('BUSINESS_RULE_VIOLATION', 'That user is not active.');
+        }
+
+        const now = new Date();
+        const businessDate = new Date(`${kualaLumpurDate(now)}T00:00:00.000Z`);
+
+        const updates: CasefileUpdateData = {
+          phase: decision.toPhase,
+          work_state: decision.toState,
+          row_version: { increment: 1 },
+        };
+
+        if (request.action === 'ASSIGN_BRANCH' && request.branch_id) {
+          updates.branch_id = BigInt(request.branch_id);
+        }
+        if (request.action === 'INVOICE' && request.invoice) {
+          updates.invoiced_at = businessDate;
+          updates.invoice_no = request.invoice.invoice_no;
+          updates.invoice_total = request.invoice.invoice_total;
+          updates.invoice_fee_note = request.invoice.invoice_fee_note ?? null;
+        }
+        if (request.action === 'DISPATCH') updates.dispatched_at = businessDate;
+        if (request.action === 'CONFIRM_DISPATCH' || request.action === 'CLOSE') {
+          updates.closed_at = businessDate;
+          updates.closed_by = auth.user_id;
+        }
+        if (request.action === 'CANCEL') {
+          updates.cancelled_at = businessDate;
+          updates.cancelled_by = auth.user_id;
+          updates.cancel_reason = request.comment?.slice(0, 255) ?? null;
+        }
+
+        const changed = await tx.casefile.updateMany({
+          where: { id: casefileId, row_version: casefile.row_version },
+          data: updates,
+        });
+        if (changed.count === 0) throw AppError.staleVersion();
+
+        if (decision.assign) {
+          const role = decision.assign.role;
+          await tx.casefileAssignment.updateMany({
+            where: { casefile_id: casefileId, role_type: role, ended_at: null },
+            data: { ended_at: now, end_reason: 'REASSIGNED', active_key: null },
+          });
+          await tx.casefileAssignment.create({
+            data: {
+              casefile_id: casefileId,
+              role_type: role,
+              user_id: decision.assign.user_id,
+              branch_id: decision.assign.branch_id,
+              assigned_by: auth.user_id,
+              assigned_at: now,
+              active_key: `${String(casefileId)}:${role}`,
+            },
+          });
+        }
+
+        if (decision.stamp) {
+          await tx.casefileAssignment.update({
+            where: { id: decision.stamp.assignment_id },
+            data: decision.stamp.field === 'accepted_at' ? { accepted_at: now } : { completed_at: now },
+          });
+        }
+
+        if (decision.endAll) {
+          await tx.casefileAssignment.updateMany({
+            where: { casefile_id: casefileId, ended_at: null },
+            data: { ended_at: now, end_reason: decision.endAll, active_key: null },
+          });
+        }
+
+        const event = await tx.casefileEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            casefile_id: casefileId,
+            event_code: decision.eventCode,
+            phase_from: casefile.phase,
+            phase_to: decision.toPhase,
+            state_from: casefile.work_state,
+            state_to: decision.toState,
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: {
+              action: request.action,
+              ...(request.comment ? { comment: request.comment } : {}),
+              ...(request.invoice ? { invoice: request.invoice } : {}),
+            },
+            correlation_id: idempotencyKey,
+            occurred_at: now,
+          },
+        });
+
+        const response: TransitionResponse = {
+          data: {
+            casefile: {
+              id: Number(casefile.id),
+              phase: decision.toPhase as TransitionResponse['data']['casefile']['phase'],
+              work_state: decision.toState as TransitionResponse['data']['casefile']['work_state'],
+              row_version: casefile.row_version + 1,
+            },
+            event: {
+              id: Number(event.id),
+              event_code: decision.eventCode,
+              occurred_at: now.toISOString(),
+            },
+          },
+        };
+
+        await tx.idempotencyKey.create({
+          data: {
+            key: idempotencyKey,
+            endpoint,
+            user_id: auth.user_id,
+            request_hash: requestHash,
+            status_code: 200,
+            response,
+            expires_at: new Date(Date.now() + IDEMPOTENCY_TTL_MS),
+          },
+        });
+
+        return response;
+      });
+    },
+  };
+}

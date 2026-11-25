@@ -9,6 +9,7 @@ import { casefileRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { CasefileStore } from './store.js';
+import type { TransitionService } from './transitions.js';
 import type { CasefileSummary } from '@aasb/contracts';
 
 const auth: AuthContext = {
@@ -52,13 +53,33 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
 }
 
 function appWith(deps: CasefileStore, context: AuthContext | null = auth): Express {
+  const transitions: TransitionService = {
+    available: async () => [
+      {
+        action: 'APPROVE_REPORT',
+        to_phase: 'FORMATTING',
+        to_state: 'UNASSIGNED',
+        requires_comment: false,
+        requires_assignee_role: null,
+        requires_assignee: false,
+      },
+    ],
+    apply: async (_auth, id) => ({
+      data: {
+        casefile: { id: Number(id), phase: 'FORMATTING', work_state: 'UNASSIGNED', row_version: 2 },
+        event: { id: 1, event_code: 'APPROVED', occurred_at: '2026-01-02T03:04:05.000Z' },
+      },
+    }),
+  };
+
   const app = express();
   app.use(requestId);
+  app.use(express.json());
   app.use((req, _res, next) => {
     if (context) req.auth = context;
     next();
   });
-  app.use('/casefiles', casefileRouter(deps));
+  app.use('/casefiles', casefileRouter(deps, transitions));
   app.use(errorHandler);
   return app;
 }
@@ -86,6 +107,44 @@ describe('GET /casefiles', () => {
   it('requires authentication', async () => {
     const response = await request(appWith(store(), null)).get('/casefiles');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('GET /casefiles/:id/transitions', () => {
+  it('lists the actions available to this caller', async () => {
+    const response = await request(appWith(store())).get('/casefiles/12345/transitions');
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].action).toBe('APPROVE_REPORT');
+  });
+});
+
+describe('POST /casefiles/:id/transitions', () => {
+  it('requires an Idempotency-Key', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/transitions')
+      .send({ action: 'APPROVE_REPORT' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_REQUEST');
+  });
+
+  it('applies the transition and returns the new position', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/transitions')
+      .set('idempotency-key', 'key-1234567890')
+      .send({ action: 'APPROVE_REPORT', expected_version: 1 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.casefile.phase).toBe('FORMATTING');
+    expect(response.body.data.event.event_code).toBe('APPROVED');
+  });
+
+  it('rejects an unknown action with the validation envelope', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/transitions')
+      .set('idempotency-key', 'key-1234567890')
+      .send({ action: 'TELEPORT' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
 });
 

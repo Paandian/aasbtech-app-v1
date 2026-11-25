@@ -106,6 +106,20 @@ node apps/web/visual/diagnose.mjs
 The script signs in through the real form, waits for the table, writes `visual-<name>.png` (gitignored) and prints any
 inner scroll containers plus console errors. `448`-wide viewports are worth running for the mobile collapse.
 
+## Editing data is safe locally
+
+The V4 target (`aasbtech_app_v1`) is a disposable copy. Writes are expected; `v3_raw` is never touched and email is a
+log transport unless you set `MAIL_TRANSPORT=smtp`.
+
+```bash
+# back to the exact migrated state (about 80 seconds)
+pnpm migrate-v3:reset -- --yes
+pnpm migrate-v3
+```
+
+Two habits keep experiments honest: use a handful of known casefiles rather than whatever is first in the list, and
+reset before comparing counts or running a report gate.
+
 ## Git and CI
 
 ```bash

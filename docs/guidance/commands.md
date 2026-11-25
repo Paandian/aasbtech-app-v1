@@ -1,0 +1,105 @@
+# Commands
+
+Everything is run from the repository root unless stated. Node 22 and pnpm (via `corepack enable pnpm`) are required.
+
+## First run on a machine
+
+```bash
+pnpm install
+docker compose -f docker-compose.dev.yml up -d      # or a portable MySQL 8 on 3307
+cp .env.example .env                                 # then set the real values
+pnpm db:generate
+pnpm db:deploy && pnpm db:seed
+pnpm db:check
+```
+
+`.env` must contain `DATABASE_URL`, `JWT_SECRET` and `APP_ENCRYPTION_KEY`; the API refuses to boot without them. See
+`docs/dev-environment.md` for the portable-MySQL variant and the password difference.
+
+## Everyday gates
+
+```bash
+pnpm typecheck        # tsc across workspaces + prisma/scripts
+pnpm lint
+pnpm format:check     # or: pnpm format
+pnpm test             # Vitest: API (Supertest) and web
+pnpm build            # contracts → api, web
+```
+
+All five are what CI runs. Run them before pushing.
+
+## Database
+
+```bash
+pnpm db:check         # version, collation, sql_mode, effective UTC offset
+pnpm db:studio        # Prisma Studio
+pnpm db:deploy        # apply committed migrations (safe on MySQL 8 and MariaDB)
+pnpm db:migration     # create a migration — refuses to run against MariaDB
+pnpm db:seed          # tenant, roles, permissions, workflow, document types (idempotent)
+```
+
+Migrations are authored on MySQL 8 only: Prisma emits `LONGTEXT` for JSON on MariaDB and `JSON` on MySQL 8.
+
+## Dev servers
+
+```bash
+pnpm --filter @aasb/api dev       # API on 8080
+pnpm --filter @aasb/api worker    # outbox worker, separate process
+pnpm --filter @aasb/web dev       # web on 5173, proxies /api to 8080
+```
+
+Stop them before a refactor: both `dev` scripts watch files and will restart on every save.
+
+## Phase 4 — migration (local)
+
+```bash
+pnpm migrate-v3:reset -- --yes    # drop/recreate the target, seed reference data, no admin
+pnpm migrate-v3                   # v3_raw → target, then run the gates
+```
+
+Source is `v3_raw` on the same server; the target is whatever `DATABASE_URL` names. The ETL refuses `aasbtech`,
+`v3_raw`, `mysql`, `sys`, `information_schema` and `performance_schema` as targets.
+
+Restore the source snapshot once per machine:
+
+```bash
+docker exec -i aasb-mysql8 mysql -uroot -paasb_dev < data\v3_raw-20261125.sql
+```
+
+Expected after a full run: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents,
+43,013 legacy claims, 2,307 monthly groups, 171 Merimen rows, 3,335 migration issues.
+
+## Orphan files
+
+```bash
+pnpm report:orphans               # classify + rewrite data/orphan-*.{csv,txt}
+pnpm decide:orphans               # dry run: what would be recorded
+pnpm decide:orphans -- --yes      # record DUPLICATE_OF_MIGRATED / IGNORED_JUNK / UNATTRIBUTED
+```
+
+Build the archive on the droplet, where the document volume lives:
+
+```bash
+cd /mnt/volume_sgp1_01/aasb
+./zip-orphans.sh orphan-unique-files-20261125.txt orphan-unique-sha256-20261125.txt ~/orphan-archive
+```
+
+It hash-verifies every file before adding it, refuses to overwrite, and deletes nothing.
+
+## Git and CI
+
+```bash
+git status --short
+git add -A && git commit -m "..."
+git push
+gh run list --limit 5
+gh run watch
+gh run view --log-failed
+```
+
+See `guidance/github.md`.
+
+## Secrets that must never enter git
+
+`.env`, `data/` (contains production dumps and personal data), `uploads/`, `docs-files/`. All are in `.gitignore`;
+`git status --short` should never list them.

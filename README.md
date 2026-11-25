@@ -45,7 +45,7 @@ prisma/                schema.prisma + migrations (P3-05, P3-06)
 prisma.config.ts       Prisma 7 CLI config (schema path, migrations path, DATABASE_URL)
 scripts/db/            migration helpers (collation normaliser)
 scripts/migrate-v3/    ETL, manifest reconciliation, gates G1–G13 (Phase 4)
-docs/                  spec pointer, baseline pin, decisions, local environment notes, deployment runbook, migration plan
+docs/                  spec pointer, baseline pin, decisions, local environment notes, guidance cards, deployment runbook, migration plan
 deploy/                PM2 ecosystem, Nginx site, staging env template
 scripts/deploy/        release script: CI artifact overlay, migrations, PM2 reload, health check
 docker-compose.dev.yml local MySQL 8 with production settings

@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router';
 
 import { useAuthStore } from '../stores/auth';
+import CasefileDetailView from '../views/CasefileDetailView.vue';
+import CasefileListView from '../views/CasefileListView.vue';
 import ForgotPasswordView from '../views/ForgotPasswordView.vue';
-import HomeView from '../views/HomeView.vue';
 import LoginView from '../views/LoginView.vue';
 import ResetPasswordView from '../views/ResetPasswordView.vue';
 
@@ -12,7 +13,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', name: 'home', component: HomeView, meta: { requiresAuth: true } },
+      { path: '/', name: 'casefiles', component: CasefileListView, meta: { requiresAuth: true } },
+      { path: '/casefiles/:id(\\d+)', name: 'casefile', component: CasefileDetailView, meta: { requiresAuth: true } },
       { path: '/login', name: 'login', component: LoginView, meta: { guestOnly: true } },
       { path: '/forgot', name: 'forgot', component: ForgotPasswordView, meta: { guestOnly: true } },
       { path: '/reset', name: 'reset', component: ResetPasswordView, meta: { guestOnly: true } },
@@ -33,7 +35,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     }
 
     if (to.meta.guestOnly === true && auth.isAuthenticated) {
-      return { name: 'home' };
+      return { name: 'casefiles' };
     }
 
     return true;

@@ -1,0 +1,35 @@
+import { apiFetch } from './client';
+
+import type { CasefileDetail, CasefileSummary, PhaseCode } from '@aasb/contracts';
+
+export type CasefilePage = {
+  data: CasefileSummary[];
+  meta: { page: number; page_size: number; total: number };
+};
+
+export type CasefileFilters = {
+  q?: string;
+  phase?: PhaseCode;
+  archived?: boolean;
+  page?: number;
+  page_size?: number;
+};
+
+/** The API rejects unknown filters, so only send keys that exist. */
+export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
+  const params = new URLSearchParams();
+
+  if (filters.q) params.set('q', filters.q);
+  if (filters.phase) params.set('phase', filters.phase);
+  if (filters.archived !== undefined) params.set('archived', String(filters.archived));
+  if (filters.page) params.set('page', String(filters.page));
+  if (filters.page_size) params.set('page_size', String(filters.page_size));
+
+  const query = params.toString();
+  return apiFetch<CasefilePage>(`/casefiles${query ? `?${query}` : ''}`);
+}
+
+export async function getCasefile(id: number): Promise<CasefileDetail> {
+  const body = await apiFetch<{ data: CasefileDetail }>(`/casefiles/${String(id)}`);
+  return body.data;
+}

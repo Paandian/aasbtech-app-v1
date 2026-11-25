@@ -1,0 +1,507 @@
+<script setup lang="ts">
+import { PHASES, type PhaseCode } from '@aasb/contracts';
+import { keepPreviousData, useQuery } from '@tanstack/vue-query';
+import { computed, ref, watch } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+
+import { listCasefiles, type CasefileFilters } from '../api/casefiles';
+import { ApiError } from '../api/client';
+import AppShell from '../components/AppShell.vue';
+import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel, stageTone } from '../lib/format';
+import { useAuthStore } from '../stores/auth';
+
+const PAGE_SIZE = 25;
+
+const auth = useAuthStore();
+const router = useRouter();
+
+const searchInput = ref('');
+const search = ref('');
+const phase = ref<PhaseCode | ''>('');
+const archived = ref(false);
+const page = ref(1);
+
+let debounce: ReturnType<typeof setTimeout> | undefined;
+watch(searchInput, (value) => {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => {
+    search.value = value.trim();
+    page.value = 1;
+  }, 250);
+});
+
+watch([phase, archived], () => {
+  page.value = 1;
+});
+
+const filters = computed<CasefileFilters>(() => {
+  const value: CasefileFilters = { page: page.value, page_size: PAGE_SIZE };
+  if (search.value) value.q = search.value;
+  if (phase.value) value.phase = phase.value;
+  if (archived.value) value.archived = true;
+  return value;
+});
+
+const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+  queryKey: computed(() => ['casefiles', filters.value]),
+  queryFn: () => listCasefiles(filters.value),
+  placeholderData: keepPreviousData,
+});
+
+const rows = computed(() => data.value?.data ?? []);
+const total = computed(() => data.value?.meta.total ?? 0);
+const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * PAGE_SIZE + 1));
+const showingTo = computed(() => Math.min(page.value * PAGE_SIZE, total.value));
+const hasPrevious = computed(() => page.value > 1);
+const hasNext = computed(() => page.value * PAGE_SIZE < total.value);
+
+const errorMessage = computed(() => {
+  const value = error.value;
+  if (value instanceof ApiError && value.code === 'FORBIDDEN') {
+    return 'Your role does not have access to casefiles.';
+  }
+  return value instanceof Error ? value.message : 'Could not load casefiles.';
+});
+
+function open(id: number): void {
+  void router.push({ name: 'casefile', params: { id } });
+}
+
+const canCreate = computed(() => auth.hasPermission('casefile.create'));
+</script>
+
+<template>
+  <AppShell>
+    <div class="page-head">
+      <div>
+        <p class="eyebrow mono">Casefiles</p>
+        <h1>Working queue</h1>
+        <p class="lede">
+          {{ formatQuantity(total) }} files in your scope. Closed and cancelled files are in the archive.
+        </p>
+      </div>
+      <button
+        class="btn btn-secondary"
+        type="button"
+        disabled
+        :title="canCreate ? 'Casefile creation arrives with the lifecycle slice' : 'Your role cannot create casefiles'"
+      >
+        New casefile
+      </button>
+    </div>
+
+    <section class="window" aria-labelledby="queue-title">
+      <header class="window-head">
+        <h2 id="queue-title">All casefiles</h2>
+        <div class="filters">
+          <label class="search">
+            <span class="visually-hidden">Search claim no, vehicle or insured</span>
+            <input
+              v-model="searchInput"
+              class="input input-search"
+              type="search"
+              placeholder="Claim no, vehicle, insured, ref…"
+              autocomplete="off"
+            />
+          </label>
+
+          <label class="select">
+            <span class="visually-hidden">Phase</span>
+            <select v-model="phase" class="input">
+              <option value="">All phases</option>
+              <option v-for="item in PHASES" :key="item.code" :value="item.code">{{ item.name_en }}</option>
+            </select>
+          </label>
+
+          <label class="toggle">
+            <input v-model="archived" type="checkbox" />
+            <span>Archive</span>
+          </label>
+        </div>
+      </header>
+
+      <div v-if="isError" class="state state-error" role="alert">
+        <p>{{ errorMessage }}</p>
+        <button class="btn btn-secondary btn-sm" type="button" @click="refetch()">Try again</button>
+      </div>
+
+      <div v-else class="table-wrap" :class="{ 'is-busy': isFetching }">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Ref</th>
+              <th scope="col">Insured</th>
+              <th scope="col">Insurer / branch</th>
+              <th scope="col">Stage</th>
+              <th scope="col">Adjuster</th>
+              <th scope="col">Received</th>
+              <th scope="col">Updated</th>
+            </tr>
+          </thead>
+
+          <tbody v-if="isPending">
+            <tr v-for="row in 8" :key="row" class="skeleton">
+              <td><span class="bar w-40"></span></td>
+              <td><span class="bar w-80"></span></td>
+              <td><span class="bar w-70"></span></td>
+              <td><span class="bar w-50"></span></td>
+              <td><span class="bar w-60"></span></td>
+              <td><span class="bar w-50"></span></td>
+              <td><span class="bar w-50"></span></td>
+            </tr>
+          </tbody>
+
+          <tbody v-else-if="rows.length === 0">
+            <tr>
+              <td colspan="7" class="empty">
+                No casefiles match these filters.
+                <button
+                  v-if="search || phase || archived"
+                  class="btn-link"
+                  type="button"
+                  @click="
+                    searchInput = '';
+                    search = '';
+                    phase = '';
+                    archived = false;
+                  "
+                >
+                  Clear filters
+                </button>
+              </td>
+            </tr>
+          </tbody>
+
+          <tbody v-else>
+            <tr v-for="row in rows" :key="row.id" class="row" @click="open(row.id)">
+              <td class="cell-ref">
+                <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
+                  {{ row.id }}
+                </RouterLink>
+                <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
+              </td>
+              <td>
+                <span class="primary">{{ row.insured_name ?? '—' }}</span>
+                <span v-if="row.vehicle_no" class="secondary mono">{{ row.vehicle_no }}</span>
+              </td>
+              <td>
+                <span class="primary">{{ row.insurer_name ?? '—' }}</span>
+                <span class="secondary">{{ row.branch_name ?? '—' }}</span>
+              </td>
+              <td>
+                <span class="stage" :class="`is-${stageTone(row.legacy_stage)}`">{{
+                  stageLabel(row.legacy_stage)
+                }}</span>
+              </td>
+              <td>{{ row.adjuster_name ?? '—' }}</td>
+              <td class="nowrap">{{ formatBusinessDate(row.received_at) }}</td>
+              <td class="nowrap quiet">{{ formatTimestamp(row.updated_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="window-foot">
+        <span class="quiet mono">
+          {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
+        </span>
+        <div class="pager">
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="page -= 1">
+            Previous
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="page += 1">Next</button>
+        </div>
+      </footer>
+    </section>
+  </AppShell>
+</template>
+
+<style scoped>
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-24);
+}
+
+.eyebrow {
+  color: var(--color-ash-gray);
+  font-size: var(--text-label);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.page-head h1 {
+  margin-top: var(--space-6);
+  font-size: var(--text-heading);
+}
+
+.lede {
+  margin-top: var(--space-6);
+  color: var(--color-graphite);
+  font-size: var(--text-ui);
+}
+
+.window {
+  overflow: hidden;
+  margin-top: var(--space-32);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.window-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-24);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.window-head h2 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+
+.input-search {
+  width: 260px;
+}
+
+.select .input {
+  height: 32px;
+  padding-right: var(--space-8);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 32px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-button);
+  color: var(--color-graphite);
+  font-size: var(--text-nav);
+  cursor: pointer;
+  box-shadow: var(--shadow-hairline-lift);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  transition: opacity 0.15s var(--ease-out);
+}
+
+.table-wrap.is-busy {
+  opacity: 0.6;
+}
+
+.table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: var(--space-10) var(--space-16);
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-ash-gray);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.5px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--space-10) var(--space-16);
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+  vertical-align: middle;
+}
+
+.row {
+  cursor: pointer;
+  transition: background 0.15s var(--ease-out);
+}
+
+.row:hover {
+  background: var(--color-mist-panel);
+}
+
+.row:hover .ref-link {
+  color: var(--color-signal-blue);
+}
+
+.cell-ref {
+  white-space: nowrap;
+}
+
+.ref-link {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.ref-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-kbd);
+}
+
+.flag {
+  margin-left: var(--space-6);
+  color: var(--color-regression-tomato);
+  font-size: 9px;
+  vertical-align: middle;
+}
+
+.primary,
+.secondary {
+  display: block;
+}
+
+.secondary {
+  margin-top: 2px;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.quiet {
+  color: var(--color-ash-gray);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.stage {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.is-open {
+  background: var(--color-signal-wash);
+  color: var(--color-signal-blue);
+}
+
+.is-hold {
+  background: var(--color-regression-wash);
+  color: var(--color-regression-tomato);
+}
+
+.is-done {
+  background: var(--color-patch-wash);
+  color: var(--color-patch-green);
+}
+
+.is-cancel {
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+}
+
+.empty {
+  padding: var(--space-40) var(--space-24);
+  color: var(--color-graphite);
+  text-align: center;
+}
+
+.skeleton .bar {
+  display: block;
+  width: 60%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-gray);
+}
+
+.w-40 {
+  width: 40%;
+}
+.w-50 {
+  width: 50%;
+}
+.w-60 {
+  width: 60%;
+}
+.w-70 {
+  width: 70%;
+}
+.w-80 {
+  width: 80%;
+}
+
+.state {
+  padding: var(--space-40) var(--space-24);
+  text-align: center;
+}
+
+.state-error {
+  color: var(--color-regression-tomato);
+}
+
+.state-error p {
+  margin-bottom: var(--space-12);
+}
+
+.window-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-24);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.pager {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.btn-sm {
+  height: 30px;
+  padding: 0 var(--space-12);
+}
+
+.btn-link {
+  border: 0;
+  background: none;
+  color: var(--color-signal-blue);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .filters {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .input-search {
+    width: 100%;
+  }
+}
+</style>

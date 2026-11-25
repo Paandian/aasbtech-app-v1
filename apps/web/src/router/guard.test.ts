@@ -40,7 +40,7 @@ describe('route guard', () => {
     await router.push('/login');
     await router.isReady();
 
-    expect(router.currentRoute.value.name).toBe('home');
+    expect(router.currentRoute.value.name).toBe('casefiles');
   });
 
   it('lets a signed-in visitor reach /', async () => {
@@ -52,6 +52,6 @@ describe('route guard', () => {
     await router.push('/');
     await router.isReady();
 
-    expect(router.currentRoute.value.name).toBe('home');
+    expect(router.currentRoute.value.name).toBe('casefiles');
   });
 });

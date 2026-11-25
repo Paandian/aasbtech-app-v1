@@ -40,7 +40,7 @@ export const CasefileSummarySchema = z.object({
   file_classification_id: IdSchema.nullable(),
   insurer_id: IdSchema.nullable(),
   insurer_name: z.string().nullable(),
-  /** Active ADJUSTER assignment, resolved server-side. */
+  /** Active ADJUSTER assignment, resolved server-side. V3 lists the username; falls back to the full name. */
   adjuster_name: z.string().nullable(),
   claim_no: z.string().nullable(),
   vehicle_no: z.string().nullable(),

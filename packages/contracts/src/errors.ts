@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   'INVALID_TRANSITION',
   'DUPLICATE',
   'BUSINESS_RULE_VIOLATION',
+  'DOCUMENT_FILE_MISSING',
   'RATE_LIMITED',
   'INTERNAL',
 ] as const;
@@ -36,6 +37,8 @@ export const HTTP_STATUS_BY_ERROR = {
   INVALID_TRANSITION: 409,
   DUPLICATE: 409,
   BUSINESS_RULE_VIOLATION: 422,
+  /** The document row exists but the bytes are not on this server (broken link, or a dev machine without the volume). */
+  DOCUMENT_FILE_MISSING: 410,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 } as const satisfies Record<ErrorCode, number>;

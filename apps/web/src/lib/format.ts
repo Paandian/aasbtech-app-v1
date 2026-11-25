@@ -85,3 +85,20 @@ export function formatMoment(value: string | null): string {
   const formatted = formatTimestamp(value);
   return formatted.endsWith(' 00:00') ? formatted.slice(0, 10) : formatted;
 }
+
+/** Bytes for a document row; binary units, one decimal, no false precision. */
+export function formatBytes(value: number | null): string {
+  if (value === null) return '—';
+  if (value < 1024) return `${String(value)} B`;
+
+  const units = ['KB', 'MB', 'GB'];
+  let size = value / 1024;
+  let index = 0;
+
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
+
+  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[index] ?? 'KB'}`;
+}

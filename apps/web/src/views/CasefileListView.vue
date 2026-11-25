@@ -10,8 +10,6 @@ import AppShell from '../components/AppShell.vue';
 import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel, stageTone } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 
-const PAGE_SIZE = 25;
-
 const auth = useAuthStore();
 const router = useRouter();
 
@@ -19,6 +17,7 @@ const searchInput = ref('');
 const search = ref('');
 const phases = ref<PhaseCode[]>([]);
 const archived = ref(false);
+const pageSize = ref(25);
 const page = ref(1);
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -54,7 +53,7 @@ function revealChecked(): void {
 }
 
 const filters = computed<CasefileFilters>(() => {
-  const value: CasefileFilters = { page: page.value, page_size: PAGE_SIZE, archived: archived.value };
+  const value: CasefileFilters = { page: page.value, page_size: pageSize.value, archived: archived.value };
   if (search.value) value.q = search.value;
   if (phases.value.length > 0) value.phase = [...phases.value];
   return value;
@@ -68,10 +67,19 @@ const { data, isPending, isError, error, refetch, isFetching } = useQuery({
 
 const rows = computed(() => data.value?.data ?? []);
 const total = computed(() => data.value?.meta.total ?? 0);
-const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * PAGE_SIZE + 1));
-const showingTo = computed(() => Math.min(page.value * PAGE_SIZE, total.value));
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
+const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1));
+const showingTo = computed(() => Math.min(page.value * pageSize.value, total.value));
 const hasPrevious = computed(() => page.value > 1);
-const hasNext = computed(() => page.value * PAGE_SIZE < total.value);
+const hasNext = computed(() => page.value < totalPages.value);
+
+watch(pageSize, () => {
+  page.value = 1;
+});
+
+function goToPage(target: number): void {
+  page.value = Math.min(Math.max(1, target), totalPages.value);
+}
 
 const errorMessage = computed(() => {
   const value = error.value;
@@ -167,6 +175,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
           <table class="table">
             <thead>
               <tr>
+                <th scope="col" class="col-num">#</th>
                 <th scope="col">Ref</th>
                 <th scope="col">Insured</th>
                 <th scope="col">Insurer / branch</th>
@@ -180,6 +189,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
             <tbody v-if="isPending">
               <tr v-for="row in 8" :key="row" class="skeleton">
                 <td><span class="bar w-40"></span></td>
+                <td><span class="bar w-40"></span></td>
                 <td><span class="bar w-80"></span></td>
                 <td><span class="bar w-70"></span></td>
                 <td><span class="bar w-50"></span></td>
@@ -191,7 +201,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 
             <tbody v-else-if="rows.length === 0">
               <tr>
-                <td colspan="7" class="empty">
+                <td colspan="8" class="empty">
                   No casefiles match these filters.
                   <button
                     v-if="search || phases.length > 0 || archived"
@@ -211,7 +221,8 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
             </tbody>
 
             <tbody v-else>
-              <tr v-for="row in rows" :key="row.id" class="row" @click="open(row.id)">
+              <tr v-for="(row, index) in rows" :key="row.id" class="row" @click="open(row.id)">
+                <td class="col-num quiet mono">{{ (page - 1) * pageSize + index + 1 }}</td>
                 <td class="cell-ref">
                   <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
                     {{ row.reference }}
@@ -219,19 +230,23 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
                   <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
                 </td>
                 <td>
-                  <span class="primary">{{ row.insured_name ?? '—' }}</span>
-                  <span v-if="row.vehicle_no" class="secondary mono">{{ row.vehicle_no.toUpperCase() }}</span>
+                  <span class="primary truncate" :title="row.insured_name ?? ''">{{ row.insured_name ?? '—' }}</span>
+                  <span v-if="row.vehicle_no" class="secondary mono truncate" :title="row.vehicle_no.toUpperCase()">
+                    {{ row.vehicle_no.toUpperCase() }}
+                  </span>
                 </td>
                 <td>
-                  <span class="primary">{{ row.insurer_name ?? '—' }}</span>
-                  <span class="secondary">{{ row.branch_name ?? '—' }}</span>
+                  <span class="primary truncate" :title="row.insurer_name ?? ''">{{ row.insurer_name ?? '—' }}</span>
+                  <span class="secondary truncate" :title="row.branch_name ?? ''">{{ row.branch_name ?? '—' }}</span>
                 </td>
                 <td>
                   <span class="stage" :class="`is-${stageTone(row.legacy_stage)}`">{{
                     stageLabel(row.legacy_stage)
                   }}</span>
                 </td>
-                <td>{{ row.adjuster_name ?? '—' }}</td>
+                <td>
+                  <span class="truncate" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
+                </td>
                 <td class="nowrap">{{ formatBusinessDate(row.received_at) }}</td>
                 <td class="nowrap quiet">{{ formatTimestamp(row.updated_at) }}</td>
               </tr>
@@ -240,14 +255,34 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
         </div>
 
         <footer class="window-foot">
-          <span class="quiet mono">
-            {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
-          </span>
+          <div class="foot-left">
+            <span class="quiet mono">
+              {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
+            </span>
+            <label class="page-size">
+              <span class="visually-hidden">Rows per page</span>
+              <select v-model.number="pageSize" class="input input-size">
+                <option :value="25">25</option>
+                <option :value="50">50</option>
+                <option :value="100">100</option>
+              </select>
+              <span class="quiet">per page</span>
+            </label>
+          </div>
           <div class="pager">
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="page -= 1">
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="goToPage(1)">
+              « First
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="goToPage(page - 1)">
               Previous
             </button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="page += 1">Next</button>
+            <span class="quiet page-label mono">Page {{ page }} of {{ totalPages }}</span>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="goToPage(page + 1)">
+              Next
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="goToPage(totalPages)">
+              Last »
+            </button>
           </div>
         </footer>
       </section>
@@ -459,7 +494,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 
 .table {
   width: 100%;
-  min-width: 980px;
+  min-width: 1060px;
   border-collapse: collapse;
 }
 
@@ -521,6 +556,45 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 .primary,
 .secondary {
   display: block;
+}
+
+/* Long names truncate; the full value is in the cell's title attribute. */
+.truncate {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-num {
+  width: 44px;
+  text-align: right;
+}
+
+.foot-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.page-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.input-size {
+  width: 70px;
+  height: 30px;
+  padding: 0 var(--space-6);
+}
+
+.page-label {
+  padding: 0 var(--space-6);
+  white-space: nowrap;
 }
 
 .secondary {

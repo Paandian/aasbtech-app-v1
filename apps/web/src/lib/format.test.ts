@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatBusinessDate,
+  formatBytes,
   formatMoment,
   formatMoney,
   formatQuantity,
@@ -65,6 +66,19 @@ describe('stageLabel and stageTone', () => {
 describe('formatQuantity', () => {
   it('groups thousands', () => {
     expect(formatQuantity(45626)).toBe('45,626');
+  });
+});
+
+describe('formatBytes', () => {
+  it('formats binary units without false precision', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(1024)).toBe('1.0 KB');
+    expect(formatBytes(724992)).toBe('708 KB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+  });
+
+  it('renders missing size as an em dash', () => {
+    expect(formatBytes(null)).toBe('—');
   });
 });
 

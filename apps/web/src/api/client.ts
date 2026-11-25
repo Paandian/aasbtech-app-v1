@@ -130,3 +130,23 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
 
   return (await response.json()) as T;
 }
+
+/**
+ * Binary download with the same auth and refresh behaviour as `apiFetch`. The access token lives in memory, so a plain
+ * `<a href>` cannot authenticate; the file is fetched and handed to the browser as a blob.
+ */
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  const send = async (): Promise<Response> =>
+    fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+    });
+
+  let response = await send();
+  if (response.status === 401 && (await refreshAccessToken())) {
+    response = await send();
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
+}

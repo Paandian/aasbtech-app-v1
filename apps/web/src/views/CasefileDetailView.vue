@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
+
+import type { Document } from '@aasb/contracts';
 
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
+import { downloadDocument, listDocuments } from '../api/documents';
 import AppShell from '../components/AppShell.vue';
-import { formatBusinessDate, formatMoment, formatMoney, formatTimestamp, stageLabel, stageTone } from '../lib/format';
+import {
+  formatBusinessDate,
+  formatBytes,
+  formatMoment,
+  formatMoney,
+  formatTimestamp,
+  stageLabel,
+  stageTone,
+} from '../lib/format';
 
 const route = useRoute();
 
@@ -50,17 +61,33 @@ const claimRows = computed(() => {
   ];
 });
 
-const documents = computed(() => {
-  const counts = detail.value?.document_counts ?? {};
-  const order = ['INITIAL', 'ADJUSTER', 'EDITED', 'FINAL'] as const;
-  const titles: Record<string, string> = {
-    INITIAL: 'Initial',
-    ADJUSTER: 'Adjuster',
-    EDITED: 'Edited',
-    FINAL: 'Final',
-  };
-  return order.map((section) => ({ section, title: titles[section] ?? section, count: counts[section] ?? 0 }));
+const { data: files, isPending: filesPending } = useQuery({
+  queryKey: computed(() => ['casefile', id.value, 'documents']),
+  queryFn: () => listDocuments(id.value),
+  enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
 });
+
+const downloading = ref<number | null>(null);
+const fileError = ref<{ id: number; message: string } | null>(null);
+
+async function download(document: Document): Promise<void> {
+  downloading.value = document.id;
+  fileError.value = null;
+
+  try {
+    await downloadDocument(document);
+  } catch (error) {
+    const message =
+      error instanceof ApiError && error.code === 'DOCUMENT_FILE_MISSING'
+        ? 'The file is not available on this server; the metadata is retained.'
+        : error instanceof Error
+          ? error.message
+          : 'Download failed.';
+    fileError.value = { id: document.id, message };
+  } finally {
+    downloading.value = null;
+  }
+}
 
 /** Assignments still open first, then most recent. */
 const assignments = computed(() =>
@@ -302,13 +329,31 @@ const assignments = computed(() =>
 
           <section class="card">
             <h2>Documents</h2>
-            <ul class="sections">
-              <li v-for="section in documents" :key="section.section">
-                <span>{{ section.title }}</span>
-                <span class="mono">{{ section.count }}</span>
+            <p v-if="filesPending" class="quiet">Loading documents…</p>
+            <p v-else-if="!files || files.length === 0" class="quiet">No documents on this file.</p>
+            <ul v-else class="docs">
+              <li v-for="file in files" :key="file.id">
+                <span class="doc-name" :title="file.original_name">{{ file.original_name }}</span>
+                <span class="doc-meta">
+                  <span class="sect">{{ file.section_code.toLowerCase() }}</span>
+                  <span class="mono">{{ formatBytes(file.size_bytes) }}</span>
+                  <span class="quiet">{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
+                  <button
+                    v-if="file.has_file"
+                    class="btn-link"
+                    type="button"
+                    :disabled="downloading === file.id"
+                    @click="download(file)"
+                  >
+                    {{ downloading === file.id ? 'Downloading…' : 'Download' }}
+                  </button>
+                  <span v-else class="unavailable" title="The V3 volume never held this file (accepted broken link)">
+                    file unavailable
+                  </span>
+                </span>
+                <p v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</p>
               </li>
             </ul>
-            <p class="quiet small">Downloads arrive with the documents slice.</p>
           </section>
         </aside>
       </div>
@@ -525,6 +570,63 @@ const assignments = computed(() =>
   margin-top: var(--space-16);
   padding: 0;
   list-style: none;
+}
+
+.docs {
+  display: grid;
+  gap: var(--space-10);
+  margin-top: var(--space-16);
+  padding: 0;
+  list-style: none;
+}
+
+.docs li {
+  display: grid;
+  gap: 3px;
+  padding-bottom: var(--space-10);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.docs li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.doc-name {
+  display: block;
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.sect {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.unavailable {
+  color: var(--color-regression-tomato);
+}
+
+.doc-error {
+  color: var(--color-regression-tomato);
+  font-size: var(--text-date);
 }
 
 .sections li {

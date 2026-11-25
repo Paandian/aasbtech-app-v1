@@ -30,15 +30,15 @@ a decision reference).
 
 ## Casefile detail
 
-| V3 behaviour                                       | V3 evidence                                     | V4 status                                                                                                      |
-| -------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Full reference in the header                       | `CaseDetail.vue#L15`                            | **Done**                                                                                                       |
-| Sections: task, documents, claims, comments, audit | `CaseDetail.vue#L879-L915`                      | **Partial** — facts and assignments read-only; tabs, documents, comments, audit pending                        |
-| Assignment history (V3 overwrote it)               | SRS `04`, defect WFL-02                         | **Done and improved** — `casefile_assignment` keeps every holder                                               |
-| Audit tab reconstructed from date columns          | `srs/04-workflow-state-machine.md`              | **Deferred** — P5-06 renders `casefile_event` (already populated by the ETL)                                   |
-| Document list + download                           | `srs/03-functional-spec/09-documents.md`        | **Next slice** — storage seam so tests do not need the file volume                                             |
-| NRIC visible to authorised users                   | V3 stored plaintext                             | **Changed** — sealed at rest; the API returns `*_nric_on_file` only until the decrypt permission lands (P5-02) |
-| Print/acknowledgement letter, claim form           | `client:src/components/pdf/acknowledgement.vue` | **Deferred** — P5-07; G10 compares byte-for-byte                                                               |
+| V3 behaviour                                       | V3 evidence                                     | V4 status                                                                                                                                                                            |
+| -------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Full reference in the header                       | `CaseDetail.vue#L15`                            | **Done**                                                                                                                                                                             |
+| Sections: task, documents, claims, comments, audit | `CaseDetail.vue#L879-L915`                      | **Partial** — facts and assignments read-only; tabs, documents, comments, audit pending                                                                                              |
+| Assignment history (V3 overwrote it)               | SRS `04`, defect WFL-02                         | **Done and improved** — `casefile_assignment` keeps every holder                                                                                                                     |
+| Audit tab reconstructed from date columns          | `srs/04-workflow-state-machine.md`              | **Deferred** — P5-06 renders `casefile_event` (already populated by the ETL)                                                                                                         |
+| Document list + download                           | `srs/03-functional-spec/09-documents.md`        | **Done (read)** — list with size/date/status; download streams locally or hands off to Nginx; no-hash rows read "file unavailable" (decision 28). Upload/delete with the write slice |
+| NRIC visible to authorised users                   | V3 stored plaintext                             | **Changed** — sealed at rest; the API returns `*_nric_on_file` only until the decrypt permission lands (P5-02)                                                                       |
+| Print/acknowledgement letter, claim form           | `client:src/components/pdf/acknowledgement.vue` | **Deferred** — P5-07; G10 compares byte-for-byte                                                                                                                                     |
 
 ## How to use this file
 

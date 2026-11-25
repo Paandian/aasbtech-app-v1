@@ -24,5 +24,10 @@ export const DocumentSchema = z.object({
   sha256: z.string().length(64).nullable(),
   uploaded_by: IdSchema.nullable(),
   uploaded_at: IsoDateTimeSchema,
+  /**
+   * False for the 45 V3 rows whose file was never on the volume (decision 28): the metadata is migrated, the bytes are
+   * not. The UI shows "file unavailable" instead of offering a download that cannot work.
+   */
+  has_file: z.boolean(),
 });
 export type Document = z.infer<typeof DocumentSchema>;

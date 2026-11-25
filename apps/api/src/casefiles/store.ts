@@ -160,9 +160,13 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       const adjusterIds = rows.flatMap((row) => row.assignments.map((assignment) => assignment.user_id));
       const adjusters =
         adjusterIds.length > 0
-          ? await prisma.user.findMany({ where: { id: { in: adjusterIds } }, select: { id: true, full_name: true } })
+          ? await prisma.user.findMany({
+              where: { id: { in: adjusterIds } },
+              select: { id: true, username: true, full_name: true },
+            })
           : [];
-      const adjusterName = new Map(adjusters.map((user) => [String(user.id), user.full_name]));
+      // V3 lists the adjuster's username; fall back to the full name when a username is missing.
+      const adjusterName = new Map(adjusters.map((user) => [String(user.id), user.username?.trim() || user.full_name]));
 
       return {
         data: rows.map((row) => ({

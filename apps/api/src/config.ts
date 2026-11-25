@@ -52,6 +52,11 @@ const EnvSchema = z
     SMTP_USER: z.string().min(1).optional(),
     SMTP_PASSWORD: z.string().optional(),
     SMTP_FROM: z.string().min(3).optional(),
+
+    /** Where the V3 document volume is mounted on this machine. Missing files surface as DOCUMENT_FILE_MISSING. */
+    DOCS_ROOT: z.string().min(1).default('data/docs'),
+    /** When set, downloads are served by Nginx through X-Accel-Redirect instead of streamed by Node. */
+    DOCS_ACCEL_PREFIX: z.string().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === 'production' && value.MAIL_TRANSPORT !== 'smtp') {

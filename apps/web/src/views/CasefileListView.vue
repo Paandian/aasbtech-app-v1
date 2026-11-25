@@ -43,11 +43,20 @@ const phaseLabel = computed(() => {
   return `${String(phases.value.length)} phases`;
 });
 
+/** Opening the popover should show the selection, even when the checked item is far down the list. */
+const menu = ref<HTMLDetailsElement | null>(null);
+function revealChecked(): void {
+  const element = menu.value;
+  if (!element?.open) return;
+  requestAnimationFrame(() => {
+    element.querySelector<HTMLInputElement>('.menu-item input:checked')?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
 const filters = computed<CasefileFilters>(() => {
-  const value: CasefileFilters = { page: page.value, page_size: PAGE_SIZE };
+  const value: CasefileFilters = { page: page.value, page_size: PAGE_SIZE, archived: archived.value };
   if (search.value) value.q = search.value;
   if (phases.value.length > 0) value.phase = [...phases.value];
-  if (archived.value) value.archived = true;
   return value;
 });
 
@@ -86,7 +95,8 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
         <p class="eyebrow mono">Casefiles</p>
         <h1>Working queue</h1>
         <p class="lede">
-          {{ formatQuantity(total) }} files in your scope. Closed and cancelled files are in the archive.
+          {{ formatQuantity(total) }} {{ archived ? 'archived' : 'active' }} files in your scope.
+          {{ archived ? 'Closed and cancelled files.' : 'Closed and cancelled files are in the archive.' }}
         </p>
       </div>
       <button
@@ -117,9 +127,19 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 
             <label class="select">
               <span class="visually-hidden">Phase</span>
-              <details class="menu">
+              <details ref="menu" class="menu" @toggle="revealChecked">
                 <summary class="input menu-summary">
                   {{ phaseLabel }}
+                  <button
+                    v-if="phases.length > 0"
+                    class="menu-clear-x"
+                    type="button"
+                    title="Clear phases"
+                    aria-label="Clear phases"
+                    @click.prevent.stop="phases = []"
+                  >
+                    ×
+                  </button>
                   <span class="caret" aria-hidden="true">▾</span>
                 </summary>
                 <div class="menu-panel">
@@ -127,9 +147,6 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
                     <input v-model="phases" type="checkbox" :value="item.code" />
                     <span>{{ item.name_en }}</span>
                   </label>
-                  <button v-if="phases.length > 0" class="btn-link menu-clear" type="button" @click="phases = []">
-                    Clear phases
-                  </button>
                 </div>
               </details>
             </label>
@@ -290,7 +307,8 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 .window {
   position: relative;
   z-index: 1;
-  overflow: hidden;
+  /* Not `hidden`: the phase popover must be able to escape a short window (e.g. zero results). */
+  overflow: visible;
   border-radius: var(--radius-card);
   background: var(--color-paper);
   box-shadow: var(--shadow-product-window);
@@ -359,8 +377,9 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   top: calc(100% + 4px);
   left: 0;
   width: 240px;
-  max-height: 320px;
+  max-height: min(60vh, 360px);
   overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-8);
   border-radius: var(--radius-inner);
   background: var(--color-paper);
@@ -387,6 +406,26 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   margin-top: var(--space-6);
   padding: 6px 8px;
   font-size: var(--text-date);
+}
+
+.menu-clear-x {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.menu-clear-x:hover {
+  background: var(--color-pressed-gray);
+  color: var(--color-ink);
 }
 
 .toggle {

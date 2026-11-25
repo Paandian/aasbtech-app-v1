@@ -77,10 +77,6 @@ jobs:
       - name: Format
         run: pnpm format:check
 
-      - name: Align MySQL session defaults
-        run: |
-          docker exec ${{ job.services.mysql.id }} mysql -uroot -paasb_dev -e "SET GLOBAL time_zone = '+00:00';"
-
       - name: Apply migrations
         run: pnpm db:deploy
 

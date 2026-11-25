@@ -531,3 +531,22 @@ migration history, which is what matters — a second database engine (XAMPP's M
 
 **Cost to reverse.** None for the code. Switching a machine is editing one password in `DATABASE_URL`; the data is
 rebuilt from the dump either way.
+
+---
+
+## 30. Orphans are classified by content hash; unattributed files are kept, not imported
+
+**Decision.** The 2,015 files with no `documents` row are closed with three recorded decisions rather than a file-by-file
+review: 1,704 are byte-identical (same SHA-256) to a document that is migrated and are recorded as
+`DUPLICATE_OF_MIGRATED`; 1 is `IGNORED_JUNK`; 310 are `UNATTRIBUTED` and stay on the volume, unimported, for the client.
+Files from 2025 onward (124, 211 MB) are flagged `REVIEW_RETAIN` and may be retained if the client asks.
+
+**Why.** The orphans are artefacts of the V3 upload-naming bug, not rows lost in migration — the duplicate share proves
+it. `document.casefile_id` is NOT NULL, the volume is flat, and the `-<n>` suffix in `file-<epoch>-<n>.ext` matches 0 of
+874 casefile ids, so there is no honest way to attribute a file. Inventing a holding casefile would distort casefile
+counts, stage distribution and every report, which is exactly what G5/G9 compare against V3. Keeping the bytes and
+recording the decision loses nothing that can be recovered and keeps the quarantine auditable.
+
+**Cost to reverse.** If a file is later identified, importing it needs a casefile id and a `document` row; the hash is
+already recorded, so the ETL can be extended without re-hashing the volume. If the client wants only 2025+, pass
+`data/orphan-2025-plus-<date>.txt` to `scripts/migrate-v3/zip-orphans.sh`; the remaining files stay on disk untouched.

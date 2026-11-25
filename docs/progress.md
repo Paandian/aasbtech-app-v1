@@ -119,6 +119,38 @@ document row**. The 45 are owner-approved broken links (decision 28); the orphan
 TAT code, which is why the local run is isolated: the only email path is password reset and the default transport is
 `log`.
 
+**Orphan first pass (2026-11-25, `pnpm report:orphans`).** The 2,015 are not 2,015 decisions:
+
+| Group             | Files |   Size | Meaning                                                                              |
+| ----------------- | ----: | -----: | ------------------------------------------------------------------------------------ |
+| Duplicate content | 1,704 | 2.7 GB | byte-identical (same SHA-256) to a document that **is** migrated, under another name |
+| Unique, ≥ 100 KB  |   263 | 361 MB | content that exists nowhere in the target — needs a decision                         |
+| Unique, < 100 KB  |    47 |   3 MB | same, small                                                                          |
+| Junk              |     1 |      — | `Sample-Bulk-Create.xlsx`-class test upload                                          |
+
+The 310 unique files span 2023–2026 (180 in 2024, 84 in 2025, 40 in 2026, 5 in 2023); median 759 KB.
+They carry no usable parent: the `-<n>` suffix in `file-<epoch>-<n>.ext` matches **0 of 874** casefile ids, and the
+volume is flat, so a file cannot be attributed to a casefile from its name. Report:
+`data/orphan-files-YYYYMMDD.csv` (gitignored).
+
+**Decisions recorded 2026-11-25** (`pnpm decide:orphans -- --yes`): 1,704 `DUPLICATE_OF_MIGRATED`, 1 `IGNORED_JUNK`,
+310 `UNATTRIBUTED`. A second run changed 0 rows. The orphan files are artefacts of the V3 upload-naming bug (timestamp
+strategy), not rows lost during migration, which is why the duplicate share is so high. The 310 stay on the volume,
+unimported and listed for the owner; **124 of them (211 MB) are from 2025 onward** and are the subset the client may ask
+to retain. `scripts/migrate-v3/zip-orphans.sh` builds a hash-verified archive on the droplet (it must run where the
+volume is mounted — this machine has only the manifest and hashes). On the droplet the script lives in
+`/mnt/volume_sgp1_01/aasb` beside `docs/`:
+
+```bash
+cd /mnt/volume_sgp1_01/aasb
+./zip-orphans.sh orphan-unique-files-20261125.txt orphan-unique-sha256-20261125.txt ~/orphan-archive
+```
+
+**Archive built 2026-11-25** on the droplet: `~/orphan-archive/orphan-files-20261125.tar.gz`, **342 MB**, 310 files,
+`sha256sum -c` OK, `verified 310 · missing 0 · mismatch 0`. The volume was not modified. The 2025+ subset (124 files) was
+**not** archived separately — rerun the same script with `orphan-2025-plus-20261125.txt` if the client asks for it.
+Handover to the client is still pending.
+
 P3-15's scripts are host-agnostic and have not been run against a real droplet yet. Checked locally: the workflow YAML
 parses, `node --check deploy/ecosystem.config.cjs` passes, `bash -n scripts/deploy/release.sh` passes (Git Bash), the
 SMTP/config/message-building tests pass, and the artifact is the same three `dist` folders the release script expects.
@@ -226,8 +258,8 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Owner decisions on the 2,015 `ORPHAN_FILE` groups** — import, ignore or delete each; the 45 `MISSING_FILE` links are
-   already accepted (decision 28).
+1. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
+   candidates. The 2,015 themselves are already decided — see §1.
 2. **First CI run** on the next push, then branch protection with that check required.
 3. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load a restored dump, run the UAT matrix with
    non-production jobs off and email on a test sink.
@@ -268,8 +300,8 @@ creates that development account once, with the `super_admin` role. Leave them u
 - The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
 - The UAT job switches (`jobs.email`, `jobs.tat_alerts`, `jobs.merimen`, `jobs.claims`) are specified in
   `docs/migration-plan.md` but not implemented; they arrive with the scheduler/admin screens.
-- The ETL and gates run locally. Still open: owner review of the 2,015 orphan files, a fresh dump+manifest+hash at one
-  freeze, and G9–G13 once the casefile screens and reports exist.
+- The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
+  onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
 - Playwright is not wired. CI covers Vitest and Supertest (117 API + 22 web tests); a browser smoke test should come
   with the first casefile screen.
 - The CI workflow is committed but has not run on GitHub yet; it will on the next push. Branch protection and required

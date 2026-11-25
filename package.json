@@ -27,7 +27,9 @@
     "db:check": "tsx scripts/db/check-parity.ts",
     "migrate-v3": "pnpm --filter @aasb/contracts build && tsx scripts/migrate-v3/run.ts",
     "migrate-v3:reset": "tsx scripts/migrate-v3/reset-target.ts",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "report:orphans": "tsx scripts/migrate-v3/report-orphans.ts",
+    "decide:orphans": "tsx scripts/migrate-v3/decide-orphans.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

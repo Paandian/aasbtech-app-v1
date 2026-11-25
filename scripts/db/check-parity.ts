@@ -60,7 +60,16 @@ try {
     check(`sql_mode has ${mode}`, row.sql_mode.includes(mode) ? 'yes' : 'no', row.sql_mode.includes(mode), mode);
   }
 
-  check('time_zone', row.time_zone, row.time_zone === '+00:00', '+00:00');
+  /**
+   * Assert the effective offset, not the literal `@@time_zone`. A server whose system zone is UTC reports `SYSTEM` and
+   * behaves exactly like `+00:00`; a server on Malaysia time also reports `SYSTEM`, but stores the wrong instants.
+   * TIMESTAMPDIFF returns an integer, avoiding the driver's mapping of TIME to a Date.
+   */
+  const offsetRows = await prisma.$queryRaw<
+    Array<{ offset_seconds: number | bigint }>
+  >`SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offset_seconds`;
+  const offsetSeconds = Number(offsetRows[0]?.offset_seconds ?? NaN);
+  check('time zone offset (UTC)', `${offsetSeconds}s`, offsetSeconds === 0, '0 seconds from UTC');
 
   if (Number(row.lower_case_table_names) === 0) {
     console.log(`ok    ${'lower_case_table_names'.padEnd(24)} 0`);

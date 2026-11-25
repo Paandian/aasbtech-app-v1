@@ -12,7 +12,9 @@ import { listAssignees, listBranches } from '../api/reference';
 import { applyTransition, availableTransitions } from '../api/transitions';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
+import CasefileEditDialog from '../components/CasefileEditDialog.vue';
 import { actionLabel } from '../lib/actions';
+import { useAuthStore } from '../stores/auth';
 import {
   formatBusinessDate,
   formatBytes,
@@ -120,6 +122,25 @@ const assignments = computed(() =>
 /* ------------------------------------------------------------------------------------------------ actions */
 
 const queryClient = useQueryClient();
+const auth = useAuthStore();
+const editing = ref(false);
+
+/** V3 allowed editing at every active stage, for the roles that hold `casefile.update`. */
+const canEdit = computed(() => {
+  const record = detail.value;
+  return (
+    record !== undefined &&
+    auth.hasPermission('casefile.update') &&
+    record.phase !== 'CLOSED' &&
+    record.phase !== 'CANCELLED'
+  );
+});
+
+async function onEdited(): Promise<void> {
+  const record = detail.value;
+  editing.value = false;
+  if (record) await queryClient.invalidateQueries({ queryKey: ['casefile', record.id] });
+}
 
 const { data: transitions } = useQuery({
   queryKey: computed(() => ['casefile', id.value, 'transitions']),
@@ -249,7 +270,10 @@ async function submitAction(): Promise<void> {
         <p class="quiet mono">Updated {{ formatTimestamp(detail.updated_at) }}</p>
       </header>
 
-      <div v-if="transitions && transitions.length > 0" class="actions" aria-label="Workflow actions">
+      <div v-if="canEdit || (transitions && transitions.length > 0)" class="actions" aria-label="Workflow actions">
+        <button v-if="canEdit" class="btn btn-secondary btn-sm" type="button" @click="editing = true">
+          Edit casefile
+        </button>
         <button
           v-for="transition in transitions"
           :key="transition.action"
@@ -498,6 +522,8 @@ async function submitAction(): Promise<void> {
           </section>
         </aside>
       </div>
+
+      <CasefileEditDialog v-if="editing" :casefile="detail" @close="editing = false" @saved="onEdited" />
 
       <AppDialog v-if="chosen" :title="actionLabel(chosen.action)" @close="closeAction">
         <p class="dialog-note">

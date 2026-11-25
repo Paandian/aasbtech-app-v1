@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 
-import type { CasefileDetail, CasefileSummary, LegacyStageCode, PhaseCode } from '@aasb/contracts';
+import type { CasefileDetail, CasefilePatch, CasefileSummary, LegacyStageCode, PhaseCode } from '@aasb/contracts';
 
 export type CasefilePage = {
   data: CasefileSummary[];
@@ -40,4 +40,12 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
 export async function getCasefile(id: number): Promise<CasefileDetail> {
   const body = await apiFetch<{ data: CasefileDetail }>(`/casefiles/${String(id)}`);
   return body.data;
+}
+
+/** Fields only. The workflow position is changed through `/transitions`, never here. */
+export function updateCasefile(id: number, patch: CasefilePatch): Promise<{ id: number; row_version: number }> {
+  return apiFetch<{ data: { id: number; row_version: number } }>(`/casefiles/${String(id)}`, {
+    method: 'PATCH',
+    body: patch,
+  }).then((body) => body.data);
 }

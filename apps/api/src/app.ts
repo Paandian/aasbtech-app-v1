@@ -9,6 +9,7 @@ import { accountRouter, authRouter } from './auth/routes.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
 import { createTransitionService } from './casefiles/transitions.js';
+import { createCasefileUpdateService } from './casefiles/update.js';
 import { env } from './config.js';
 import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
@@ -66,7 +67,10 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   app.use('/api/v1/auth', accountRouter(auth));
 
   // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
-  app.use('/api/v1/casefiles', casefileRouter(createCasefileStore(prisma), createTransitionService(prisma)));
+  app.use(
+    '/api/v1/casefiles',
+    casefileRouter(createCasefileStore(prisma), createTransitionService(prisma), createCasefileUpdateService(prisma)),
+  );
 
   // Pickers for the assignment dialogs (branches, eligible people).
   app.use('/api/v1/reference', referenceRouter(prisma));

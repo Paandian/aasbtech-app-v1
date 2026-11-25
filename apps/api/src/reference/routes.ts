@@ -76,5 +76,63 @@ export function referenceRouter(prisma: PrismaClient): Router {
     });
   });
 
+  router.get('/master', canAssign, async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const [branches, departments, classifications, insurers, handlers, states, districts] = await Promise.all([
+      prisma.branch.findMany({
+        where: { tenant_id: auth.tenant_id, deleted_at: null, is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.department.findMany({
+        where: { tenant_id: auth.tenant_id, deleted_at: null, is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.fileClassification.findMany({
+        where: { is_active: true },
+        orderBy: { code: 'asc' },
+        select: { id: true, department_id: true, code: true, description: true },
+      }),
+      prisma.insurer.findMany({
+        where: { tenant_id: auth.tenant_id, deleted_at: null, is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true },
+      }),
+      prisma.handler.findMany({
+        where: { is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, insurer_id: true, name: true },
+      }),
+      prisma.state.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+      prisma.district.findMany({
+        where: { is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, branch_id: true, name: true },
+      }),
+    ]);
+
+    const id = (value: bigint): number => Number(value);
+
+    res.json({
+      data: {
+        branches: branches.map((row) => ({ id: id(row.id), code: row.code, name: row.name })),
+        departments: departments.map((row) => ({ id: id(row.id), code: row.code, name: row.name })),
+        classifications: classifications.map((row) => ({
+          id: id(row.id),
+          department_id: id(row.department_id),
+          code: row.code,
+          description: row.description,
+        })),
+        insurers: insurers.map((row) => ({ id: id(row.id), name: row.name })),
+        handlers: handlers.map((row) => ({ id: id(row.id), insurer_id: id(row.insurer_id), name: row.name })),
+        states: states.map((row) => ({ id: id(row.id), name: row.name })),
+        districts: districts.map((row) => ({ id: id(row.id), branch_id: id(row.branch_id), name: row.name })),
+      },
+    });
+  });
+
   return router;
 }

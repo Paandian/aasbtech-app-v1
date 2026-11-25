@@ -1,0 +1,262 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
+import { computed, ref } from 'vue';
+
+import type { CasefileDetail } from '@aasb/contracts';
+
+import { updateCasefile } from '../api/casefiles';
+import { ApiError } from '../api/client';
+import { getMasterReference } from '../api/reference';
+import AppDialog from './AppDialog.vue';
+
+/**
+ * The V3 "Edit casefile" field set, in V3's order: department, classification, branch, insurer, handler, reference,
+ * dates, vehicle, place of loss, insured, comment. Saves fields only — the stage never changes here.
+ */
+const props = defineProps<{ casefile: CasefileDetail }>();
+const emit = defineEmits<{ close: []; saved: [] }>();
+
+const {
+  data: master,
+  isPending: masterPending,
+  isError: masterFailed,
+} = useQuery({
+  queryKey: ['reference', 'master'],
+  queryFn: getMasterReference,
+  staleTime: 5 * 60 * 1000,
+});
+
+const text = (value: string | null): string => value ?? '';
+const id = (value: number | null | undefined): number | '' => value ?? '';
+
+const departmentId = ref<number | ''>(id(props.casefile.department?.id));
+const classificationId = ref<number | ''>(id(props.casefile.file_classification?.id));
+const branchId = ref<number | ''>(id(props.casefile.branch_id));
+const insurerId = ref<number | ''>(id(props.casefile.insurer_id));
+const handlerId = ref<number | ''>(id(props.casefile.handler?.id));
+const claimNo = ref(text(props.casefile.claim_no));
+const receivedAt = ref(text(props.casefile.received_at));
+const vehicleNo = ref(text(props.casefile.vehicle_no));
+const dateOfLoss = ref(text(props.casefile.date_of_loss));
+const stateId = ref<number | ''>(id(props.casefile.state?.id));
+const districtId = ref<number | ''>(id(props.casefile.district?.id));
+const insuredName = ref(text(props.casefile.insured_name));
+const insurerComment = ref(text(props.casefile.insurer_comment));
+
+const classifications = computed(() =>
+  (master.value?.classifications ?? []).filter(
+    (row) => departmentId.value === '' || row.department_id === departmentId.value,
+  ),
+);
+
+const handlers = computed(() =>
+  (master.value?.handlers ?? []).filter((row) => insurerId.value === '' || row.insurer_id === insurerId.value),
+);
+
+const districts = computed(() =>
+  (master.value?.districts ?? []).filter((row) => branchId.value === '' || row.branch_id === branchId.value),
+);
+
+/** Only send what actually changed, so the audit event names real edits. */
+function buildPatch(): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  const compareId = (key: string, next: number | '', before: number | null): void => {
+    const value = next === '' ? null : Number(next);
+    if (value !== before) patch[key] = value;
+  };
+  const compareText = (key: string, next: string, before: string | null): void => {
+    const value = next.trim() === '' ? null : next.trim();
+    if (value !== before) patch[key] = value;
+  };
+
+  compareId('department_id', departmentId.value, props.casefile.department?.id ?? null);
+  compareId('file_classification_id', classificationId.value, props.casefile.file_classification?.id ?? null);
+  compareId('branch_id', branchId.value, props.casefile.branch_id);
+  compareId('insurer_id', insurerId.value, props.casefile.insurer_id);
+  compareId('handler_id', handlerId.value, props.casefile.handler?.id ?? null);
+  compareId('state_id', stateId.value, props.casefile.state?.id ?? null);
+  compareId('district_id', districtId.value, props.casefile.district?.id ?? null);
+
+  compareText('claim_no', claimNo.value, props.casefile.claim_no);
+  compareText('received_at', receivedAt.value, props.casefile.received_at);
+  compareText('vehicle_no', vehicleNo.value, props.casefile.vehicle_no);
+  compareText('date_of_loss', dateOfLoss.value, props.casefile.date_of_loss);
+  compareText('insured_name', insuredName.value, props.casefile.insured_name);
+  compareText('insurer_comment', insurerComment.value, props.casefile.insurer_comment);
+
+  return patch;
+}
+
+const saving = ref(false);
+const error = ref<string | null>(null);
+
+async function save(): Promise<void> {
+  const patch = buildPatch();
+  if (Object.keys(patch).length === 0) {
+    error.value = 'Nothing has changed.';
+    return;
+  }
+
+  saving.value = true;
+  error.value = null;
+
+  try {
+    await updateCasefile(props.casefile.id, {
+      ...patch,
+      expected_version: props.casefile.row_version,
+    } as never);
+    emit('saved');
+  } catch (caught) {
+    error.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not save the changes.';
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** Changing the department invalidates a classification that belongs to the old one. */
+function onDepartmentChange(): void {
+  if (!classifications.value.some((row) => row.id === classificationId.value)) classificationId.value = '';
+}
+</script>
+
+<template>
+  <AppDialog title="Edit casefile" @close="emit('close')">
+    <p v-if="masterPending" class="note">Loading reference data…</p>
+    <p v-else-if="masterFailed" class="note error">Could not load branches and insurers. Try again.</p>
+
+    <div v-else class="grid">
+      <label class="field">
+        <span class="field-label">Department</span>
+        <select v-model="departmentId" class="input" @change="onDepartmentChange">
+          <option value="">—</option>
+          <option v-for="row in master?.departments ?? []" :key="row.id" :value="row.id">{{ row.name }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">File classification</span>
+        <select v-model="classificationId" class="input">
+          <option value="">—</option>
+          <option v-for="row in classifications" :key="row.id" :value="row.id">{{ row.code }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Branch</span>
+        <select v-model="branchId" class="input">
+          <option value="">—</option>
+          <option v-for="row in master?.branches ?? []" :key="row.id" :value="row.id">
+            {{ row.code }} — {{ row.name }}
+          </option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Insurer</span>
+        <select v-model="insurerId" class="input">
+          <option value="">—</option>
+          <option v-for="row in master?.insurers ?? []" :key="row.id" :value="row.id">{{ row.name }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Claim handler</span>
+        <select v-model="handlerId" class="input">
+          <option value="">—</option>
+          <option v-for="row in handlers" :key="row.id" :value="row.id">{{ row.name }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Insurer's reference</span>
+        <input v-model="claimNo" class="input" type="text" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Date of assignment</span>
+        <input v-model="receivedAt" class="input" type="date" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Vehicle number</span>
+        <input v-model="vehicleNo" class="input" type="text" autocomplete="off" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">Date of loss</span>
+        <input v-model="dateOfLoss" class="input" type="date" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">State</span>
+        <select v-model="stateId" class="input">
+          <option value="">—</option>
+          <option v-for="row in master?.states ?? []" :key="row.id" :value="row.id">{{ row.name }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Area of loss</span>
+        <select v-model="districtId" class="input">
+          <option value="">—</option>
+          <option v-for="row in districts" :key="row.id" :value="row.id">{{ row.name }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Insured name</span>
+        <input v-model="insuredName" class="input" type="text" autocomplete="off" />
+      </label>
+
+      <label class="field field-wide">
+        <span class="field-label">Insurer's comment</span>
+        <textarea v-model="insurerComment" class="input input-area" rows="3"></textarea>
+      </label>
+    </div>
+
+    <p v-if="error" class="note error" role="alert">{{ error }}</p>
+
+    <template #footer>
+      <button class="btn btn-secondary btn-sm" type="button" :disabled="saving" @click="emit('close')">Cancel</button>
+      <button class="btn btn-primary btn-sm" type="button" :disabled="saving || masterPending" @click="save">
+        {{ saving ? 'Saving…' : 'Save' }}
+      </button>
+    </template>
+  </AppDialog>
+</template>
+
+<style scoped>
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12) var(--space-16);
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.input-area {
+  height: auto;
+  min-height: 76px;
+  padding: var(--space-10) var(--space-12);
+  resize: vertical;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-graphite);
+  font-size: var(--text-ui);
+}
+
+.error {
+  color: var(--color-regression-tomato);
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

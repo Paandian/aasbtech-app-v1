@@ -17,3 +17,24 @@ export const BranchRefSchema = z.object({
   name: z.string(),
 });
 export type BranchRef = z.infer<typeof BranchRefSchema>;
+
+const CodedRefSchema = z.object({ id: IdSchema, code: z.string(), name: z.string() });
+
+/** The small lookups the edit and assign dialogs need, in one round trip. */
+export const MasterReferenceSchema = z.object({
+  branches: z.array(BranchRefSchema),
+  departments: z.array(CodedRefSchema),
+  classifications: z.array(
+    z.object({
+      id: IdSchema,
+      department_id: IdSchema,
+      code: z.string(),
+      description: z.string().nullable(),
+    }),
+  ),
+  insurers: z.array(z.object({ id: IdSchema, name: z.string() })),
+  handlers: z.array(z.object({ id: IdSchema, insurer_id: IdSchema, name: z.string() })),
+  states: z.array(z.object({ id: IdSchema, name: z.string() })),
+  districts: z.array(z.object({ id: IdSchema, branch_id: IdSchema, name: z.string() })),
+});
+export type MasterReference = z.infer<typeof MasterReferenceSchema>;

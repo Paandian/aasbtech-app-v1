@@ -80,7 +80,12 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
     if (context) req.auth = context;
     next();
   });
-  app.use('/casefiles', casefileRouter(deps, transitions));
+  app.use(
+    '/casefiles',
+    casefileRouter(deps, transitions, {
+      update: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    }),
+  );
   app.use(errorHandler);
   return app;
 }
@@ -144,6 +149,30 @@ describe('POST /casefiles/:id/transitions', () => {
       .post('/casefiles/12345/transitions')
       .set('idempotency-key', 'key-1234567890')
       .send({ action: 'TELEPORT' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('PATCH /casefiles/:id', () => {
+  it('saves fields and returns the new row version', async () => {
+    const response = await request(appWith(store()))
+      .patch('/casefiles/12345')
+      .send({ insured_name: 'New Name', expected_version: 1 });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ id: 12345, row_version: 2 });
+  });
+
+  it('requires expected_version, so edits cannot silently overwrite each other', async () => {
+    const response = await request(appWith(store())).patch('/casefiles/12345').send({ insured_name: 'New Name' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('rejects an attempt to patch the workflow position', async () => {
+    const response = await request(appWith(store()))
+      .patch('/casefiles/12345')
+      .send({ phase: 'CLOSED', expected_version: 1 });
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });

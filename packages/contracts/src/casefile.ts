@@ -177,6 +177,11 @@ export const CasefilePatchSchema = z.strictObject({
   vehicle_no: z.string().max(40).nullable().optional(),
   vehicle_model: z.string().max(80).nullable().optional(),
   date_of_loss: BusinessDateSchema.nullable().optional(),
+  /** The V3 dialog's "Date of Assignment"; stored as the day the firm received the file. */
+  received_at: BusinessDateSchema.nullable().optional(),
+  insurer_assigned_at: BusinessDateSchema.nullable().optional(),
+  state_id: IdSchema.nullable().optional(),
+  district_id: IdSchema.nullable().optional(),
   time_of_loss: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/)

@@ -108,6 +108,16 @@ Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,8
 names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Upload/delete, comments/audit, user
 management, monthly claims and reports are the next slices.
 
+### UI/UX mockups (2026-11-26)
+
+| Piece            | Evidence                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Design system    | **`design.md`** — Interfere foundation adapted for an Operate surface: Paper/hairline/Ink, semantic action/status roles, 12px functional-label floor, AA-adjusted greys, button hierarchy and casefile-detail composition |
+| Review artifacts | **`HTML/index.html`** links the component library and two casefile-detail variants; `HTML/components.html`, `HTML/Design-01/index.html`, `HTML/Design-02/index.html`; no Vue page was changed                             |
+| Action placement | Workflow card has one filled primary + **More actions**; **Edit details** is an amber warning button in the case-details header; **Cancel casefile** is a red danger action in its own zone, never among transitions      |
+| Variants         | Design-01 quiet hairline (Carbon Black primary, white cards, danger zone in rail); Design-02 operational colour (Action Blue primary, tinted card headers, full-width danger strip)                                       |
+| Verification     | Rendered in the desktop and 390px mobile browser; mobile document rows stack actions below the name; design detector leaves only the pinned Inter “overused-font” warning — no contrast, tiny-text or side-tab findings   |
+
 ### Web
 
 | Task                  | Evidence                                                                                                                                                                                                        |
@@ -391,7 +401,8 @@ Next, in order:
    are already accepted.
 2. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
 3. G1–G13 end to end (G9–G13 need the casefile screens and reports).
-4. Phase 5 next slices: the upload confirmation (a V4 enhancement; the V3 checklist was commented out), user
+4. Phase 5 next slices: choose/merge a UI direction from `HTML/index.html`, port the chosen tokens and components into
+   the Vue pages, then add the upload confirmation (a V4 enhancement; the V3 checklist was commented out), user
    management (including `user_branches`), comments/audit, monthly claims and reports.
 5. Deferred V4 features, last: delete-request notifications, personal notification bell wired to audit events, and the
    admin/super-admin dashboards. Requirements are recorded in `docs/parity.md`.

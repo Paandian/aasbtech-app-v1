@@ -1,7 +1,8 @@
 # UI/UX redesign — working notes
 
 **Status:** document upload/delete is functionally complete (V3 parity; the upload confirmation is a deferred V4
-enhancement). The next phase is static HTML mockups, with **no changes to the Vue pages** until a direction is chosen.
+enhancement). The static mockups and the design system are built; **no Vue pages are touched** until a direction is
+chosen. Start at `HTML/index.html`.
 
 ## Problems to solve
 
@@ -15,13 +16,13 @@ enhancement). The next phase is static HTML mockups, with **no changes to the Vu
 
 ## Button hierarchy
 
-| Intent | Treatment | Placement |
-|---|---|---|
-| The one next workflow action | Filled primary button, explicit verb (e.g. “Assign editor”) | Workflow card, first position |
-| Other available transitions | Secondary buttons in a “More actions” menu or compact row | Workflow card, below the primary |
-| Edit casefile | **Warning** (amber), outline or soft-filled; label “Edit details” | Case-details toolbar, separate from workflow |
-| Cancel casefile | **Danger** (red), outline; label “Cancel casefile” | Danger zone at the bottom/rail or overflow menu, with confirmation and reason |
-| Destructive document delete | Danger text/outline in the document row | Documents card, admin/manager only |
+| Intent                       | Treatment                                                         | Placement                                                                     |
+| ---------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| The one next workflow action | Filled primary button, explicit verb (e.g. “Assign editor”)       | Workflow card, first position                                                 |
+| Other available transitions  | Secondary buttons in a “More actions” menu or compact row         | Workflow card, below the primary                                              |
+| Edit casefile                | **Warning** (amber), outline or soft-filled; label “Edit details” | Case-details toolbar, separate from workflow                                  |
+| Cancel casefile              | **Danger** (red), outline; label “Cancel casefile”                | Danger zone at the bottom/rail or overflow menu, with confirmation and reason |
+| Destructive document delete  | Danger text/outline in the document row                           | Documents card, admin/manager only                                            |
 
 The workflow card should show the current stage, the recommended next action, and a clear “More actions” affordance.
 Edit and Cancel must not be visually mixed with the transition buttons.
@@ -30,16 +31,19 @@ Edit and Cancel must not be visually mixed with the transition buttons.
 
 ```
 HTML/
+  index.html             review landing page
   components.html        button, field, select, file input, pill, card, dialog and action-bar variants
   Design-01/index.html   conservative casefile-detail layout
   Design-02/index.html   bolder colour treatment, same information architecture
+  assets/                tokens and shared component CSS (copied into each design folder for file:// previews)
 ```
 
-- Use the existing design tokens as the starting point (`apps/web/src/styles/tokens.css`); there is no `design.md`
-  yet.
+- The durable system is **`design.md`**, adapted from `Resources/interfere-design-md-full.md`: Paper, hairlines and
+  Inter, plus AASB semantic roles, AA-adjusted greys and an 11px functional-label floor.
 - Each mockup is standalone, desktop-first, and readable at a laptop width. No Vue imports and no router.
-- Design-01 and Design-02 must present the **same information and actions** so they can be compared fairly.
+- Design-01 and Design-02 present the **same information and actions** so they can be compared fairly.
 - The component gallery is the reference for porting the chosen design back into Vue.
+- Mockups use duplicated `assets/` copies because the in-app preview blocks parent-folder stylesheet links.
 
 ## Casefile detail content order to mock up
 
@@ -53,7 +57,7 @@ HTML/
 
 ## Process
 
-1. Build the component gallery and both design variants as static HTML.
+1. **Done:** component gallery and both design variants as static HTML.
 2. Review in the browser; pick or merge one direction.
 3. Port the chosen tokens/layout/components into the Vue pages in a separate change.
 4. Keep the deferred V4-only features (delete-request notifications, personal notification bell, admin/super-admin

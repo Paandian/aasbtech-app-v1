@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Casefile 238564 — Design 01</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/app.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+        <path d="m14.5 5.5 3 3" />
+      </symbol>
+      <symbol id="i-ban" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="m7 7 10 10" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V4m0 0L7 9m5-5 5 5" />
+        <path d="M5 20h14" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v12m0 0 5-5m-5 5-5-5" />
+        <path d="M5 20h14" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z" />
+        <path d="M14 3v5h5" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z" />
+        <path d="M10 19a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+    </svg>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#" aria-label="AASB home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-word">AASB <small>Online</small></span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a class="nav-link" href="#">Overview</a>
+          <a class="nav-link is-current" href="#">Casefiles</a>
+          <a class="nav-link" href="#">Reports</a>
+          <a class="nav-link" href="#">Admin</a>
+        </nav>
+        <div class="account">
+          <button class="btn btn-ghost btn-icon bell" type="button" aria-label="Notifications">
+            <svg class="icon"><use href="#i-bell"></use></svg>
+          </button>
+          <span class="account-name">Paandian</span>
+          <span class="avatar" aria-hidden="true">MP</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="#">Casefiles</a><span class="sep">/</span><span class="mono">AA/TPBI/BI/238564/26/KL</span>
+      </nav>
+
+      <header class="page-head">
+        <div>
+          <div class="stage-line">
+            <span class="pill pill-warning"><span class="dot"></span>Pending formatting</span>
+            <span class="pill pill-success"><span class="dot"></span>Genuine</span>
+            <span class="reference">V4377922</span>
+          </div>
+          <h1 class="page-title">The Italian Baker Sdn Bhd <span class="quiet">· VGG6304</span></h1>
+          <p class="page-subtitle">Motor · TPBI / MISC · Chubb Insurance Malaysia Berhad</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn btn-secondary btn-icon" type="button" aria-label="More casefile actions">
+            <svg class="icon"><use href="#i-more"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="summary">
+        <div class="summary-item"><span class="summary-label">Branch</span><span class="summary-value">HQKL</span></div>
+        <div class="summary-item">
+          <span class="summary-label">Handler</span><span class="summary-value">GOH YEAN TENG</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Received</span><span class="summary-value">24/11/2026</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Date of loss</span><span class="summary-value">01/07/2026</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Place of loss</span><span class="summary-value">KUALA LUMPUR</span>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Documents</span><span class="summary-value quiet">2 files</span>
+        </div>
+      </div>
+
+      <div class="layout">
+        <div class="main">
+          <section class="workflow" aria-labelledby="workflow-title">
+            <div class="workflow-top">
+              <div>
+                <span class="label">Workflow</span>
+                <h2 id="workflow-title">Pending formatting</h2>
+                <p class="workflow-copy">
+                  Approved and ready for a formatting clerk. Assign a clerk to move the file into formatting.
+                </p>
+              </div>
+              <span class="pill pill-warning"><span class="dot"></span>Formatting · Unassigned</span>
+            </div>
+            <div class="workflow-actions">
+              <button class="btn btn-primary" type="button">Assign clerk</button>
+              <details class="menu">
+                <summary class="btn btn-secondary">
+                  More actions
+                  <svg class="icon icon-sm"><use href="#i-chevron"></use></svg>
+                </summary>
+                <div class="menu-panel">
+                  <button class="menu-item" type="button">
+                    <svg class="icon icon-sm"><use href="#i-clock"></use></svg>
+                    View activity
+                  </button>
+                  <button class="menu-item" type="button">
+                    <svg class="icon icon-sm"><use href="#i-file"></use></svg>
+                    Transfer file
+                  </button>
+                </div>
+              </details>
+              <span class="workflow-note">Cancel casefile lives in the danger zone below.</span>
+            </div>
+            <div class="workflow-foot">
+              <span>Last event · Approved report · 25/11/2026 16:27</span>
+              <a href="#">View history</a>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="details-title">
+            <div class="card-head">
+              <h2 id="details-title">Case details</h2>
+              <button class="btn btn-warning btn-sm" type="button">
+                <svg class="icon icon-sm"><use href="#i-edit"></use></svg>
+                Edit details
+              </button>
+            </div>
+            <div class="facts">
+              <div class="fact">
+                <dt>File reference</dt>
+                <dd class="mono">AA/TPBI/BI/238564/26/KL</dd>
+              </div>
+              <div class="fact">
+                <dt>Department</dt>
+                <dd>TPBI</dd>
+              </div>
+              <div class="fact">
+                <dt>Classification</dt>
+                <dd>MISC</dd>
+              </div>
+              <div class="fact">
+                <dt>Claim number</dt>
+                <dd>V4377922</dd>
+              </div>
+              <div class="fact">
+                <dt>Insurer</dt>
+                <dd>Chubb Insurance Malaysia Berhad</dd>
+              </div>
+              <div class="fact">
+                <dt>Handler</dt>
+                <dd>GOH YEAN TENG</dd>
+              </div>
+              <div class="fact">
+                <dt>Insured</dt>
+                <dd>The Italian Baker Sdn Bhd</dd>
+              </div>
+              <div class="fact">
+                <dt>Vehicle</dt>
+                <dd>VGG6304</dd>
+              </div>
+              <div class="fact">
+                <dt>Policy no</dt>
+                <dd>—</dd>
+              </div>
+              <div class="fact">
+                <dt>Loss date</dt>
+                <dd>01/07/2026</dd>
+              </div>
+              <div class="fact">
+                <dt>Loss place</dt>
+                <dd>KUALA LUMPUR</dd>
+              </div>
+              <div class="fact">
+                <dt>Received</dt>
+                <dd>24/11/2026</dd>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="documents-title">
+            <div class="card-head">
+              <h2 id="documents-title">Documents</h2>
+              <span class="card-sub">Four V3 sections</span>
+            </div>
+
+            <div class="doc-group">
+              <div class="doc-group-head">
+                <h3>Initial Documents</h3>
+                <button class="btn btn-secondary btn-xs" type="button">
+                  <svg class="icon icon-sm"><use href="#i-upload"></use></svg>
+                  Upload
+                </button>
+              </div>
+              <div class="doc-row">
+                <span class="doc-icon"
+                  ><svg class="icon icon-sm"><use href="#i-file"></use></svg
+                ></span>
+                <span>
+                  <span class="doc-name">Insurers Instruction</span>
+                  <span class="doc-meta"
+                    ><span class="mono">482 KB</span><span>·</span><span>24/11/2026</span><span>·</span
+                    ><span>Paandian</span></span
+                  >
+                </span>
+                <span class="doc-actions">
+                  <button class="btn btn-secondary btn-xs" type="button">
+                    <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+                    Download
+                  </button>
+                  <button class="btn-link danger" type="button">Delete</button>
+                </span>
+              </div>
+            </div>
+
+            <div class="doc-group">
+              <div class="doc-group-head">
+                <h3>Adjuster Report</h3>
+                <button class="btn btn-secondary btn-xs" type="button">
+                  <svg class="icon icon-sm"><use href="#i-upload"></use></svg>
+                  Upload
+                </button>
+              </div>
+              <p class="doc-empty">No adjuster report uploaded.</p>
+            </div>
+
+            <div class="doc-group">
+              <div class="doc-group-head">
+                <h3>Editor's Report</h3>
+                <button class="btn btn-secondary btn-xs" type="button">
+                  <svg class="icon icon-sm"><use href="#i-upload"></use></svg>
+                  Upload
+                </button>
+              </div>
+              <div class="doc-row">
+                <span class="doc-icon"
+                  ><svg class="icon icon-sm"><use href="#i-file"></use></svg
+                ></span>
+                <span>
+                  <span class="doc-name">Editor's Report</span>
+                  <span class="doc-meta"
+                    ><span class="mono">1.1 MB</span><span>·</span><span>25/11/2026</span><span>·</span
+                    ><span>Paandian</span></span
+                  >
+                </span>
+                <span class="doc-actions">
+                  <button class="btn btn-secondary btn-xs" type="button">
+                    <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+                    Download
+                  </button>
+                  <button class="btn-link danger" type="button">Delete</button>
+                </span>
+              </div>
+            </div>
+
+            <div class="doc-group">
+              <div class="doc-group-head">
+                <h3>Final Report</h3>
+                <button class="btn btn-secondary btn-xs" type="button">
+                  <svg class="icon icon-sm"><use href="#i-upload"></use></svg>
+                  Upload
+                </button>
+              </div>
+              <p class="doc-empty">No final report uploaded.</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="claim-title">
+            <div class="card-head">
+              <h2 id="claim-title">Investigation claim</h2>
+              <span class="card-sub">Captured 27/11/2026 · wp.adjuster</span>
+            </div>
+            <div class="claim-grid">
+              <div class="claim-row"><span>Travelling / Mileage</span><span class="mono">120.00</span></div>
+              <div class="claim-row"><span>Additional</span><span class="mono">30.00</span></div>
+              <div class="claim-row"><span>SD &amp; Stamps</span><span class="mono">15.00</span></div>
+              <div class="claim-row"><span>Medical Report</span><span class="mono">0.00</span></div>
+              <div class="claim-row"><span>Police Document</span><span class="mono">0.00</span></div>
+              <div class="claim-row"><span>JPJ Document</span><span class="mono">0.00</span></div>
+              <div class="claim-row"><span>Miscellaneous</span><span class="mono">7.25</span></div>
+              <div class="claim-row"><span>Typing</span><span class="mono">30.00</span></div>
+            </div>
+            <div class="claim-total"><span>Total claim</span><span class="amount">MYR 202.25</span></div>
+          </section>
+        </div>
+
+        <aside class="rail">
+          <section class="card" aria-labelledby="assignments-title">
+            <div class="card-head">
+              <h2 id="assignments-title">Assignments</h2>
+              <span class="card-sub">3 active</span>
+            </div>
+            <ol class="timeline">
+              <li>
+                <span class="timeline-dot is-active"></span>
+                <span>
+                  <span class="timeline-role">Branch</span>
+                  <span class="timeline-who">Paandian</span>
+                  <span class="timeline-when">25/11/2026 16:20 · <span class="timeline-active">active</span></span>
+                </span>
+              </li>
+              <li>
+                <span class="timeline-dot is-active"></span>
+                <span>
+                  <span class="timeline-role">Adjuster</span>
+                  <span class="timeline-who">wp.adjuster</span>
+                  <span class="timeline-when">25/11/2026 16:26 · <span class="timeline-active">active</span></span>
+                </span>
+              </li>
+              <li>
+                <span class="timeline-dot is-active"></span>
+                <span>
+                  <span class="timeline-role">Editor</span>
+                  <span class="timeline-who">Paandian</span>
+                  <span class="timeline-when">25/11/2026 16:27 · <span class="timeline-active">active</span></span>
+                </span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="card" aria-labelledby="activity-title">
+            <div class="card-head">
+              <h2 id="activity-title">Recent activity</h2>
+              <a class="card-sub" href="#">All</a>
+            </div>
+            <ul class="activity">
+              <li>
+                <span class="activity-dot"></span>
+                <span>Report approved<time>25/11/2026 16:27</time></span>
+              </li>
+              <li>
+                <span class="activity-dot"></span>
+                <span>Editing completed<time>25/11/2026 16:26</time></span>
+              </li>
+              <li>
+                <span class="activity-dot"></span>
+                <span>Editor assigned<time>25/11/2026 16:25</time></span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="danger-zone" aria-labelledby="danger-title">
+            <h2 id="danger-title">Cancel casefile</h2>
+            <p>The file stays in the archive with its history. A reason is required and the action is recorded.</p>
+            <button class="btn btn-danger btn-sm" type="button">
+              <svg class="icon icon-sm"><use href="#i-ban"></use></svg>
+              Cancel casefile
+            </button>
+          </section>
+        </aside>
+      </div>
+
+      <footer
+        class="page-foot"
+        style="
+          display: flex;
+          justify-content: space-between;
+          margin-top: 24px;
+          padding-top: 16px;
+          border-top: 1px solid var(--color-hairline);
+          color: var(--color-ash-gray);
+          font-size: 12px;
+        "
+      >
+        <span class="mono">Design 01 · quiet hairline</span>
+        <span>UTC storage · Asia/Kuala Lumpur display</span>
+      </footer>
+    </main>
+  </body>
+</html>

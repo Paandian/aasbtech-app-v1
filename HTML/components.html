@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AASB component library</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/app.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+        <path d="m14.5 5.5 3 3" />
+      </symbol>
+      <symbol id="i-ban" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="m7 7 10 10" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V4m0 0L7 9m5-5 5 5" />
+        <path d="M5 20h14" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v12m0 0 5-5m-5 5-5-5" />
+        <path d="M5 20h14" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z" />
+        <path d="M14 3v5h5" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z" />
+        <path d="M10 19a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12 4 4L19 6" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 4 3 20h18L12 4Z" />
+        <path d="M12 9v5m0 3h.01" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+    </svg>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#" aria-label="AASB home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-word">AASB <small>Online</small></span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a class="nav-link" href="#">Overview</a>
+          <a class="nav-link is-current" href="#">Casefiles</a>
+          <a class="nav-link" href="#">Reports</a>
+          <a class="nav-link" href="#">Admin</a>
+        </nav>
+        <div class="account">
+          <button class="btn btn-ghost btn-icon bell" type="button" aria-label="Notifications">
+            <svg class="icon"><use href="#i-bell"></use></svg>
+          </button>
+          <span class="account-name">Paandian</span>
+          <span class="avatar" aria-hidden="true">MP</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="library">
+      <div class="library-head">
+        <p class="reference">Design system · v0.1 · static mockup</p>
+        <h1>Component library</h1>
+        <p>
+          The vocabulary for the AASB casefile app. Interfere foundation: Paper, hairlines, 8px keys and 12px cards.
+          Colour is reserved for action, state and risk — never for the page background.
+        </p>
+      </div>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Colour roles</h2>
+          <p>Paper surface · Ink text · semantic accents</p>
+        </div>
+        <div class="swatch-grid">
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-paper)"></div>
+            <div class="swatch-meta"><strong>Paper</strong><code>#ffffff</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-ink)"></div>
+            <div class="swatch-meta"><strong>Ink</strong><code>#202020</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-graphite)"></div>
+            <div class="swatch-meta"><strong>Graphite</strong><code>#646464</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-mist-panel)"></div>
+            <div class="swatch-meta"><strong>Mist</strong><code>#f9f9f9</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-signal-blue)"></div>
+            <div class="swatch-meta"><strong>Signal Blue</strong><code>#0588f0</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-warning-wash)"></div>
+            <div class="swatch-meta"><strong>Amber wash</strong><code>#fff8ed</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-danger)"></div>
+            <div class="swatch-meta"><strong>Danger</strong><code>#b42318</code></div>
+          </div>
+          <div class="swatch">
+            <div class="swatch-chip" style="background: var(--color-success)"></div>
+            <div class="swatch-meta"><strong>Success</strong><code>#237a4b</code></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Type scale</h2>
+          <p>Inter for UI · mono for references and amounts</p>
+        </div>
+        <div class="type-row">
+          <span class="meta">display · 56 / 500</span>
+          <span class="type-display">Quiet precision</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">page title · 28 / 500</span>
+          <span class="type-heading">The Italian Baker Sdn Bhd</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">card title · 15 / 500</span>
+          <span class="type-title">Investigation claim</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">UI body · 13 / 400</span>
+          <span>Approved and ready for a formatting clerk. Assign a clerk to continue.</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">label · 10 / 500</span>
+          <span class="label">Case reference</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">mono · 12 / 400</span>
+          <span class="mono">AA/TPBI/BI/238564/26/KL</span>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Buttons</h2>
+          <p>One primary per view · warning and danger are separate intents</p>
+        </div>
+        <div class="stack">
+          <div class="row">
+            <button class="btn btn-primary" type="button">
+              <svg class="icon icon-sm"><use href="#i-check"></use></svg>
+              Assign clerk
+            </button>
+            <button class="btn btn-secondary" type="button">
+              More actions
+              <svg class="icon icon-sm"><use href="#i-chevron"></use></svg>
+            </button>
+            <button class="btn btn-ghost" type="button">View history</button>
+            <button class="btn btn-warning" type="button">
+              <svg class="icon icon-sm"><use href="#i-edit"></use></svg>
+              Edit details
+            </button>
+            <button class="btn btn-danger" type="button">
+              <svg class="icon icon-sm"><use href="#i-ban"></use></svg>
+              Cancel casefile
+            </button>
+            <button class="btn btn-danger-solid" type="button">Delete document</button>
+            <button class="btn btn-primary" type="button" disabled>Unavailable</button>
+            <button class="btn btn-secondary" type="button" disabled>
+              <span class="spinner"></span>
+              Saving
+            </button>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary btn-sm" type="button">Small primary</button>
+            <button class="btn btn-secondary btn-sm" type="button">Small secondary</button>
+            <button class="btn btn-secondary btn-icon" type="button" aria-label="More casefile actions">
+              <svg class="icon"><use href="#i-more"></use></svg>
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button">
+              <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+              Download
+            </button>
+            <button class="btn-link danger" type="button">Delete</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Workflow action bar</h2>
+          <p>Primary next action · secondary transitions · Edit/Cancel elsewhere</p>
+        </div>
+        <div class="workflow">
+          <div class="workflow-top">
+            <div>
+              <span class="label">Workflow</span>
+              <h2>Pending formatting</h2>
+              <p class="workflow-copy">
+                Approved and ready for a formatting clerk. Assign a clerk to move the file into formatting.
+              </p>
+            </div>
+            <span class="pill pill-warning"><span class="dot"></span>Formatting · Unassigned</span>
+          </div>
+          <div class="workflow-actions">
+            <button class="btn btn-primary" type="button">Assign clerk</button>
+            <details class="menu">
+              <summary class="btn btn-secondary">
+                More actions
+                <svg class="icon icon-sm"><use href="#i-chevron"></use></svg>
+              </summary>
+              <div class="menu-panel">
+                <button class="menu-item" type="button">
+                  <svg class="icon icon-sm"><use href="#i-clock"></use></svg>
+                  View activity
+                </button>
+                <button class="menu-item" type="button">
+                  <svg class="icon icon-sm"><use href="#i-file"></use></svg>
+                  Transfer file
+                </button>
+              </div>
+            </details>
+            <span class="workflow-note">Cancel casefile lives in the danger zone below.</span>
+          </div>
+          <div class="workflow-foot">
+            <span>Last event · Approved report · 25/11/2026 16:27</span>
+            <a href="#">View history</a>
+          </div>
+        </div>
+
+        <div class="cols-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Case details</h2>
+              <button class="btn btn-warning btn-sm" type="button">
+                <svg class="icon icon-sm"><use href="#i-edit"></use></svg>
+                Edit details
+              </button>
+            </div>
+            <p class="quiet">Facts and corrections belong here, away from the transition row.</p>
+          </div>
+          <div class="danger-zone">
+            <h2>Cancel casefile</h2>
+            <p>The file stays in the archive with its history. A reason is required.</p>
+            <button class="btn btn-danger btn-sm" type="button">
+              <svg class="icon icon-sm"><use href="#i-ban"></use></svg>
+              Cancel casefile
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Status</h2>
+          <p>Colour marks state, never the whole row</p>
+        </div>
+        <div class="row">
+          <span class="pill pill-info"><span class="dot"></span>Investigation</span>
+          <span class="pill pill-warning"><span class="dot"></span>Pending formatting</span>
+          <span class="pill pill-success"><span class="dot"></span>Genuine</span>
+          <span class="pill pill-danger"><span class="dot"></span>Fraud</span>
+          <span class="pill pill-neutral">File unavailable</span>
+          <span class="pill pill-outline">Archived</span>
+          <span class="flag">Genuine</span>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Fields</h2>
+          <p>Labels above · 34px controls · visible focus</p>
+        </div>
+        <div class="cols-2">
+          <div class="stack">
+            <label class="field">
+              <span class="label">Document type</span>
+              <select class="select">
+                <option>Adjusters Report &amp; Documents</option>
+                <option>Police Reports</option>
+                <option>Medical Report</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="label">Search</span>
+              <span class="input-wrap">
+                <svg class="icon icon-sm"><use href="#i-search"></use></svg>
+                <input class="input" type="search" placeholder="Reference, vehicle or insured" />
+              </span>
+            </label>
+            <label class="field">
+              <span class="label">Remark</span>
+              <textarea class="textarea" placeholder="Optional note for the file history"></textarea>
+            </label>
+          </div>
+          <div class="stack">
+            <div class="file-drop">
+              <svg class="icon"><use href="#i-upload"></use></svg>
+              <div><strong>Drop a file or choose one</strong></div>
+              <div class="hint">PDF, Word, Excel, image, RTF or ZIP · 25 MB maximum</div>
+            </div>
+            <label class="check-row">
+              <input class="check" type="checkbox" />
+              I have checked the claim amount and it is in order
+            </label>
+            <div class="row">
+              <button class="switch" type="button" role="switch" aria-checked="true"></button>
+              <span class="quiet">Email notifications</span>
+            </div>
+            <label class="field">
+              <span class="label">Error state</span>
+              <input class="input" aria-invalid="true" value="Not a valid amount" />
+              <span class="hint" style="color: var(--color-danger)"
+                >Enter a non-negative amount with 2 decimal places.</span
+              >
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Cards</h2>
+          <p>Hairline cards · tinted headers only in variant B</p>
+        </div>
+        <div class="cols-3 theme-b">
+          <div class="card">
+            <div class="card-head">
+              <h2>Assignments</h2>
+              <span class="card-sub">3</span>
+            </div>
+            <p class="quiet">Standard card with a hairline and no drop shadow.</p>
+          </div>
+          <div class="card card--tinted card--green">
+            <div class="card-head">
+              <h2>Documents</h2>
+              <span class="pill pill-success">4 sections</span>
+            </div>
+            <p class="quiet">Tinted header in the colour variant.</p>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Activity</h2></div>
+            <div class="skeleton" style="width: 80%"></div>
+            <div class="skeleton" style="width: 60%; margin-top: 8px"></div>
+            <div class="skeleton" style="width: 70%; margin-top: 8px"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Document row</h2>
+          <p>Type · size · date · download · delete (admin/manager)</p>
+        </div>
+        <div class="doc-row">
+          <span class="doc-icon"
+            ><svg class="icon icon-sm"><use href="#i-file"></use></svg
+          ></span>
+          <span>
+            <span class="doc-name">Adjusters Report &amp; Documents</span>
+            <span class="doc-meta"
+              ><span class="mono">1.2 MB</span><span>·</span><span>25/11/2026</span><span>·</span
+              ><span>Paandian</span></span
+            >
+          </span>
+          <span class="doc-actions">
+            <button class="btn btn-secondary btn-xs" type="button">
+              <svg class="icon icon-sm"><use href="#i-download"></use></svg>
+              Download
+            </button>
+            <button class="btn-link danger" type="button">Delete</button>
+          </span>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Timeline and feedback</h2>
+          <p>Assignment dots · dialog footer · toast</p>
+        </div>
+        <div class="cols-2">
+          <ol class="timeline">
+            <li>
+              <span class="timeline-dot is-active"></span>
+              <span>
+                <span class="timeline-role">Branch</span>
+                <span class="timeline-who">Paandian</span>
+                <span class="timeline-when">25/11/2026 16:20 · active</span>
+              </span>
+            </li>
+            <li>
+              <span class="timeline-dot"></span>
+              <span>
+                <span class="timeline-role">Adjuster</span>
+                <span class="timeline-who">wp.adjuster</span>
+                <span class="timeline-when">ended · reassigned</span>
+              </span>
+            </li>
+          </ol>
+          <div class="dialog">
+            <div class="dialog-head">
+              <h2>Upload document</h2>
+              <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Close">×</button>
+            </div>
+            <div class="dialog-body">
+              <p class="quiet">PDF, Word, Excel, images, RTF or ZIP · 25 MB maximum.</p>
+              <div class="file-drop">
+                <svg class="icon"><use href="#i-upload"></use></svg>
+                <strong>report.pdf</strong>
+                <span class="hint">1.2 MB selected</span>
+              </div>
+            </div>
+            <div class="dialog-foot">
+              <button class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              <button class="btn btn-primary btn-sm" type="button">Upload</button>
+            </div>
+          </div>
+        </div>
+        <div class="toast success" style="margin-top: 16px">
+          <svg class="icon icon-sm"><use href="#i-check"></use></svg>
+          <span><strong>Document uploaded</strong> report.pdf is available in the Adjuster Report section.</span>
+        </div>
+      </section>
+
+      <section class="specimen">
+        <div class="specimen-head">
+          <h2>Placement rules</h2>
+          <p>The reason this library exists</p>
+        </div>
+        <div class="type-row">
+          <span class="meta">Workflow</span>
+          <span>One filled primary button for the next action; other safe transitions in “More actions”.</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">Edit</span>
+          <span>Warning button in the case-details header. Never beside a transition.</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">Cancel</span>
+          <span>Danger zone, separate from workflow, with a reason and a final danger confirmation.</span>
+        </div>
+        <div class="type-row">
+          <span class="meta">Colour</span>
+          <span>Pills, action buttons, card headers and data. The page stays Paper white.</span>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

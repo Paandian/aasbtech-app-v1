@@ -29,9 +29,13 @@ export const CasefileSummarySchema = z.object({
   /** Computed from phase + work_state; present so V3 labels and exports stay identical. */
   legacy_stage: z.string().nullable(),
   branch_id: IdSchema.nullable(),
+  branch_name: z.string().nullable(),
   department_id: IdSchema.nullable(),
   file_classification_id: IdSchema.nullable(),
   insurer_id: IdSchema.nullable(),
+  insurer_name: z.string().nullable(),
+  /** Active ADJUSTER assignment, resolved server-side. */
+  adjuster_name: z.string().nullable(),
   claim_no: z.string().nullable(),
   vehicle_no: z.string().nullable(),
   insured_name: z.string().nullable(),
@@ -43,6 +47,109 @@ export const CasefileSummarySchema = z.object({
   updated_at: IsoDateTimeSchema,
 });
 export type CasefileSummary = z.infer<typeof CasefileSummarySchema>;
+
+export const NamedRefSchema = z.object({ id: IdSchema, name: z.string() });
+export type NamedRef = z.infer<typeof NamedRefSchema>;
+
+export const CasefileAssignmentSchema = z.object({
+  id: IdSchema,
+  role_type: z.enum(['BRANCH', 'ADJUSTER', 'EDITOR', 'CLERK']),
+  user_id: IdSchema,
+  user_name: z.string(),
+  branch_id: IdSchema.nullable(),
+  assigned_at: IsoDateTimeSchema,
+  accepted_at: IsoDateTimeSchema.nullable(),
+  ended_at: IsoDateTimeSchema.nullable(),
+  end_reason: z.string().nullable(),
+});
+export type CasefileAssignment = z.infer<typeof CasefileAssignmentSchema>;
+
+/** Money travels as a decimal string so no binary float rounding is introduced between database and browser. */
+export const MoneySchema = z.string().regex(/^-?\d+\.\d{2}$/);
+
+export const CasefileClaimSchema = z.object({
+  adjuster_id: IdSchema,
+  mileage: MoneySchema,
+  additional: MoneySchema,
+  sd_stamps: MoneySchema,
+  medical_report: MoneySchema,
+  police_doc: MoneySchema,
+  jpj_doc: MoneySchema,
+  misc: MoneySchema,
+  typing: MoneySchema,
+  total: MoneySchema,
+});
+export type CasefileClaim = z.infer<typeof CasefileClaimSchema>;
+
+/**
+ * Read-only detail. NRIC values are never returned: the columns hold sealed ciphertext, and the UI only needs to know
+ * that one is on file. Decryption is a separate permission in P5-02.
+ */
+export const CasefileDetailSchema = CasefileSummarySchema.extend({
+  reference_no: z.string().nullable(),
+  branch: NamedRefSchema.nullable(),
+  department: NamedRefSchema.nullable(),
+  file_classification: NamedRefSchema.nullable(),
+  insurer: NamedRefSchema.nullable(),
+  handler: NamedRefSchema.nullable(),
+  state: NamedRefSchema.nullable(),
+  district: NamedRefSchema.nullable(),
+
+  vehicle_model: z.string().nullable(),
+  date_of_loss: BusinessDateSchema.nullable(),
+  time_of_loss: z.string().nullable(),
+  place_of_loss: z.string().nullable(),
+  postcode: z.string().nullable(),
+
+  insured_name: z.string().nullable(),
+  insured_nric_on_file: z.boolean(),
+  insured_phone: z.string().nullable(),
+  insured_email: z.string().nullable(),
+  driver_name: z.string().nullable(),
+  driver_nric_on_file: z.boolean(),
+  driver_phone: z.string().nullable(),
+  driver_email: z.string().nullable(),
+
+  policy_no: z.string().nullable(),
+  cover_from: BusinessDateSchema.nullable(),
+  cover_to: BusinessDateSchema.nullable(),
+  police_report_no: z.string().nullable(),
+  police_report_date: BusinessDateSchema.nullable(),
+
+  solicitor_name: z.string().nullable(),
+  solicitor_phone: z.string().nullable(),
+  solicitor_email: z.string().nullable(),
+  counsel_name: z.string().nullable(),
+  counsel_phone: z.string().nullable(),
+  counsel_email: z.string().nullable(),
+
+  third_party_name: z.string().nullable(),
+  third_party_nric_on_file: z.boolean(),
+  third_party_phone: z.string().nullable(),
+  third_party_email: z.string().nullable(),
+  third_party_vehicle_no: z.string().nullable(),
+  third_party_vehicle_model: z.string().nullable(),
+  third_party_solicitor: z.string().nullable(),
+  third_party_solicitor_email: z.string().nullable(),
+
+  insurer_comment: z.string().nullable(),
+  flag_reason: z.string().nullable(),
+
+  insurer_assigned_at: BusinessDateSchema.nullable(),
+  invoice_no: z.string().nullable(),
+  invoice_total: MoneySchema.nullable(),
+  invoice_fee_note: z.string().nullable(),
+  dispatched_at: BusinessDateSchema.nullable(),
+  cancelled_at: BusinessDateSchema.nullable(),
+  cancelled_by: IdSchema.nullable(),
+  cancel_reason: z.string().nullable(),
+  created_at: IsoDateTimeSchema,
+
+  assignments: z.array(CasefileAssignmentSchema),
+  claim: CasefileClaimSchema.nullable(),
+  document_counts: z.record(z.string(), z.number().int().min(0)),
+});
+export type CasefileDetail = z.infer<typeof CasefileDetailSchema>;
 
 /**
  * `PATCH /casefiles/:id` — fields only. `phase` and `work_state` are deliberately absent: the only workflow write is

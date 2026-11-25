@@ -77,6 +77,17 @@ row for a user without an email was claimed, failed, got `last_error` and a retr
 claimed nothing, and a row forced to `SENDING` was requeued at boot. The continuous worker picked up a new row within one
 five-second poll.
 
+### Phase 5 — read-only casefiles (started 2026-11-25)
+
+| Piece                       | Evidence                                                                                                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/casefiles`     | `apps/api/src/casefiles/{store,routes}.ts`; filters `phase`, `work_state`, `branch_id`, `department_id`, `file_classification_id`, `insurer_id`, `q`, `archived`; sort whitelist; `page`/`page_size` (max 100); unknown filter → 400. Scope comes from the token, never the query. |
+| `GET /api/v1/casefiles/:id` | detail with branch/insurer/classification/state/district names, assignment history with user names, the investigation claim with a computed total, and document counts per section. NRIC ciphertext is never returned — only `*_nric_on_file`.                                     |
+| Tests                       | 22 new (140 API total): scope, archived mapping, search-as-id, sort whitelist, 400/401/404 envelopes.                                                                                                                                                                              |
+
+Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,838 open), real branch/insurer/adjuster names
+resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Screens come next.
+
 ### Web
 
 | Task                  | Evidence                                                                                                                                                                                                        |

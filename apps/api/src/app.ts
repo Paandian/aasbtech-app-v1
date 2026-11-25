@@ -3,6 +3,8 @@ import { pinoHttp } from 'pino-http';
 
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
+import { casefileRouter } from './casefiles/routes.js';
+import { createCasefileStore } from './casefiles/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
 import { healthRouter } from './routes/health.js';
@@ -51,6 +53,9 @@ export function createApp({ prisma, logger, auth }: AppDeps): Express {
 
   // Signed-in account routes: password change, two-factor enrolment.
   app.use('/api/v1/auth', accountRouter(auth));
+
+  // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
+  app.use('/api/v1/casefiles', casefileRouter(createCasefileStore(prisma)));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

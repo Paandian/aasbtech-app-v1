@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
-import type { Document } from '@aasb/contracts';
+import type { AvailableTransition, Document, TransitionRequest } from '@aasb/contracts';
 
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { downloadDocument, listDocuments } from '../api/documents';
+import { listAssignees, listBranches } from '../api/reference';
+import { applyTransition, availableTransitions } from '../api/transitions';
+import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
+import { actionLabel } from '../lib/actions';
 import {
   formatBusinessDate,
   formatBytes,
@@ -112,6 +116,104 @@ const assignments = computed(() =>
     return b.assigned_at.localeCompare(a.assigned_at);
   }),
 );
+
+/* ------------------------------------------------------------------------------------------------ actions */
+
+const queryClient = useQueryClient();
+
+const { data: transitions } = useQuery({
+  queryKey: computed(() => ['casefile', id.value, 'transitions']),
+  queryFn: () => availableTransitions(id.value),
+  enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
+});
+
+const chosen = ref<AvailableTransition | null>(null);
+const comment = ref('');
+const assigneeId = ref<number | ''>('');
+const branchId = ref<number | ''>('');
+const invoiceNo = ref('');
+const invoiceTotal = ref('');
+const invoiceNote = ref('');
+const submitting = ref(false);
+const submitError = ref<string | null>(null);
+
+const needsAssignee = computed(() => chosen.value?.requires_assignee === true && chosen.value.assigns_role !== null);
+const needsBranch = computed(() => chosen.value?.action === 'ASSIGN_BRANCH');
+
+const { data: assignees } = useQuery({
+  queryKey: computed(() => ['assignees', chosen.value?.assigns_role ?? 'NONE']),
+  queryFn: () => listAssignees(chosen.value?.assigns_role ?? 'ADJUSTER'),
+  enabled: needsAssignee,
+});
+
+const { data: branches } = useQuery({
+  queryKey: ['branches'],
+  queryFn: listBranches,
+  enabled: needsBranch,
+});
+
+const canSubmit = computed(() => {
+  const action = chosen.value;
+  if (!action) return false;
+  if (action.requires_comment && comment.value.trim().length === 0) return false;
+  if (action.requires_assignee && assigneeId.value === '') return false;
+  if (action.action === 'ASSIGN_BRANCH' && branchId.value === '') return false;
+  if (action.action === 'INVOICE' && (invoiceNo.value.trim() === '' || invoiceTotal.value.trim() === '')) return false;
+  return true;
+});
+
+function openAction(action: AvailableTransition): void {
+  chosen.value = action;
+  comment.value = '';
+  assigneeId.value = '';
+  branchId.value = detail.value?.branch_id ?? '';
+  invoiceNo.value = '';
+  invoiceTotal.value = '';
+  invoiceNote.value = '';
+  submitError.value = null;
+}
+
+function closeAction(): void {
+  if (submitting.value) return;
+  chosen.value = null;
+}
+
+async function submitAction(): Promise<void> {
+  const action = chosen.value;
+  const record = detail.value;
+  if (!action || !record) return;
+
+  submitting.value = true;
+  submitError.value = null;
+
+  const request: TransitionRequest = { action: action.action, expected_version: record.row_version };
+  if (action.requires_comment) request.comment = comment.value.trim();
+  if (action.requires_assignee && assigneeId.value !== '') {
+    request.assignee_user_id = Number(assigneeId.value);
+  }
+  if (action.action === 'ASSIGN_BRANCH' && branchId.value !== '') {
+    request.branch_id = Number(branchId.value);
+  }
+  if (action.action === 'INVOICE') {
+    request.invoice = {
+      invoice_no: invoiceNo.value.trim(),
+      invoice_total: invoiceTotal.value.trim(),
+      ...(invoiceNote.value.trim() ? { invoice_fee_note: invoiceNote.value.trim() } : {}),
+    };
+  }
+
+  try {
+    await applyTransition(record.id, request, crypto.randomUUID());
+    await queryClient.invalidateQueries({ queryKey: ['casefile', record.id] });
+    await queryClient.invalidateQueries({ queryKey: ['casefiles'] });
+    chosen.value = null;
+  } catch (error) {
+    submitError.value =
+      error instanceof ApiError || error instanceof Error ? error.message : 'Could not apply the action.';
+  } finally {
+    submitting.value = false;
+  }
+}
 </script>
 
 <template>
@@ -146,6 +248,19 @@ const assignments = computed(() =>
         </div>
         <p class="quiet mono">Updated {{ formatTimestamp(detail.updated_at) }}</p>
       </header>
+
+      <div v-if="transitions && transitions.length > 0" class="actions" aria-label="Workflow actions">
+        <button
+          v-for="transition in transitions"
+          :key="transition.action"
+          class="btn btn-secondary btn-sm"
+          :class="{ 'is-danger': transition.action === 'CANCEL' }"
+          type="button"
+          @click="openAction(transition)"
+        >
+          {{ actionLabel(transition.action) }}
+        </button>
+      </div>
 
       <div class="layout">
         <div class="main">
@@ -383,6 +498,70 @@ const assignments = computed(() =>
           </section>
         </aside>
       </div>
+
+      <AppDialog v-if="chosen" :title="actionLabel(chosen.action)" @close="closeAction">
+        <p class="dialog-note">
+          Moves the file to <strong>{{ chosen.to_phase }}</strong> / {{ chosen.to_state }}.
+        </p>
+
+        <label v-if="needsBranch" class="dialog-field">
+          <span class="dialog-label">Branch</span>
+          <select v-model="branchId" class="input">
+            <option value="" disabled>Choose a branch</option>
+            <option v-for="branch in branches ?? []" :key="branch.id" :value="branch.id">
+              {{ branch.code }} — {{ branch.name }}
+            </option>
+          </select>
+        </label>
+
+        <label v-if="needsAssignee" class="dialog-field">
+          <span class="dialog-label">Assign to</span>
+          <select v-model="assigneeId" class="input">
+            <option value="" disabled>Choose a person</option>
+            <option v-for="person in assignees ?? []" :key="person.id" :value="person.id">
+              {{ person.username }} — {{ person.full_name }}
+            </option>
+          </select>
+        </label>
+
+        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
+          <span class="dialog-label">Invoice number</span>
+          <input v-model="invoiceNo" class="input" type="text" autocomplete="off" />
+        </label>
+
+        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
+          <span class="dialog-label">Invoice total</span>
+          <input v-model="invoiceTotal" class="input" type="text" inputmode="decimal" placeholder="1234.56" />
+        </label>
+
+        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
+          <span class="dialog-label">Fee note (optional)</span>
+          <textarea v-model="invoiceNote" class="input input-area" rows="2"></textarea>
+        </label>
+
+        <label v-if="chosen.requires_comment" class="dialog-field">
+          <span class="dialog-label">
+            {{ chosen.action === 'CANCEL' ? 'Reason for cancelling' : 'Remark' }}
+          </span>
+          <textarea v-model="comment" class="input input-area" rows="3" required></textarea>
+        </label>
+
+        <p v-if="submitError" class="dialog-error" role="alert">{{ submitError }}</p>
+
+        <template #footer>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="submitting" @click="closeAction">
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary btn-sm"
+            type="button"
+            :disabled="submitting || !canSubmit"
+            @click="submitAction"
+          >
+            {{ submitting ? 'Applying…' : 'Apply' }}
+          </button>
+        </template>
+      </AppDialog>
     </template>
   </AppShell>
 </template>
@@ -405,6 +584,48 @@ const assignments = computed(() =>
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-24);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+}
+
+.actions .is-danger {
+  color: var(--color-regression-tomato);
+}
+
+.dialog-note {
+  margin: 0;
+  color: var(--color-graphite);
+  font-size: var(--text-ui);
+}
+
+.dialog-field {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.dialog-label {
+  color: var(--color-ash-gray);
+  font-size: var(--text-label);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.input-area {
+  height: auto;
+  min-height: 76px;
+  padding: var(--space-10) var(--space-12);
+  resize: vertical;
+}
+
+.dialog-error {
+  margin: 0;
+  color: var(--color-regression-tomato);
+  font-size: var(--text-date);
 }
 
 .eyebrow {

@@ -62,6 +62,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
         requires_comment: false,
         requires_assignee_role: null,
         requires_assignee: false,
+        assigns_role: null,
       },
     ],
     apply: async (_auth, id) => ({

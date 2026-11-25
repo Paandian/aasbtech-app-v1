@@ -14,6 +14,7 @@ import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
+import { referenceRouter } from './reference/routes.js';
 import { healthRouter } from './routes/health.js';
 import { createDocumentStorage, type DocumentStorage } from './storage/storage.js';
 
@@ -66,6 +67,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
   app.use('/api/v1/casefiles', casefileRouter(createCasefileStore(prisma), createTransitionService(prisma)));
+
+  // Pickers for the assignment dialogs (branches, eligible people).
+  app.use('/api/v1/reference', referenceRouter(prisma));
 
   // Document metadata and downloads. The storage provider is the only thing that knows where bytes live.
   // DOCS_ROOT is written relative to the repository root (e.g. `data/docs`), not to this package's working directory.

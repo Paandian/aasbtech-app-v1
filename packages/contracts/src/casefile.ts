@@ -246,6 +246,8 @@ export const AvailableTransitionSchema = z.object({
   requires_comment: z.boolean(),
   requires_assignee_role: z.string().nullable(),
   requires_assignee: z.boolean(),
+  /** The assignment role this action creates, so the dialog knows whom to list. */
+  assigns_role: z.enum(['BRANCH', 'ADJUSTER', 'EDITOR', 'CLERK']).nullable(),
 });
 export type AvailableTransition = z.infer<typeof AvailableTransitionSchema>;
 

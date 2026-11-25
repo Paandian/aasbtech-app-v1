@@ -4,6 +4,7 @@ import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
 import { decideTransition, kualaLumpurDate } from './transition-rules.js';
+import { ASSIGNMENT_ROLE_BY_ACTION } from './transition-rules.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -62,6 +63,7 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           requires_comment: row.requires_comment,
           requires_assignee_role: row.requires_assignee_role,
           requires_assignee: row.action_code.startsWith('ASSIGN_') || row.action_code === 'BRANCH_ACCEPT',
+          assigns_role: ASSIGNMENT_ROLE_BY_ACTION[row.action_code as AvailableTransition['action']] ?? null,
         }));
     },
 

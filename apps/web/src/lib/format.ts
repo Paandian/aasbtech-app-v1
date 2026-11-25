@@ -3,9 +3,6 @@
  * cannot shift a day when the browser is in another time zone. Timestamps are real instants and render in Kuala Lumpur.
  */
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** The 18 legacy stage labels, unchanged so screens read like V3. */
 const STAGE_LABELS: Record<string, string> = {
   NEW: 'New',
   PEND: 'Pending Documents',
@@ -41,20 +38,31 @@ export function stageTone(code: string | null): StageTone {
   return 'open';
 }
 
+/** Business dates render as `DD/MM/YYYY`, the format the client uses. Never through `Date`, so no day shift. */
 export function formatBusinessDate(value: string | null): string {
   if (!value) return '—';
   const [year, month, day] = value.split('-');
   if (!year || !month || !day) return value;
-  return `${String(Number(day))} ${MONTHS[Number(month) - 1] ?? month} ${year}`;
+  return `${day}/${month}/${year}`;
 }
 
+/** Timestamps render as `DD/MM/YYYY HH:mm` in Kuala Lumpur (UTC+8, no daylight saving). */
 export function formatTimestamp(value: string | null): string {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('en-MY', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kuala_Lumpur',
-  }).format(new Date(value));
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value));
+
+  const part = (type: string): string => parts.find((item) => item.type === type)?.value ?? '';
+
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
 }
 
 /** Money arrives as a decimal string; format it without ever turning it into a float first. */

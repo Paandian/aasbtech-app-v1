@@ -79,9 +79,17 @@ describe('buildCasefileWhere', () => {
       branch_id: 7,
       insurer_id: 9,
     });
-    expect(where.phase).toBe('INVESTIGATION');
+    expect(where.phase).toEqual({ in: ['INVESTIGATION'] });
     expect(where.branch_id).toBe(7n);
     expect(where.insurer_id).toBe(9n);
+  });
+
+  it('accepts several phases at once', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), {
+      ...base,
+      phase: ['INTAKE', 'INVESTIGATION'],
+    });
+    expect(where.phase).toEqual({ in: ['INTAKE', 'INVESTIGATION'] });
   });
 });
 

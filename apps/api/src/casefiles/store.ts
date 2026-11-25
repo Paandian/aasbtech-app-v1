@@ -28,6 +28,21 @@ const timeOnly = (value: Date | null): string | null => (value ? value.toISOStri
 
 const SORTABLE = new Set(['id', 'received_at', 'invoiced_at', 'closed_at', 'updated_at', 'phase']);
 
+/**
+ * The client-facing reference, exactly as V3 formatted it (`CaseDetail.vue`: `AA/{deptName}/{subRefCode}/{id}/{year}/{brCode}`).
+ * The year is the creation year in Kuala Lumpur, not UTC — a file created on 1 January at 00:30 +08 is "26", not "25".
+ */
+function buildReference(parts: {
+  id: bigint;
+  created_at: Date;
+  departmentName: string | null;
+  classificationCode: string | null;
+  branchCode: string | null;
+}): string {
+  const year = String(new Date(parts.created_at.getTime() + 8 * 3600_000).getUTCFullYear()).slice(-2);
+  return `AA/${parts.departmentName ?? ''}/${parts.classificationCode ?? ''}/${String(parts.id)}/${year}/${parts.branchCode ?? ''}`;
+}
+
 export function assertCanReadCasefiles(auth: AuthContext): void {
   if (!auth.permissions.some((permission) => permission.startsWith('casefile.read.'))) {
     throw AppError.forbidden('You do not have access to casefiles');
@@ -43,7 +58,10 @@ export function buildCasefileWhere(auth: AuthContext, query: CasefileListQuery):
     ...casefileWhere(scope, auth.user_id),
   };
 
-  if (query.phase) where.phase = query.phase;
+  if (query.phase !== undefined) {
+    const phases = Array.isArray(query.phase) ? query.phase : [query.phase];
+    if (phases.length > 0) where.phase = { in: phases };
+  }
   if (query.work_state) where.work_state = query.work_state;
   if (query.branch_id) where.branch_id = BigInt(query.branch_id);
   if (query.department_id) where.department_id = BigInt(query.department_id);
@@ -109,6 +127,7 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
           take: query.page_size,
           select: {
             id: true,
+            created_at: true,
             phase: true,
             work_state: true,
             branch_id: true,
@@ -124,7 +143,9 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
             is_flagged: true,
             row_version: true,
             updated_at: true,
-            branch: { select: { name: true } },
+            branch: { select: { name: true, code: true } },
+            department: { select: { name: true } },
+            file_classification: { select: { code: true } },
             insurer: { select: { name: true } },
             assignments: {
               where: { role_type: 'ADJUSTER', ended_at: null },
@@ -146,6 +167,13 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       return {
         data: rows.map((row) => ({
           id: Number(row.id),
+          reference: buildReference({
+            id: row.id,
+            created_at: row.created_at,
+            departmentName: row.department?.name ?? null,
+            classificationCode: row.file_classification?.code ?? null,
+            branchCode: row.branch?.code ?? null,
+          }),
           phase: row.phase as CasefileSummary['phase'],
           work_state: row.work_state as CasefileSummary['work_state'],
           legacy_stage: legacyStageFor(row.phase, row.work_state),
@@ -244,9 +272,9 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
           created_at: true,
           updated_at: true,
           row_version: true,
-          branch: { select: { id: true, name: true } },
+          branch: { select: { id: true, name: true, code: true } },
           department: { select: { id: true, name: true } },
-          file_classification: { select: { id: true, description: true } },
+          file_classification: { select: { id: true, code: true, description: true } },
           insurer: { select: { id: true, name: true } },
           handler: { select: { id: true, name: true } },
           state: { select: { id: true, name: true } },
@@ -326,6 +354,13 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
 
       return {
         id: Number(row.id),
+        reference: buildReference({
+          id: row.id,
+          created_at: row.created_at,
+          departmentName: row.department?.name ?? null,
+          classificationCode: row.file_classification?.code ?? null,
+          branchCode: row.branch?.code ?? null,
+        }),
         phase: row.phase as CasefileDetail['phase'],
         work_state: row.work_state as CasefileDetail['work_state'],
         legacy_stage: legacyStageFor(row.phase, row.work_state),

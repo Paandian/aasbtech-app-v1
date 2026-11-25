@@ -85,7 +85,7 @@ const assignments = computed(() =>
     <template v-else-if="detail">
       <header class="head">
         <div>
-          <p class="eyebrow mono">AASB Ref {{ detail.id }}</p>
+          <p class="eyebrow mono">AASB Ref · {{ detail.reference }}</p>
           <h1>{{ detail.insured_name ?? 'Unnamed file' }}</h1>
           <p class="meta">
             <span class="stage" :class="`is-${stageTone(detail.legacy_stage)}`">{{
@@ -116,7 +116,7 @@ const assignments = computed(() =>
               <div>
                 <dt>Vehicle</dt>
                 <dd>
-                  {{ detail.vehicle_no ?? '—'
+                  {{ detail.vehicle_no?.toUpperCase() ?? '—'
                   }}<span v-if="detail.vehicle_model" class="quiet"> · {{ detail.vehicle_model }}</span>
                 </dd>
               </div>
@@ -184,7 +184,9 @@ const assignments = computed(() =>
                 <dd>
                   {{ detail.third_party_name ?? '—' }}
                   <span v-if="detail.third_party_nric_on_file" class="quiet"> · NRIC on file</span>
-                  <span v-if="detail.third_party_vehicle_no" class="quiet"> · {{ detail.third_party_vehicle_no }}</span>
+                  <span v-if="detail.third_party_vehicle_no" class="quiet">
+                    · {{ detail.third_party_vehicle_no?.toUpperCase() }}</span
+                  >
                 </dd>
               </div>
               <div>

@@ -6,7 +6,7 @@ import { CaseActionCodeSchema, PhaseCodeSchema, WorkStateCodeSchema } from './wo
 /** Offset filters for `GET /casefiles`. Strict, so an unknown filter is a 400 rather than a silent full scan. */
 export const CasefileListQuerySchema = z.strictObject({
   ...PageQuerySchema.shape,
-  phase: PhaseCodeSchema.optional(),
+  phase: z.union([PhaseCodeSchema, z.array(PhaseCodeSchema)]).optional(),
   work_state: WorkStateCodeSchema.optional(),
   branch_id: IdSchema.optional(),
   department_id: IdSchema.optional(),
@@ -24,6 +24,12 @@ export type CasefileListQuery = z.infer<typeof CasefileListQuerySchema>;
 /** Row shape for lists. Named ids travel as ids; the client resolves labels from its reference-data cache. */
 export const CasefileSummarySchema = z.object({
   id: IdSchema,
+  /**
+   * The client-facing AASB reference, e.g. `AA/TPBI/BI/236982/26/KL`. Built server-side from the same parts V3 used
+   * (department name, classification code, id, two-digit creation year in Kuala Lumpur, branch code), so every consumer
+   * shows the same string.
+   */
+  reference: z.string(),
   phase: PhaseCodeSchema,
   work_state: WorkStateCodeSchema,
   /** Computed from phase + work_state; present so V3 labels and exports stay identical. */

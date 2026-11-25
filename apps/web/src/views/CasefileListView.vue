@@ -17,7 +17,7 @@ const router = useRouter();
 
 const searchInput = ref('');
 const search = ref('');
-const phase = ref<PhaseCode | ''>('');
+const phases = ref<PhaseCode[]>([]);
 const archived = ref(false);
 const page = ref(1);
 
@@ -30,14 +30,23 @@ watch(searchInput, (value) => {
   }, 250);
 });
 
-watch([phase, archived], () => {
+watch([phases, archived], () => {
   page.value = 1;
+});
+
+const phaseLabel = computed(() => {
+  if (phases.value.length === 0) return 'All phases';
+  if (phases.value.length === 1) {
+    const code = phases.value[0];
+    return PHASES.find((item) => item.code === code)?.name_en ?? String(code);
+  }
+  return `${String(phases.value.length)} phases`;
 });
 
 const filters = computed<CasefileFilters>(() => {
   const value: CasefileFilters = { page: page.value, page_size: PAGE_SIZE };
   if (search.value) value.q = search.value;
-  if (phase.value) value.phase = phase.value;
+  if (phases.value.length > 0) value.phase = [...phases.value];
   if (archived.value) value.archived = true;
   return value;
 });
@@ -90,129 +99,142 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
       </button>
     </div>
 
-    <section class="window" aria-labelledby="queue-title">
-      <header class="window-head">
-        <h2 id="queue-title">All casefiles</h2>
-        <div class="filters">
-          <label class="search">
-            <span class="visually-hidden">Search claim no, vehicle or insured</span>
-            <input
-              v-model="searchInput"
-              class="input input-search"
-              type="search"
-              placeholder="Claim no, vehicle, insured, ref…"
-              autocomplete="off"
-            />
-          </label>
+    <div class="stage">
+      <section class="window" aria-labelledby="queue-title">
+        <header class="window-head">
+          <h2 id="queue-title">All casefiles</h2>
+          <div class="filters">
+            <label class="search">
+              <span class="visually-hidden">Search claim no, vehicle or insured</span>
+              <input
+                v-model="searchInput"
+                class="input input-search"
+                type="search"
+                placeholder="Claim no, vehicle, insured, ref…"
+                autocomplete="off"
+              />
+            </label>
 
-          <label class="select">
-            <span class="visually-hidden">Phase</span>
-            <select v-model="phase" class="input">
-              <option value="">All phases</option>
-              <option v-for="item in PHASES" :key="item.code" :value="item.code">{{ item.name_en }}</option>
-            </select>
-          </label>
+            <label class="select">
+              <span class="visually-hidden">Phase</span>
+              <details class="menu">
+                <summary class="input menu-summary">
+                  {{ phaseLabel }}
+                  <span class="caret" aria-hidden="true">▾</span>
+                </summary>
+                <div class="menu-panel">
+                  <label v-for="item in PHASES" :key="item.code" class="menu-item">
+                    <input v-model="phases" type="checkbox" :value="item.code" />
+                    <span>{{ item.name_en }}</span>
+                  </label>
+                  <button v-if="phases.length > 0" class="btn-link menu-clear" type="button" @click="phases = []">
+                    Clear phases
+                  </button>
+                </div>
+              </details>
+            </label>
 
-          <label class="toggle">
-            <input v-model="archived" type="checkbox" />
-            <span>Archive</span>
-          </label>
+            <label class="toggle">
+              <input v-model="archived" type="checkbox" />
+              <span>Archive</span>
+            </label>
+          </div>
+        </header>
+
+        <div v-if="isError" class="state state-error" role="alert">
+          <p>{{ errorMessage }}</p>
+          <button class="btn btn-secondary btn-sm" type="button" @click="refetch()">Try again</button>
         </div>
-      </header>
 
-      <div v-if="isError" class="state state-error" role="alert">
-        <p>{{ errorMessage }}</p>
-        <button class="btn btn-secondary btn-sm" type="button" @click="refetch()">Try again</button>
-      </div>
+        <div v-else class="table-wrap" :class="{ 'is-busy': isFetching }">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Ref</th>
+                <th scope="col">Insured</th>
+                <th scope="col">Insurer / branch</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Adjuster</th>
+                <th scope="col">Received</th>
+                <th scope="col">Updated</th>
+              </tr>
+            </thead>
 
-      <div v-else class="table-wrap" :class="{ 'is-busy': isFetching }">
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">Ref</th>
-              <th scope="col">Insured</th>
-              <th scope="col">Insurer / branch</th>
-              <th scope="col">Stage</th>
-              <th scope="col">Adjuster</th>
-              <th scope="col">Received</th>
-              <th scope="col">Updated</th>
-            </tr>
-          </thead>
+            <tbody v-if="isPending">
+              <tr v-for="row in 8" :key="row" class="skeleton">
+                <td><span class="bar w-40"></span></td>
+                <td><span class="bar w-80"></span></td>
+                <td><span class="bar w-70"></span></td>
+                <td><span class="bar w-50"></span></td>
+                <td><span class="bar w-60"></span></td>
+                <td><span class="bar w-50"></span></td>
+                <td><span class="bar w-50"></span></td>
+              </tr>
+            </tbody>
 
-          <tbody v-if="isPending">
-            <tr v-for="row in 8" :key="row" class="skeleton">
-              <td><span class="bar w-40"></span></td>
-              <td><span class="bar w-80"></span></td>
-              <td><span class="bar w-70"></span></td>
-              <td><span class="bar w-50"></span></td>
-              <td><span class="bar w-60"></span></td>
-              <td><span class="bar w-50"></span></td>
-              <td><span class="bar w-50"></span></td>
-            </tr>
-          </tbody>
+            <tbody v-else-if="rows.length === 0">
+              <tr>
+                <td colspan="7" class="empty">
+                  No casefiles match these filters.
+                  <button
+                    v-if="search || phases.length > 0 || archived"
+                    class="btn-link"
+                    type="button"
+                    @click="
+                      searchInput = '';
+                      search = '';
+                      phases = [];
+                      archived = false;
+                    "
+                  >
+                    Clear filters
+                  </button>
+                </td>
+              </tr>
+            </tbody>
 
-          <tbody v-else-if="rows.length === 0">
-            <tr>
-              <td colspan="7" class="empty">
-                No casefiles match these filters.
-                <button
-                  v-if="search || phase || archived"
-                  class="btn-link"
-                  type="button"
-                  @click="
-                    searchInput = '';
-                    search = '';
-                    phase = '';
-                    archived = false;
-                  "
-                >
-                  Clear filters
-                </button>
-              </td>
-            </tr>
-          </tbody>
-
-          <tbody v-else>
-            <tr v-for="row in rows" :key="row.id" class="row" @click="open(row.id)">
-              <td class="cell-ref">
-                <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
-                  {{ row.id }}
-                </RouterLink>
-                <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
-              </td>
-              <td>
-                <span class="primary">{{ row.insured_name ?? '—' }}</span>
-                <span v-if="row.vehicle_no" class="secondary mono">{{ row.vehicle_no }}</span>
-              </td>
-              <td>
-                <span class="primary">{{ row.insurer_name ?? '—' }}</span>
-                <span class="secondary">{{ row.branch_name ?? '—' }}</span>
-              </td>
-              <td>
-                <span class="stage" :class="`is-${stageTone(row.legacy_stage)}`">{{
-                  stageLabel(row.legacy_stage)
-                }}</span>
-              </td>
-              <td>{{ row.adjuster_name ?? '—' }}</td>
-              <td class="nowrap">{{ formatBusinessDate(row.received_at) }}</td>
-              <td class="nowrap quiet">{{ formatTimestamp(row.updated_at) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <footer class="window-foot">
-        <span class="quiet mono">
-          {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
-        </span>
-        <div class="pager">
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="page -= 1">
-            Previous
-          </button>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="page += 1">Next</button>
+            <tbody v-else>
+              <tr v-for="row in rows" :key="row.id" class="row" @click="open(row.id)">
+                <td class="cell-ref">
+                  <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
+                    {{ row.reference }}
+                  </RouterLink>
+                  <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
+                </td>
+                <td>
+                  <span class="primary">{{ row.insured_name ?? '—' }}</span>
+                  <span v-if="row.vehicle_no" class="secondary mono">{{ row.vehicle_no.toUpperCase() }}</span>
+                </td>
+                <td>
+                  <span class="primary">{{ row.insurer_name ?? '—' }}</span>
+                  <span class="secondary">{{ row.branch_name ?? '—' }}</span>
+                </td>
+                <td>
+                  <span class="stage" :class="`is-${stageTone(row.legacy_stage)}`">{{
+                    stageLabel(row.legacy_stage)
+                  }}</span>
+                </td>
+                <td>{{ row.adjuster_name ?? '—' }}</td>
+                <td class="nowrap">{{ formatBusinessDate(row.received_at) }}</td>
+                <td class="nowrap quiet">{{ formatTimestamp(row.updated_at) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </footer>
-    </section>
+
+        <footer class="window-foot">
+          <span class="quiet mono">
+            {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
+          </span>
+          <div class="pager">
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="page -= 1">
+              Previous
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="page += 1">Next</button>
+          </div>
+        </footer>
+      </section>
+    </div>
   </AppShell>
 </template>
 
@@ -242,14 +264,30 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   font-size: var(--text-ui);
 }
 
-.window {
-  overflow: hidden;
+.stage {
+  position: relative;
   margin-top: var(--space-32);
+}
+
+.stage::before {
+  position: absolute;
+  z-index: 0;
+  inset: -40px 16% auto 2%;
+  height: 200px;
+  background: var(--gradient-aurora);
+  filter: blur(90px);
+  opacity: 0.22;
+  pointer-events: none;
+  content: '';
+}
+
+.window {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-paper);
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-product-window);
 }
 
 .window-head {
@@ -283,6 +321,66 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 .select .input {
   height: 32px;
   padding-right: var(--space-8);
+}
+
+.menu {
+  position: relative;
+}
+
+.menu-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 32px;
+  padding: 0 var(--space-10);
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.menu-summary::-webkit-details-marker {
+  display: none;
+}
+
+.caret {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 240px;
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-8);
+  border-radius: var(--radius-inner);
+  background: var(--color-paper);
+  box-shadow: var(--shadow-product-window);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 6px 8px;
+  border-radius: var(--radius-nav);
+  color: var(--color-graphite);
+  font-size: var(--text-nav);
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--color-mist-panel);
+  color: var(--color-ink);
+}
+
+.menu-clear {
+  margin-top: var(--space-6);
+  padding: 6px 8px;
+  font-size: var(--text-date);
 }
 
 .toggle {

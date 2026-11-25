@@ -9,18 +9,21 @@ export type CasefilePage = {
 
 export type CasefileFilters = {
   q?: string;
-  phase?: PhaseCode;
+  phase?: PhaseCode | PhaseCode[];
   archived?: boolean;
   page?: number;
   page_size?: number;
 };
 
-/** The API rejects unknown filters, so only send keys that exist. */
+/** The API rejects unknown filters, so only send keys that exist. Repeated `phase` becomes an array on the server. */
 export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
   const params = new URLSearchParams();
 
   if (filters.q) params.set('q', filters.q);
-  if (filters.phase) params.set('phase', filters.phase);
+  if (filters.phase !== undefined) {
+    const list = Array.isArray(filters.phase) ? filters.phase : [filters.phase];
+    for (const value of list) params.append('phase', value);
+  }
   if (filters.archived !== undefined) params.set('archived', String(filters.archived));
   if (filters.page) params.set('page', String(filters.page));
   if (filters.page_size) params.set('page_size', String(filters.page_size));

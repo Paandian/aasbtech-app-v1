@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { formatBusinessDate, formatMoney, formatQuantity, formatTimestamp, stageLabel, stageTone } from './format';
 
 describe('formatBusinessDate', () => {
-  it('formats a date by string, without time zone conversion', () => {
-    expect(formatBusinessDate('2026-01-02')).toBe('2 Jan 2026');
-    expect(formatBusinessDate('2024-12-31')).toBe('31 Dec 2024');
+  it('formats a date as DD/MM/YYYY by string, without time zone conversion', () => {
+    expect(formatBusinessDate('2023-06-15')).toBe('15/06/2023');
+    expect(formatBusinessDate('2024-12-31')).toBe('31/12/2024');
   });
 
   it('renders a missing date as an em dash', () => {
@@ -25,10 +25,13 @@ describe('formatMoney', () => {
 });
 
 describe('formatTimestamp', () => {
-  it('renders a UTC instant in Kuala Lumpur', () => {
-    const value = formatTimestamp('2026-01-02T03:04:05.000Z');
-    expect(value).toContain('Jan 2026');
-    expect(value).toContain('11:04');
+  it('renders a UTC instant as DD/MM/YYYY HH:mm in Kuala Lumpur', () => {
+    expect(formatTimestamp('2026-01-02T03:04:05.000Z')).toBe('02/01/2026 11:04');
+  });
+
+  it('shifts the day correctly near midnight', () => {
+    // 23:30 UTC on 1 Jan is 07:30 on 2 Jan in Kuala Lumpur.
+    expect(formatTimestamp('2026-01-01T23:30:00.000Z')).toBe('02/01/2026 07:30');
   });
 });
 

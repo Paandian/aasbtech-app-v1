@@ -21,6 +21,7 @@ const auth: AuthContext = {
 
 const summary: CasefileSummary = {
   id: 12345,
+  reference: 'AA/TPBI/BI/12345/26/KL',
   phase: 'INVESTIGATION',
   work_state: 'IN_PROGRESS',
   legacy_stage: 'INVE',

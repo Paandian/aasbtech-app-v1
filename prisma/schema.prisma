@@ -244,7 +244,6 @@ model Branch {
   deleted_at DateTime? @db.DateTime(3)
 
   tenant       Tenant               @relation(fields: [tenant_id], references: [id])
-  districts    District[]
   user_branches UserBranch[]
   casefiles    Casefile[]
   assignments  CasefileAssignment[]
@@ -303,26 +302,29 @@ model State {
   updated_at DateTime @updatedAt @db.DateTime(3)
 
   tenant    Tenant     @relation(fields: [tenant_id], references: [id])
+  districts District[]
   casefiles Casefile[]
 
   @@unique([tenant_id, code])
   @@map("state")
 }
 
-/// V3 "regions". The UI calls them districts; the data confirms they belong to a branch.
+/// V3 `regions`. The legacy column is called `branchId` but holds a **state** id — every Johor district sits under
+/// state 1, and casefiles use branches 2..14. Districts belong to a state; the firm's branches are separate and appear in
+/// the AASB reference.
 model District {
   id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
-  branch_id  BigInt   @db.UnsignedBigInt
+  state_id   BigInt   @db.UnsignedBigInt
   code       String   @db.VarChar(32)
   name       String   @db.VarChar(120)
   is_active  Boolean  @default(true)
   created_at DateTime @default(now()) @db.DateTime(3)
   updated_at DateTime @updatedAt @db.DateTime(3)
 
-  branch    Branch     @relation(fields: [branch_id], references: [id])
+  state     State      @relation(fields: [state_id], references: [id])
   casefiles Casefile[]
 
-  @@unique([branch_id, code])
+  @@unique([state_id, code])
   @@map("district")
 }
 

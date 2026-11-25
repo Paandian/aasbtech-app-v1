@@ -116,7 +116,7 @@ export function referenceRouter(prisma: PrismaClient): Router {
       prisma.district.findMany({
         where: { is_active: true },
         orderBy: { name: 'asc' },
-        select: { id: true, branch_id: true, name: true },
+        select: { id: true, state_id: true, name: true },
       }),
     ]);
 
@@ -135,7 +135,7 @@ export function referenceRouter(prisma: PrismaClient): Router {
         insurers: insurers.map((row) => ({ id: id(row.id), name: row.name })),
         handlers: handlers.map((row) => ({ id: id(row.id), insurer_id: id(row.insurer_id), name: row.name })),
         states: states.map((row) => ({ id: id(row.id), name: row.name })),
-        districts: districts.map((row) => ({ id: id(row.id), branch_id: id(row.branch_id), name: row.name })),
+        districts: districts.map((row) => ({ id: id(row.id), state_id: id(row.state_id), name: row.name })),
       },
     });
   });

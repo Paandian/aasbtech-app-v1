@@ -28,8 +28,6 @@ export async function runGates(
   const sourceBranches = await count(`SELECT COUNT(*) AS value FROM ${source('branches')}`);
   const missingBranches = await count(
     `SELECT COUNT(*) AS value FROM (
-       SELECT branchId AS branch_id FROM ${source('regions')} WHERE branchId IS NOT NULL
-       UNION
        SELECT branch AS branch_id FROM ${source('casefiles')} WHERE branch IS NOT NULL
        UNION
        SELECT brId AS branch_id FROM ${source('user_branches')}

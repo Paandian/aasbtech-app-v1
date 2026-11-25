@@ -571,3 +571,22 @@ behaviour, the matrix is the business rule; neither was enforced server-side, so
 
 **Cost to reverse.** One line in the seeded `clerk` bundle if clerks should lose the ability; the permission check and the
 scope resolver are unaffected.
+
+---
+
+## 32. A district belongs to a state; the SRS's `branchId` claim is wrong
+
+**Decision.** `district.state_id` is a foreign key to `state`. The ETL maps `regions.branchId` → `state_id`, and regions no
+longer contribute to branch-placeholder detection. The edit dialog filters Area of loss by State.
+
+**Why.** Every one of the 155 districts resolves to one of the 15 states — Johor's 15 districts (Batu Pahat, Kluang,
+Mersing…) sit under `state.id = 1` — while casefiles use branches 2..14. V3's own dialog compares
+`region.branchId === stateOfLoss` (`assignBranch.vue#L416-L420`), which is only coherent if `branchId` is a state id. The
+SRS (`01-data-dictionary.md` "regions", `02-er-model.md`) asserts the opposite; that is a specification defect, and the
+V4 ETL inherited it.
+
+**What it fixes.** The previous mapping created two phantom branches (ids 1 and 15) from region values, so the branch
+master had 15 rows for 13 real branches. After the correction: 13 branches, 155 districts, all with a state, and 15
+districts in Johor.
+
+**Cost to reverse.** One migration and an ETL re-run; nothing else reads the old column.

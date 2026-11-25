@@ -13,13 +13,11 @@ export async function loadReferenceData(connection: EtlConnection, config: EtlCo
   const offset = config.sourceOffset;
   const params: SqlValue[] = [tenantId, offset, offset];
 
-  // Any branch id referenced by districts, casefiles or user links but absent from `branches` gets a labelled
-  // placeholder. V3 has 1 and 15; both are test/legacy branches.
+  // Any branch id referenced by casefiles or user links but absent from `branches` gets a labelled placeholder.
+  // Districts are deliberately not in this union: their legacy `branchId` holds a STATE id, not a branch id.
   const missingBranches = (await connection.query<Array<{ value: number | bigint }>>(
     `SELECT DISTINCT x.branch_id AS value
      FROM (
-       SELECT branchId AS branch_id FROM ${source('regions')} WHERE branchId IS NOT NULL
-       UNION
        SELECT branch AS branch_id FROM ${source('casefiles')} WHERE branch IS NOT NULL
        UNION
        SELECT brId AS branch_id FROM ${source('user_branches')}
@@ -40,7 +38,7 @@ export async function loadReferenceData(connection: EtlConnection, config: EtlCo
       sourceTable: 'branches',
       sourceId: String(id),
       code: 'MISSING_REFERENCE',
-      detail: `Branch ${String(id)} is referenced by districts/casefiles but absent from branches. Placeholder created.`,
+      detail: `Branch ${String(id)} is referenced by a casefile or a user branch link but absent from branches. Placeholder created.`,
       decision: 'TEST_DATA',
     });
   }
@@ -99,7 +97,7 @@ export async function loadReferenceData(connection: EtlConnection, config: EtlCo
   );
 
   await connection.query(
-    `INSERT INTO ${target('district')} (id, branch_id, code, name, is_active, created_at, updated_at)
+    `INSERT INTO ${target('district')} (id, state_id, code, name, is_active, created_at, updated_at)
      SELECT r.id, COALESCE(r.branchId, 1),
             CASE WHEN r.regionCode IS NULL OR r.regionCode = ''
                       OR COUNT(*) OVER (PARTITION BY r.branchId, r.regionCode) > 1

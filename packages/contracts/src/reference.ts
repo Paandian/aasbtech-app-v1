@@ -35,6 +35,6 @@ export const MasterReferenceSchema = z.object({
   insurers: z.array(z.object({ id: IdSchema, name: z.string() })),
   handlers: z.array(z.object({ id: IdSchema, insurer_id: IdSchema, name: z.string() })),
   states: z.array(z.object({ id: IdSchema, name: z.string() })),
-  districts: z.array(z.object({ id: IdSchema, branch_id: IdSchema, name: z.string() })),
+  districts: z.array(z.object({ id: IdSchema, state_id: IdSchema, name: z.string() })),
 });
 export type MasterReference = z.infer<typeof MasterReferenceSchema>;

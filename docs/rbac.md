@@ -81,10 +81,11 @@ not editable.
    NULL, so the dialog still asks for someone. The fix is a nullable user for `BRANCH` rows; then the dialog becomes the V3
    field set (department, classification, branch, insurer, handler, reference, dates, vehicle, state/district, insured,
    comment).
-2. **Area of loss is not state-dependent in the data.** V3's `assignBranch.vue#L416-L420` filters regions by
-   `region.branchId === stateOfLoss` — comparing a branch id with a state id. `regions` are keyed to branches
-   (`srs/01-data-dictionary.md`, "regions"), so there is no district→state relationship to filter on. Choose: filter areas
-   by **branch** (what the data supports), or supply a district→state mapping the client maintains.
+2. **Area of loss is state-dependent — and V3's column name lies.** `regions.branchId` holds a **state** id: all 155
+   districts resolve to the 15 states (every Johor district sits under state 1), while casefiles use branches 2..14. V3's
+   filter (`assignBranch.vue#L416-L420`, `region.branchId === stateOfLoss`) is therefore correct, and the SRS statement
+   "keyed to branchId, not to states" is wrong. V4 now models `district.state_id` with a foreign key to `state`; the edit
+   dialog filters Area of loss by State. The ETL no longer creates two phantom branches from region ids. **Resolved.**
 3. **Flag model.** V3 has three values (Genuine 1, Suspected Fraud 2, Fraud 3); V4 stores `is_flagged` + a reason string and
    cannot show "Genuine". A `flag` code should replace it.
 4. **Account and Director** have no workflow capability; confirm that is still intended.

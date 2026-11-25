@@ -54,7 +54,7 @@ const handlers = computed(() =>
 );
 
 const districts = computed(() =>
-  (master.value?.districts ?? []).filter((row) => branchId.value === '' || row.branch_id === branchId.value),
+  stateId.value === '' ? [] : (master.value?.districts ?? []).filter((row) => row.state_id === stateId.value),
 );
 
 /** Only send what actually changed, so the audit event names real edits. */
@@ -117,6 +117,11 @@ async function save(): Promise<void> {
 /** Changing the department invalidates a classification that belongs to the old one. */
 function onDepartmentChange(): void {
   if (!classifications.value.some((row) => row.id === classificationId.value)) classificationId.value = '';
+}
+
+/** Changing the state invalidates an area that belongs to the old one. */
+function onStateChange(): void {
+  if (!districts.value.some((row) => row.id === districtId.value)) districtId.value = '';
 }
 </script>
 
@@ -192,7 +197,7 @@ function onDepartmentChange(): void {
 
       <label class="field">
         <span class="field-label">State</span>
-        <select v-model="stateId" class="input">
+        <select v-model="stateId" class="input" @change="onStateChange">
           <option value="">—</option>
           <option v-for="row in master?.states ?? []" :key="row.id" :value="row.id">{{ row.name }}</option>
         </select>
@@ -200,10 +205,11 @@ function onDepartmentChange(): void {
 
       <label class="field">
         <span class="field-label">Area of loss</span>
-        <select v-model="districtId" class="input">
+        <select v-model="districtId" class="input" :disabled="stateId === ''">
           <option value="">—</option>
           <option v-for="row in districts" :key="row.id" :value="row.id">{{ row.name }}</option>
         </select>
+        <span v-if="stateId === ''" class="field-hint">Choose a state first</span>
       </label>
 
       <label class="field">

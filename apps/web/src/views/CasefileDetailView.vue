@@ -6,17 +6,21 @@ import { RouterLink, useRoute } from 'vue-router';
 
 import type {
   AvailableTransition,
+  CasefileComment,
   Document,
   DocumentSectionCode,
   TransitionClaim,
   TransitionRequest,
 } from '@aasb/contracts';
 
+import { listActivity } from '../api/activity';
 import { getCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
+import { createComment, deleteComment, listComments } from '../api/comments';
 import { deleteDocument, downloadDocument, listDocuments, uploadDocument } from '../api/documents';
 import { listAssignees, listBranches, listDocumentTypes } from '../api/reference';
 import { applyTransition, availableTransitions } from '../api/transitions';
+import ActivityFeed from '../components/ActivityFeed.vue';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
@@ -72,6 +76,34 @@ const { data: files, isPending: filesPending } = useQuery({
   queryKey: computed(() => ['casefile', id.value, 'documents']),
   queryFn: () => listDocuments(id.value),
   enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
+});
+
+const {
+  data: comments,
+  isPending: commentsPending,
+  isError: commentsError,
+} = useQuery({
+  queryKey: computed(() => ['casefile', id.value, 'comments']),
+  queryFn: () => listComments(id.value),
+  enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
+});
+
+const activityOpen = ref(false);
+
+const {
+  data: recentActivity,
+  isPending: activityPending,
+  isError: activityError,
+} = useQuery({
+  queryKey: computed(() => ['casefile', id.value, 'activity']),
+  queryFn: () => listActivity(id.value, 6),
+  enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
+});
+
+const { data: allActivity, isPending: allActivityPending } = useQuery({
+  queryKey: computed(() => ['casefile', id.value, 'activity', 'all']),
+  queryFn: () => listActivity(id.value, 100),
+  enabled: computed(() => activityOpen.value && Number.isSafeInteger(id.value) && id.value > 0),
 });
 
 const DOCUMENT_SECTIONS = [
@@ -362,6 +394,68 @@ const editing = ref(false);
 const headMenu = ref<HTMLDetailsElement | null>(null);
 
 useDismissableDetails(headMenu);
+
+const canManageComments = computed(() => auth.hasPermission('casefile.update'));
+const canViewAllActivity = computed(() => auth.hasPermission('admin.audit'));
+
+const commentBody = ref('');
+const commentSubmitting = ref(false);
+const commentError = ref<string | null>(null);
+const commentToDelete = ref<CasefileComment | null>(null);
+const commentDeleting = ref(false);
+const commentDeleteError = ref<string | null>(null);
+
+async function refreshCommentsAndActivity(): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'comments'] });
+  await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'activity'] });
+}
+
+async function submitComment(): Promise<void> {
+  const body = commentBody.value.trim();
+  if (!body || commentSubmitting.value) return;
+
+  commentSubmitting.value = true;
+  commentError.value = null;
+  try {
+    await createComment(id.value, body);
+    commentBody.value = '';
+    await refreshCommentsAndActivity();
+  } catch (error) {
+    commentError.value =
+      error instanceof ApiError || error instanceof Error ? error.message : 'Could not post the comment.';
+  } finally {
+    commentSubmitting.value = false;
+  }
+}
+
+function askDeleteComment(comment: CasefileComment): void {
+  commentToDelete.value = comment;
+  commentDeleteError.value = null;
+}
+
+function closeDeleteComment(): void {
+  if (commentDeleting.value) return;
+  commentToDelete.value = null;
+  commentDeleteError.value = null;
+}
+
+async function confirmDeleteComment(): Promise<void> {
+  const target = commentToDelete.value;
+  if (!target) return;
+
+  commentDeleting.value = true;
+  commentDeleteError.value = null;
+  try {
+    await deleteComment(id.value, target.id);
+    await refreshCommentsAndActivity();
+    commentToDelete.value = null;
+  } catch (error) {
+    commentDeleteError.value =
+      error instanceof ApiError || error instanceof Error ? error.message : 'Could not delete the comment.';
+  } finally {
+    commentDeleting.value = false;
+  }
+}
 
 /** V3 allowed editing at every active stage, for the roles that hold `casefile.update`. */
 const canEdit = computed(() => {
@@ -831,7 +925,7 @@ async function submitAction(): Promise<void> {
                   <dd>{{ detail.insured_name ?? '—' }}</dd>
                 </div>
                 <div class="fact">
-                  <dt>NRIC</dt>
+                  <dt>NRIC on file</dt>
                   <dd>{{ detail.insured_nric_on_file ? 'On file' : 'Not on file' }}</dd>
                 </div>
                 <div class="fact">
@@ -877,7 +971,7 @@ async function submitAction(): Promise<void> {
                   <dd>{{ detail.driver_name ?? '—' }}</dd>
                 </div>
                 <div class="fact">
-                  <dt>NRIC</dt>
+                  <dt>NRIC on file</dt>
                   <dd>{{ detail.driver_nric_on_file ? 'On file' : 'Not on file' }}</dd>
                 </div>
                 <div class="fact">
@@ -943,6 +1037,72 @@ async function submitAction(): Promise<void> {
               </div>
             </details>
           </div>
+
+          <details class="card card--tinted card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title">
+                <span class="card-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5h14v11H9l-4 4v-4H5z" />
+                  </svg>
+                </span>
+                <h2>Comments</h2>
+              </span>
+              <span class="card-head-right">
+                <span class="pill pill-info"
+                  >{{ comments?.length ?? 0 }} comment{{ (comments?.length ?? 0) === 1 ? '' : 's' }}</span
+                >
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+
+            <p v-if="commentsPending" class="doc-empty">Loading comments…</p>
+            <p v-else-if="commentsError" class="doc-empty">Could not load comments.</p>
+            <p v-else-if="!comments || comments.length === 0" class="doc-empty">No comments yet.</p>
+            <ol v-else class="comment-thread">
+              <li v-for="comment in comments" :key="comment.id" class="comment">
+                <div class="comment-meta">
+                  <span class="comment-author">{{ comment.user_name }}</span>
+                  <time>{{ formatTimestamp(comment.created_at) }}</time>
+                  <button
+                    v-if="canManageComments"
+                    class="link-danger comment-delete"
+                    type="button"
+                    @click="askDeleteComment(comment)"
+                  >
+                    Delete
+                  </button>
+                </div>
+                <p class="comment-body">{{ comment.body }}</p>
+              </li>
+            </ol>
+
+            <form class="comment-compose" @submit.prevent="submitComment">
+              <label class="field">
+                <span class="field-label">Add a comment</span>
+                <textarea
+                  v-model="commentBody"
+                  class="input comment-input"
+                  rows="2"
+                  maxlength="2000"
+                  placeholder="Write a note for this file…"
+                ></textarea>
+              </label>
+              <div class="comment-compose-foot">
+                <span class="comment-hint">{{ commentBody.length }}/2000</span>
+                <button
+                  class="btn btn-primary btn-sm"
+                  type="submit"
+                  :disabled="commentSubmitting || commentBody.trim().length === 0"
+                >
+                  {{ commentSubmitting ? 'Posting…' : 'Add comment' }}
+                </button>
+              </div>
+              <p v-if="commentError" class="dialog-error" role="alert">{{ commentError }}</p>
+            </form>
+          </details>
 
           <details v-if="additionalFacts.length > 0" class="card card--tinted card--collapsible" open>
             <summary class="card-head">
@@ -1117,6 +1277,29 @@ async function submitAction(): Promise<void> {
               </li>
             </ol>
             <p v-else class="doc-empty">No assignments recorded.</p>
+          </details>
+
+          <details class="card card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title"><h2>Recent activity</h2></span>
+              <span class="card-head-right">
+                <button
+                  v-if="canViewAllActivity"
+                  class="btn btn-secondary btn-xs activity-all"
+                  type="button"
+                  @click.stop.prevent="activityOpen = true"
+                >
+                  View all
+                </button>
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+            <p v-if="activityPending" class="doc-empty">Loading activity…</p>
+            <p v-else-if="activityError" class="doc-empty">Could not load activity.</p>
+            <ActivityFeed v-else-if="recentActivity && recentActivity.length > 0" :events="recentActivity" dense />
+            <p v-else class="doc-empty">No activity recorded.</p>
           </details>
 
           <details class="card card--collapsible" open>
@@ -1318,6 +1501,32 @@ async function submitAction(): Promise<void> {
           </button>
           <button class="btn btn-danger btn-sm" type="button" :disabled="deleting" @click="confirmDelete">
             {{ deleting ? 'Deleting…' : 'Delete' }}
+          </button>
+        </template>
+      </AppDialog>
+
+      <AppDialog v-if="activityOpen" title="Casefile activity" tone="info" @close="activityOpen = false">
+        <p v-if="allActivityPending" class="doc-empty">Loading activity…</p>
+        <ActivityFeed v-else-if="allActivity && allActivity.length > 0" :events="allActivity" />
+        <p v-else class="doc-empty">No activity recorded.</p>
+      </AppDialog>
+
+      <AppDialog v-if="commentToDelete" title="Delete comment" tone="danger" @close="closeDeleteComment">
+        <p class="dialog-note">Delete this comment? It is hidden from the thread; the audit event remains.</p>
+        <p class="comment-preview">{{ commentToDelete.body }}</p>
+        <p v-if="commentDeleteError" class="dialog-error" role="alert">{{ commentDeleteError }}</p>
+
+        <template #footer>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="commentDeleting"
+            @click="closeDeleteComment"
+          >
+            Cancel
+          </button>
+          <button class="btn btn-danger btn-sm" type="button" :disabled="commentDeleting" @click="confirmDeleteComment">
+            {{ commentDeleting ? 'Deleting…' : 'Delete' }}
           </button>
         </template>
       </AppDialog>
@@ -2213,6 +2422,102 @@ async function submitAction(): Promise<void> {
   margin-top: var(--space-8);
   color: var(--color-ash-gray);
   font-size: var(--text-date);
+}
+
+/* Comments ---------------------------------------------------------------------------------------------------- */
+
+.activity-all {
+  font-size: var(--text-date);
+}
+
+.comment-thread {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.comment:last-child {
+  border-bottom: 0;
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.comment-author {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+}
+
+.comment-meta time {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.comment-delete {
+  margin-left: auto;
+}
+
+.comment-body {
+  margin-top: 4px;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comment-compose {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.comment-input {
+  height: auto;
+  min-height: 64px;
+  padding: var(--space-10) var(--space-12);
+  font-size: var(--text-date);
+  resize: vertical;
+}
+
+.comment-compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.comment-hint {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-hairline);
+  border-radius: 0 var(--radius-nav) var(--radius-nav) 0;
+  background: var(--color-mist-panel);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* Claim ------------------------------------------------------------------------------------------------------- */

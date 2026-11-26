@@ -1,8 +1,16 @@
-import { CasefileListQuerySchema, CasefilePatchSchema, TransitionRequestSchema } from '@aasb/contracts';
+import {
+  CasefileActivityQuerySchema,
+  CasefileCommentCreateSchema,
+  CasefileListQuerySchema,
+  CasefilePatchSchema,
+  TransitionRequestSchema,
+} from '@aasb/contracts';
 import { Router } from 'express';
 
 import { AppError } from '../http/errors.js';
 
+import type { CasefileActivityService } from './activity.js';
+import type { CasefileCommentService } from './comments.js';
 import type { CasefileStore } from './store.js';
 import type { TransitionService } from './transitions.js';
 import type { CasefileUpdateService } from './update.js';
@@ -23,6 +31,8 @@ export function casefileRouter(
   store: CasefileStore,
   transitions: TransitionService,
   updates: CasefileUpdateService,
+  comments: CasefileCommentService,
+  activity: CasefileActivityService,
 ): Router {
   const router = Router();
 
@@ -55,6 +65,43 @@ export function casefileRouter(
 
     const request = TransitionRequestSchema.parse(req.body);
     res.status(200).json(await transitions.apply(auth, id, request, idempotencyKey));
+  });
+
+  /** The per-casefile audit feed. The UI shows a short list and offers a larger admin view. */
+  router.get('/:id/activity', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    const query = CasefileActivityQuerySchema.parse(req.query);
+    res.json({ data: await activity.list(auth, id, query.limit) });
+  });
+
+  router.get('/:id/comments', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    res.json({ data: await comments.list(auth, id) });
+  });
+
+  router.post('/:id/comments', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    const input = CasefileCommentCreateSchema.parse(req.body);
+    res.status(201).json({ data: await comments.create(auth, id, input.body, req.requestId) });
+  });
+
+  router.delete('/:id/comments/:commentId', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params.id);
+    const commentId = parseCasefileId(req.params.commentId);
+    await comments.remove(auth, id, commentId, req.requestId);
+    res.status(204).end();
   });
 
   /** Fields only. The workflow position changes exclusively through `/transitions`. */

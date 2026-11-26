@@ -131,11 +131,36 @@ export async function loadCasefiles(
   await loadNric(connection, config, tenantId);
   await loadAssignments(connection, config);
   const expectedEvents = await loadEvents(connection, config, tenantId);
+  const comments = await loadComments(connection, config, tenantId);
   await flagCasefileIssues(connection, config);
 
   const totalEvents = Object.values(expectedEvents).reduce((sum, value) => sum + value, 0);
-  console.log(`casefiles loaded with ${String(totalEvents)} events`);
+  console.log(`casefiles loaded with ${String(totalEvents)} events and ${String(comments)} comments`);
   return expectedEvents;
+}
+
+/** V3 comment rows are plain text; copy the thread and keep the V3 author + timestamps. Empty bodies are skipped. */
+async function loadComments(connection: EtlConnection, config: EtlConfig, tenantId: number): Promise<number> {
+  const source = (table: string) => qualified(config.sourceSchema, table);
+  const target = (table: string) => qualified(config.targetSchema, table);
+  const tz = config.sourceOffset;
+
+  const result = (await connection.query(
+    `INSERT INTO ${target('casefile_comment')} (casefile_id, user_id, body, created_at, edited_at, deleted_at)
+     SELECT s.caseId, s.createdBy, s.comment,
+            CONVERT_TZ(s.createdAt, ?, '+00:00'),
+            CASE WHEN s.updatedAt > s.createdAt THEN CONVERT_TZ(s.updatedAt, ?, '+00:00') ELSE NULL END,
+            NULL
+       FROM ${source('comments')} s
+       JOIN ${target('casefile')} c ON c.id = s.caseId AND c.tenant_id = ?
+       JOIN ${target('user')} u ON u.id = s.createdBy
+      WHERE s.caseId IS NOT NULL
+        AND s.comment IS NOT NULL
+        AND TRIM(s.comment) <> ''`,
+    [tz, tz, tenantId],
+  )) as { affectedRows?: number };
+
+  return Number(result.affectedRows ?? 0);
 }
 
 /** NRIC encryption needs the application key, so it is done in a second pass rather than in SQL. */

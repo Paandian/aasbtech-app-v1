@@ -236,6 +236,7 @@ svg {
 .btn-link {
   height: auto;
   padding: 0;
+  border: 0;
   background: none;
   color: var(--color-ink);
   font-size: var(--text-ui);

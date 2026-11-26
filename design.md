@@ -185,14 +185,15 @@ Composition:
 4. Case progression: New → Investigation → Editing → Approval → Formatting → Invoicing → Dispatch → Closed. Closed is
    green; cancelled files show the cancelled line instead of the track.
 5. Layout:
-   - Main: Workflow card; Case Information; Insured Details; Insured Driver Details; Insurer Details; Additional
-     details (when populated); Documents; Investigation claim.
-   - Rail: Assignments; **File summary**; Recent Activity is reserved for the audit phase.
+   - Main: Workflow card; Case Information; Insured Details; Insured Driver Details; Insurer Details; **Comments**;
+     Additional details (when populated); Documents; Investigation claim.
+   - Rail: Assignments; **Recent activity**; File summary.
 6. Danger zone: Cancel casefile, with a reason and a final danger confirmation.
 7. Dialogs.
 
-The four detail cards use two-column facts on desktop and one column below 720px. NRIC values are never shown; use
-“On file” / “Not on file” until the decrypt permission lands.
+The four detail cards use two-column facts on desktop and one column below 720px. The label is **NRIC on file**; the
+value is “On file” or “Not on file”. “Not on file” means the source record has no NRIC, not that the value is hidden.
+The actual number is never sent to the browser until P5-02 adds the permission-gated decrypt view (see §6).
 
 **Workflow card.** Show every available forward transition as a button in one row: the first is `btn-primary`, the rest
 are `btn-secondary`. Do not add a “More actions” disclosure for transitions. Cancel is not in this row. The footer
@@ -202,8 +203,18 @@ quietly states assignment count and claim-captured state.
 workflow footer. The Documents card is collapsible and keeps its tinted green header, four groups and role-gated
 upload/download/delete.
 
-**File summary.** Created, last updated and document count. Recent Activity will sit beside it when the audit-log view
-exists (per-casefile event feed, last N, “View All” for admins).
+**Comments.** A collapsible blue card after the four detail cards. It shows the thread oldest-first with author
+(username, falling back to full name), timestamp and body. **Any reader may post**; management (`casefile.update`) may
+soft-delete. Posting writes `COMMENT_ADDED`; deleting writes `COMMENT_DELETED`. The composer is a 2000-character
+textarea with a counter and is disabled while empty/posting. The 1,622 non-empty V3 comments are migrated; 12 empty V3
+rows were skipped.
+
+**Recent activity.** A rail card after Assignments and before File summary. It shows the latest six `casefile_event`
+rows for that file, with a dot, human label, actor and timestamp; migrated rows carry a neutral **Migrated** tag.
+**View all** appears only for `admin.audit` and opens the full per-file feed (up to 100) in an `AppDialog`. The feed is
+strictly per casefile; the global audit page is a later admin slice.
+
+**File summary.** Created, last updated and document count.
 
 ### 4.3 Detail-Search (pending)
 
@@ -213,12 +224,14 @@ reuse the table, pills, filters and export action from this system.
 ### 4.4 Admin (pending)
 
 The admin dashboard uses `SideNav` for Users, Reference data, Settings and Jobs. The top nav only carries the section;
-the side nav carries sub-pages. The admin and super-admin dashboards are deferred V4 owner requests.
+the side nav carries sub-pages. The admin and super-admin dashboards are deferred V4 owner requests. The global audit
+page (`admin.audit`) lands with this admin surface; the per-file feed is already live.
 
-### 4.5 Audit / Recent Activity (pending)
+### 4.5 Audit / Recent Activity
 
-Recent Activity is backed by `casefile_event` / audit logs. On a casefile, show a reasonable number of latest actions
-for that file only, with **View All** for admins. Do not invent activity before this exists; the File summary remains.
+The per-file feed is implemented from `casefile_event` (V3 events already carry their reconstructed dates; new V4
+events carry real timestamps). The activity endpoint is scoped to a readable casefile; the UI gates “View all” by
+`admin.audit`. There is no cross-file audit screen yet.
 
 ---
 
@@ -359,6 +372,17 @@ the in-scope ids and fetch only the requested page; if the archive ever makes th
 - NRIC ciphertext never reaches the client; only `*_nric_on_file`.
 - Money is a decimal string formatted with `formatMoney`; dates are business dates (`DD/MM/YYYY`).
 
+### NRIC visibility — P5-02
+
+The ETL seals the V3 `insuredIC`, `insuredDriverIc` and `thirdPartyClaimantIc` values. The current database holds
+**7,992 insured**, **1,835 driver** and **1,641 third-party** sealed NRICs; a source null stays null.
+
+- The API sends only `*_nric_on_file`. **“On file”** means a sealed value exists; **“Not on file”** means the V3 source
+  had no NRIC. It is not a development placeholder, and case 236982 genuinely has none.
+- The actual number is **not** shown in the live UI, and it will not appear without **P5-02**: a permission-gated
+  decrypt read plus an audit event. Do not expose ciphertext or add a client-side reveal. If the client wants the
+  actual NRIC visible to authorised users, P5-02 is the gate; the data is already sealed and the key is available.
+
 ---
 
 ## 7. Queue summary decision
@@ -402,6 +426,7 @@ for firm-wide trends and different KPIs.
 | `ProductBrand.vue`       | `apps/web/src/components`          | Text ADJors wordmark + tagline              |
 | `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)           |
 | `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
+| `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)   |
 | `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)    |
 | `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide) |
 | `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus          |
@@ -429,22 +454,24 @@ one. Design-05 HTML remains the visual record; do not copy its superseded footer
 **Implemented:** ADJors shell, AASB/Merit footer, login branding, casefile list with 7 columns and whole-row
 navigation, all ten server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
 cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
-additional details, documents, claim, assignments, File summary, danger zone; unified dialogs with tinted headers,
-warning/wide Edit, success upload/file drop, danger deletes; the file-summary rail card.
+additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
+admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
+success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
 
 **Pending, in the order the existing plan expects:**
 
 | Phase / task       | Work                                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                            |
 | P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export** |
-| P5-06              | Comments and the audit feed; **Recent Activity** on each casefile with “View All” for admins                                                                 |
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Phase 6            | User management, admin and super-admin dashboards; `SideNav` becomes the admin sub-menu                                                                      |
+| Phase 6            | User management, admin and super-admin dashboards; global audit page; `SideNav` becomes the admin sub-menu                                                   |
 | Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
-The design is final for the current surface. The next decision is which of the pending phases to take first; the
-queue-stats/TAT slice is the smallest visible addition to Home, while P5-06 unlocks Recent Activity.
+**P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
+dialog are live. The queue/TAT cards remain deferred as requested. The next decision is P5-05 Detail-Search/Export,
+queue stats/TAT, or Phase 6 users/admin; the per-file audit is no longer blocking.

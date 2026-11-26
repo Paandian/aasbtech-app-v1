@@ -8,9 +8,11 @@ import { requestId } from '../http/request-id.js';
 import { casefileRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { CasefileActivityService } from './activity.js';
+import type { CasefileCommentService } from './comments.js';
 import type { CasefileStore } from './store.js';
 import type { TransitionService } from './transitions.js';
-import type { CasefileSummary } from '@aasb/contracts';
+import type { CasefileActivity, CasefileComment, CasefileSummary } from '@aasb/contracts';
 
 const auth: AuthContext = {
   user_id: 5n,
@@ -52,6 +54,29 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
   };
 }
 
+const comment: CasefileComment = {
+  id: 1,
+  user_id: 5,
+  user_name: 'Manager',
+  body: 'Please check the police report.',
+  created_at: '2026-01-02T03:04:05.000Z',
+  edited_at: null,
+};
+
+const activityEvent: CasefileActivity = {
+  id: 1,
+  event_code: 'APPROVED',
+  phase_from: 'APPROVAL',
+  phase_to: 'FORMATTING',
+  state_from: 'IN_PROGRESS',
+  state_to: 'UNASSIGNED',
+  actor_user_id: 5,
+  actor_name: 'Manager',
+  source: 'API',
+  payload: null,
+  occurred_at: '2026-01-02T03:04:05.000Z',
+};
+
 function appWith(deps: CasefileStore, context: AuthContext | null = auth): Express {
   const transitions: TransitionService = {
     available: async () => [
@@ -80,11 +105,22 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
     if (context) req.auth = context;
     next();
   });
+  const comments: CasefileCommentService = {
+    list: async () => [comment],
+    create: async () => comment,
+    remove: async () => undefined,
+  };
+  const activity: CasefileActivityService = { list: async () => [activityEvent] };
+
   app.use(
     '/casefiles',
-    casefileRouter(deps, transitions, {
-      update: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
-    }),
+    casefileRouter(
+      deps,
+      transitions,
+      { update: async (_auth, id) => ({ id: Number(id), row_version: 2 }) },
+      comments,
+      activity,
+    ),
   );
   app.use(errorHandler);
   return app;
@@ -196,5 +232,52 @@ describe('GET /casefiles/:id', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('INVALID_REQUEST');
     expect(response.body.request_id).toEqual(expect.any(String));
+  });
+});
+
+describe('GET /casefiles/:id/activity', () => {
+  it('returns the event feed with the actor name', async () => {
+    const response = await request(appWith(store())).get('/casefiles/12345/activity?limit=5');
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].event_code).toBe('APPROVED');
+    expect(response.body.data[0].actor_name).toBe('Manager');
+  });
+
+  it('rejects a limit above 100', async () => {
+    const response = await request(appWith(store())).get('/casefiles/12345/activity?limit=101');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('requires authentication', async () => {
+    const response = await request(appWith(store(), null)).get('/casefiles/12345/activity');
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('casefile comments', () => {
+  it('lists the thread', async () => {
+    const response = await request(appWith(store())).get('/casefiles/12345/comments');
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].body).toContain('police report');
+  });
+
+  it('creates a comment', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/comments')
+      .send({ body: 'Please check the police report.' });
+    expect(response.status).toBe(201);
+    expect(response.body.data.user_name).toBe('Manager');
+  });
+
+  it('rejects an empty comment', async () => {
+    const response = await request(appWith(store())).post('/casefiles/12345/comments').send({ body: '   ' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('deletes a comment', async () => {
+    const response = await request(appWith(store())).delete('/casefiles/12345/comments/1');
+    expect(response.status).toBe(204);
   });
 });

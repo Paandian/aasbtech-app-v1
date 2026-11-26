@@ -295,6 +295,33 @@ export const CasefileEventSchema = z.object({
 });
 export type CasefileEvent = z.infer<typeof CasefileEventSchema>;
 
+/** The activity feed is the event row plus the resolved actor name; the browser never queries users separately. */
+export const CasefileActivitySchema = CasefileEventSchema.extend({
+  actor_name: z.string().nullable(),
+});
+export type CasefileActivity = z.infer<typeof CasefileActivitySchema>;
+
+export const CasefileActivityQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type CasefileActivityQuery = z.infer<typeof CasefileActivityQuerySchema>;
+
+/** A file comment. The thread is append-only in P5-06; management may soft-delete. */
+export const CasefileCommentSchema = z.object({
+  id: IdSchema,
+  user_id: IdSchema,
+  user_name: z.string(),
+  body: z.string(),
+  created_at: IsoDateTimeSchema,
+  edited_at: IsoDateTimeSchema.nullable(),
+});
+export type CasefileComment = z.infer<typeof CasefileCommentSchema>;
+
+export const CasefileCommentCreateSchema = z.strictObject({
+  body: z.string().trim().min(1).max(2000),
+});
+export type CasefileCommentCreate = z.infer<typeof CasefileCommentCreateSchema>;
+
 export const TransitionResponseSchema = z.object({
   data: z.object({
     casefile: z.object({

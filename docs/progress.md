@@ -7,9 +7,10 @@ dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in prog
 documents (read/download/upload/delete), workflow transitions, permission-based assignee pickers and claim capture at
 complete investigation are built. The final UI direction is the **ADJors corporate shell** (Design-05: Design-03 hero +
 Design-02 body), now ported into Vue with the shared header/footer, sortable queue, collapsible detail cards and unified
-dialogs; **`design.md` is the canonical design system**. User management, comments/audit (Recent Activity),
-detail-search/export, queue stats/TAT, monthly claims and reports remain. Deferred V4-only features (delete-request
-notifications, personal notification bell, admin/super-admin dashboards) are listed in `docs/parity.md`.
+dialogs; **`design.md` is the canonical design system**. User management, detail-search/export, queue stats/TAT,
+monthly claims and reports remain. **Comments and the per-file audit feed (P5-06) are complete**, including the migrated
+V3 thread (1,622 non-empty comments) and admin View all. P5-02 (NRIC decrypt view) is pending. Deferred V4-only features
+(delete-request notifications, personal notification bell, admin/super-admin dashboards) are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -97,6 +98,7 @@ five-second poll.
 | Workflow writes             | `GET /casefiles/:id/transitions` (what this caller may do) and `POST /casefiles/:id/transitions`. Rules in `casefiles/transition-rules.ts` (row lookup, permission, required comment, assignee role, `expected_version`), persistence in `casefiles/transitions.ts`: casefile update, assignment create/end/stamp, `casefile_event`, and the idempotency record in **one transaction**. Verified with a 15-step cycle on a throwaway casefile: `row_version` 16, 15 events, invoice `SMOKE-INV-1` recorded, 0 active assignments after close, replay refused, test row deleted.                                                                                                                                                                                                                                               |
 | Workflow buttons            | Detail screen renders the available actions as hairline keys; dialogs collect the assignee (+ branch), the remark or the invoice values, then post with a generated `Idempotency-Key` and an `expected_version`. Verified in the browser on casefile 236982: `Pending Editing → Assign clerk → Clerk Acceptance`, assignments timeline showed the new active clerk, the action set changed from 3 to 2. Two pickers back it: `GET /reference/branches` and `GET /reference/assignees?role=` (any `casefile.assign.*` permission).                                                                                                                                                                                                                                                                                             |
 | Edit casefile               | `PATCH /casefiles/:id` (`casefiles/update.ts`): `casefile.update`, token scope, `expected_version`, and a `CASE_EDITED` event whose payload lists only the columns that changed. One master lookup: `GET /reference/master`. Dialog `CasefileEditDialog.vue` follows the V3 field order and is available at every active stage. Verified: comment saved and rendered, `CASE_EDITED {"fields":["insurer_comment"]}`, `row_version` 2 → 3.                                                                                                                                                                                                                                                                                                                                                                                      |
+| Comments and audit (P5-06)  | `casefiles/{comments,activity}.ts` + routes; comments are casefile-scoped, any reader may post, `casefile.update` soft-deletes; `COMMENT_ADDED`/`COMMENT_DELETED` feed the audit. `GET /casefiles/:id/activity` returns the latest events with actor names. The V3 `comments` table is migrated by `loadComments` (1,622 non-empty; 12 empty skipped). Vue Comments card, Recent activity card and admin View all dialog. 198 API + 41 web tests; live checked on case 211999.                                                                                                                                                                                                                                                                                                                                                |
 | RBAC rules                  | Assignee-only acceptance is enforced **and** hidden; assignee pickers are permission-based, branch-scoped for adjuster/clerk (`user_branch`) and branch-agnostic for editor/manager. Living ruleset: `docs/rbac.md` (includes the V3 area-of-loss/state defect and the flag-model gap).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | District correction         | `regions.branchId` holds a **state** id (155/155 districts resolve to the 15 states; Johor owns 15). `district.state_id` now references `state`; the ETL no longer invents branches 1 and 15; the edit dialog filters Area of loss by State. Verified after a full reload: 13 branches, 155 districts all with a state, 45,626 casefiles, gates green. Decision 32.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -104,11 +106,11 @@ five-second poll.
 (`TransitionClaimSchema`), `casefile_claim` is upserted in the same transaction, and the `INVESTIGATION_COMPLETED`
 event stores `claim` plus `previous_claim` when replacing an earlier completion. The dialog has the eight fields and
 V3’s all-zero confirmation. Verified on a throwaway casefile: amounts stored, a second completion preserved the first
-set in `previous_claim`, test rows deleted. 186 API + 37 web tests. Decision 33.
+set in `previous_claim`, test rows deleted. 198 API + 41 web tests. Decision 33.
 
 Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,838 open), real branch/insurer/adjuster
-names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Upload/delete, comments/audit, user
-management, monthly claims and reports are the next slices.
+names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Upload/delete, user management,
+monthly claims and reports are the next slices; comments/audit (P5-06) are done.
 
 ### UI/UX mockups (2026-11-26)
 
@@ -313,9 +315,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Build the next Phase 5 slice on the final ADJors shell** — comments/audit (Recent Activity), then
-   detail-search/export or queue stats/TAT; user management and reports follow. The UI direction is final and ported;
-   `design.md` is canonical.
+1. **Build the next Phase 5 slice on the final ADJors shell** — P5-05 detail-search/export or queue stats/TAT; user
+   management and reports follow. Comments/audit (P5-06) are done. The UI direction is final and ported; `design.md` is
+   canonical.
 2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
    candidates. The 2,015 themselves are already decided — see §1.
 3. **First CI run** on the next push, then branch protection with that check required.
@@ -427,7 +429,7 @@ Next, in order:
 3. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
 4. G1–G13 end to end (G9–G13 need the casefile screens and reports).
 5. Phase 5 remaining slices after the redesign: upload confirmation (a V4 enhancement; the V3 checklist was commented
-   out), user management (including `user_branches`), comments/audit, monthly claims and reports.
+   out), user management (including `user_branches`), monthly claims and reports. Comments/audit (P5-06) are done.
 6. Deferred V4 features, last: delete-request notifications, personal notification bell wired to audit events, and the
    admin/super-admin dashboards. Requirements are recorded in `docs/parity.md`.
 
@@ -461,5 +463,5 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish Phase 4 (orphan-file decisions, staging rehearsal, G1–G13) alongside Phase 5 parity (user management, comments/audit,
+Finish Phase 4 (orphan-file decisions, staging rehearsal, G1-G13) alongside Phase 5 parity (user management,
 uploads, claims/reports), then Phase 6 cutover.

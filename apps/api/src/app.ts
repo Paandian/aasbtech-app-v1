@@ -6,6 +6,8 @@ import { pinoHttp } from 'pino-http';
 
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
+import { createCasefileActivityService } from './casefiles/activity.js';
+import { createCasefileCommentService } from './casefiles/comments.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
 import { createTransitionService } from './casefiles/transitions.js';
@@ -69,7 +71,13 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
   app.use(
     '/api/v1/casefiles',
-    casefileRouter(createCasefileStore(prisma), createTransitionService(prisma), createCasefileUpdateService(prisma)),
+    casefileRouter(
+      createCasefileStore(prisma),
+      createTransitionService(prisma),
+      createCasefileUpdateService(prisma),
+      createCasefileCommentService(prisma),
+      createCasefileActivityService(prisma),
+    ),
   );
 
   // Pickers for the assignment dialogs (branches, eligible people).

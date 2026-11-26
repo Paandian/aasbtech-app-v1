@@ -15,6 +15,8 @@ const EnvSchema = z
     API_HOST: z.string().min(1).default('0.0.0.0'),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+    /** Shown on the system status page. The deploy script can stamp a release tag here. */
+    APP_RELEASE: z.string().min(1).default('local'),
 
     /** HS256 key. 32 characters is the HS256 minimum; generate 48 random bytes and base64 them. */
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),

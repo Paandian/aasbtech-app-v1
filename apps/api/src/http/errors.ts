@@ -40,4 +40,8 @@ export class AppError extends Error {
   static businessRule(message: string, details?: ErrorDetail[]): AppError {
     return new AppError('BUSINESS_RULE_VIOLATION', message, details);
   }
+
+  static maintenance(message: string): AppError {
+    return new AppError('MAINTENANCE', message);
+  }
 }

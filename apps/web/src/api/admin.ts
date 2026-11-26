@@ -3,13 +3,26 @@ import { apiFetch, apiFetchBlob } from './client';
 import type {
   AdminAuditListQuery,
   AdminAuditPage,
+  AdminEmailInfo,
+  AdminEmailTest,
+  AdminEmailTestResult,
+  AdminJobListQuery,
+  AdminJobsView,
   AdminMasterDetail,
   AdminMasterEntity,
   AdminMasterListQuery,
   AdminMasterPage,
   AdminMasterReference,
+  AdminOutboxRetryResult,
   AdminOverview,
   AdminRole,
+  AdminSessionListQuery,
+  AdminSessionPage,
+  AdminSessionRevokeResult,
+  AdminSettings,
+  AdminSettingsUpdate,
+  AdminStorage,
+  AdminSystemStatus,
   AdminUser,
   AdminUserCreate,
   AdminUserListQuery,
@@ -150,4 +163,57 @@ export async function listAdminAudit(query: AdminAuditListQuery): Promise<AdminA
 
 export async function exportAdminAudit(query: AdminAuditListQuery): Promise<Blob> {
   return apiFetchBlob(`/admin/audit/export?${auditParams(query, false).toString()}`);
+}
+
+/* System & operations (ADM-4) --------------------------------------------------------------------------------- */
+
+export async function getAdminSettings(): Promise<AdminSettings> {
+  return (await apiFetch<Envelope<AdminSettings>>('/admin/settings')).data;
+}
+
+export async function updateAdminSettings(patch: AdminSettingsUpdate): Promise<AdminSettings> {
+  return (await apiFetch<Envelope<AdminSettings>>('/admin/settings', { method: 'PATCH', body: patch })).data;
+}
+
+export async function getAdminEmail(): Promise<AdminEmailInfo> {
+  return (await apiFetch<Envelope<AdminEmailInfo>>('/admin/email')).data;
+}
+
+export async function sendAdminTestEmail(input: AdminEmailTest): Promise<AdminEmailTestResult> {
+  return (await apiFetch<Envelope<AdminEmailTestResult>>('/admin/email/test', { method: 'POST', body: input })).data;
+}
+
+export async function getAdminJobs(query: AdminJobListQuery): Promise<AdminJobsView> {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.page_size) });
+  if (query.status) params.set('status', query.status);
+  if (query.job_code) params.set('job_code', query.job_code);
+  return (await apiFetch<Envelope<AdminJobsView>>(`/admin/jobs?${params.toString()}`)).data;
+}
+
+export async function retryAdminOutbox(id: number): Promise<AdminOutboxRetryResult> {
+  return (
+    await apiFetch<Envelope<AdminOutboxRetryResult>>(`/admin/jobs/outbox/${String(id)}/retry`, { method: 'POST' })
+  ).data;
+}
+
+export async function listAdminSessions(query: AdminSessionListQuery): Promise<AdminSessionPage> {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.page_size) });
+  if (query.q) params.set('q', query.q);
+  return apiFetch<AdminSessionPage>(`/admin/sessions?${params.toString()}`);
+}
+
+export async function revokeAdminSession(familyId: string): Promise<AdminSessionRevokeResult> {
+  return (
+    await apiFetch<Envelope<AdminSessionRevokeResult>>(`/admin/sessions/${encodeURIComponent(familyId)}`, {
+      method: 'DELETE',
+    })
+  ).data;
+}
+
+export async function getAdminStorage(): Promise<AdminStorage> {
+  return (await apiFetch<Envelope<AdminStorage>>('/admin/storage')).data;
+}
+
+export async function getAdminStatus(): Promise<AdminSystemStatus> {
+  return (await apiFetch<Envelope<AdminSystemStatus>>('/admin/status')).data;
 }

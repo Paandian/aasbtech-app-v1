@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'BUSINESS_RULE_VIOLATION',
   'DOCUMENT_FILE_MISSING',
   'RATE_LIMITED',
+  'MAINTENANCE',
   'INTERNAL',
 ] as const;
 
@@ -40,6 +41,7 @@ export const HTTP_STATUS_BY_ERROR = {
   /** The document row exists but the bytes are not on this server (broken link, or a dev machine without the volume). */
   DOCUMENT_FILE_MISSING: 410,
   RATE_LIMITED: 429,
+  MAINTENANCE: 503,
   INTERNAL: 500,
 } as const satisfies Record<ErrorCode, number>;
 

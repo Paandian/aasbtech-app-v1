@@ -1,0 +1,284 @@
+import { AppError } from '../http/errors.js';
+import { DEFAULT_MAINTENANCE_MESSAGE, MAINTENANCE_KEYS } from '../system/maintenance.js';
+
+import { recordAdminAudit } from './audit.js';
+
+import type { AuthContext } from '../auth/context.js';
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import type { MailSettings } from '../mail/settings.js';
+import type { MaintenanceService } from '../system/maintenance.js';
+import type { AdminRequestContext } from './users.js';
+import type {
+  AdminSetting,
+  AdminSettingGroup,
+  AdminSettingGroupView,
+  AdminSettings,
+  AdminSettingsUpdate,
+} from '@aasb/contracts';
+import type { Logger } from 'pino';
+
+/**
+ * The typed settings registry. Keys are defined here, never accepted from the client; the update schema in the
+ * contracts package already rejects an unknown key. Secrets are deliberately absent: SMTP credentials live only in the
+ * deployment environment (D6).
+ */
+
+type SettingDefinition = {
+  key: string;
+  group: AdminSettingGroup;
+  label: string;
+  type: AdminSetting['type'];
+  default: unknown;
+  hint: string | null;
+  min: number | null;
+  max: number | null;
+};
+
+export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
+  {
+    key: 'maintenance.enabled',
+    group: 'maintenance',
+    label: 'Maintenance mode',
+    type: 'boolean',
+    default: false,
+    hint: 'Blocks normal API use for everyone except super administrators. Sign-in and password reset stay available.',
+    min: null,
+    max: null,
+  },
+  {
+    key: 'maintenance.message',
+    group: 'maintenance',
+    label: 'Maintenance message',
+    type: 'string',
+    default: DEFAULT_MAINTENANCE_MESSAGE,
+    hint: 'Shown on the sign-in page and in the global banner while maintenance is active.',
+    min: null,
+    max: 500,
+  },
+  {
+    key: 'maintenance.starts_at',
+    group: 'maintenance',
+    label: 'Starts at',
+    type: 'datetime',
+    default: null,
+    hint: 'Leave empty to start immediately when maintenance is enabled.',
+    min: null,
+    max: null,
+  },
+  {
+    key: 'maintenance.ends_at',
+    group: 'maintenance',
+    label: 'Ends at',
+    type: 'datetime',
+    default: null,
+    hint: 'Leave empty for no scheduled end.',
+    min: null,
+    max: null,
+  },
+  {
+    key: 'email.test_recipient',
+    group: 'email',
+    label: 'Default test recipient',
+    type: 'email',
+    default: '',
+    hint: 'Used by the Email page when no recipient is typed. SMTP credentials remain deployment secrets.',
+    min: null,
+    max: null,
+  },
+  {
+    key: 'claims.manager_review_days',
+    group: 'claims',
+    label: 'Manager review days',
+    type: 'number',
+    default: 3,
+    hint: 'V3 locked adjusters on day 6 and approved at manager level on day 9; the default mirrors that cadence.',
+    min: 0,
+    max: 60,
+  },
+  {
+    key: 'claims.payroll_review_days',
+    group: 'claims',
+    label: 'Payroll review days',
+    type: 'number',
+    default: 4,
+    hint: 'V3 moved manager-approved groups to payroll review on day 13; the default mirrors that cadence.',
+    min: 0,
+    max: 60,
+  },
+  {
+    key: 'notifications.enabled',
+    group: 'notifications',
+    label: 'Notifications enabled',
+    type: 'boolean',
+    default: true,
+    hint: 'Stored for the notification bell and digest slice (P5-10). It does not change the outbox.',
+    min: null,
+    max: null,
+  },
+];
+
+const GROUPS: ReadonlyArray<Omit<AdminSettingGroupView, 'settings'>> = [
+  {
+    code: 'maintenance',
+    title: 'Maintenance',
+    description: 'Pause the service for everyone except super administrators while keeping sign-in available.',
+  },
+  {
+    code: 'email',
+    title: 'Email',
+    description: 'The mail transport is deployment-configured; this page can test it and store a default recipient.',
+  },
+  {
+    code: 'claims',
+    title: 'Claim settings',
+    description: 'Timing defaults for the monthly claim workflow. The workflow itself arrives with P5-08.',
+  },
+  {
+    code: 'notifications',
+    title: 'Notifications',
+    description: 'The notification switch is stored for the bell and digest slice (P5-10).',
+  },
+];
+
+export type AdminSettingsService = {
+  get(auth: AuthContext): Promise<AdminSettings>;
+  update(auth: AuthContext, input: AdminSettingsUpdate, context: AdminRequestContext): Promise<AdminSettings>;
+};
+
+export type AdminSettingsServiceDeps = {
+  logger: Logger;
+  maintenance: MaintenanceService;
+  accessTtlSeconds: number;
+  refreshTtlDays: number;
+  passwordResetTtlMinutes: number;
+  mail: MailSettings;
+  release: string;
+  webUrl: string;
+};
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+export function createAdminSettingsService(prisma: PrismaClient, deps: AdminSettingsServiceDeps): AdminSettingsService {
+  async function readRows(tenantId: bigint) {
+    return prisma.setting.findMany({
+      where: { tenant_id: tenantId, key: { in: SETTING_DEFINITIONS.map((definition) => definition.key) } },
+      select: { id: true, key: true, value: true, updated_at: true },
+    });
+  }
+
+  function buildView(
+    rows: Array<{ key: string; value: Prisma.JsonValue; updated_at: Date }>,
+    maintenance: AdminSettings['maintenance'],
+  ): AdminSettings {
+    const values = new Map(rows.map((row) => [row.key, row.value]));
+    const groups = GROUPS.map((group) => ({
+      ...group,
+      settings: SETTING_DEFINITIONS.filter((definition) => definition.group === group.code).map((definition) => ({
+        key: definition.key,
+        group: definition.group,
+        label: definition.label,
+        type: definition.type,
+        value: values.has(definition.key) ? values.get(definition.key) : definition.default,
+        default: definition.default,
+        hint: definition.hint,
+        min: definition.min,
+        max: definition.max,
+        read_only: false,
+      })),
+    }));
+
+    const latest = rows.reduce<Date | null>(
+      (max, row) => (max === null || row.updated_at > max ? row.updated_at : max),
+      null,
+    );
+
+    return {
+      groups,
+      maintenance,
+      effective: {
+        access_token_minutes: Math.round(deps.accessTtlSeconds / 60),
+        refresh_days: deps.refreshTtlDays,
+        password_reset_minutes: deps.passwordResetTtlMinutes,
+        mail_transport: deps.mail.transport,
+        mail_from: deps.mail.from,
+        web_url: deps.webUrl,
+        release: deps.release,
+        node: process.version,
+      },
+      updated_at: latest === null ? null : latest.toISOString(),
+    };
+  }
+
+  async function requireSettings(tenantId: bigint): Promise<AdminSettings> {
+    const rows = await readRows(tenantId);
+    const maintenance = await deps.maintenance.get(tenantId);
+    return buildView(rows, maintenance);
+  }
+
+  return {
+    async get(auth) {
+      return requireSettings(auth.tenant_id);
+    },
+
+    async update(auth, input, context) {
+      const beforeRows = await readRows(auth.tenant_id);
+      const before = new Map(beforeRows.map((row) => [row.key, row.value]));
+      const beforeAudit: Record<string, unknown> = {};
+      const afterAudit: Record<string, unknown> = {};
+
+      for (const [key, value] of Object.entries(input)) {
+        if (value === undefined) continue;
+        const definition = SETTING_DEFINITIONS.find((entry) => entry.key === key);
+        if (!definition) throw AppError.businessRule(`Unknown setting: ${key}`);
+
+        const stored = value === null ? '' : value;
+        beforeAudit[key] = before.get(key) ?? null;
+        afterAudit[key] = stored;
+        const existing = beforeRows.find((row) => row.key === key);
+        if (existing) {
+          await prisma.setting.update({
+            where: { id: existing.id },
+            data: { value: stored as Prisma.InputJsonValue, updated_by: auth.user_id },
+          });
+        } else {
+          await prisma.setting.create({
+            data: {
+              tenant_id: auth.tenant_id,
+              key,
+              value: stored as Prisma.InputJsonValue,
+              updated_by: auth.user_id,
+            },
+          });
+        }
+      }
+
+      // A maintenance change must be visible to the guard immediately in this process.
+      if (Object.keys(afterAudit).some((key) => (MAINTENANCE_KEYS as readonly string[]).includes(key))) {
+        deps.maintenance.invalidate(auth.tenant_id);
+      }
+
+      await recordAdminAudit(prisma, deps.logger, {
+        tenant_id: auth.tenant_id,
+        actor_user_id: auth.user_id,
+        action: 'ADMIN_SETTING_UPDATED',
+        entity_type: 'setting',
+        entity_id: null,
+        ip: context.ip,
+        user_agent: context.user_agent,
+        before: beforeAudit,
+        after: afterAudit,
+      });
+
+      return requireSettings(auth.tenant_id);
+    },
+  };
+}
+
+/** The email page uses the same stored test recipient without duplicating the registry. */
+export function defaultTestRecipient(settings: AdminSettings): string | null {
+  const emailGroup = settings.groups.find((group) => group.code === 'email');
+  const recipient = emailGroup?.settings.find((setting) => setting.key === 'email.test_recipient')?.value;
+  return asString(recipient);
+}

@@ -2,6 +2,7 @@
 import { PHASES } from '@aasb/contracts';
 
 import AppFooter from './AppFooter.vue';
+import MaintenanceBanner from './MaintenanceBanner.vue';
 import ProductBrand from './ProductBrand.vue';
 
 defineProps<{
@@ -15,6 +16,7 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
 
 <template>
   <main class="auth">
+    <MaintenanceBanner />
     <div class="aurora" aria-hidden="true"></div>
 
     <div class="frame">

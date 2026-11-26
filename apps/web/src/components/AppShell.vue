@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppFooter from './AppFooter.vue';
 import AppHeader from './AppHeader.vue';
+import MaintenanceBanner from './MaintenanceBanner.vue';
 
 /**
  * The application frame. Header and footer are shared components; pages pass their content in the default slot.
@@ -13,6 +14,7 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
 <template>
   <div class="shell">
     <AppHeader />
+    <MaintenanceBanner />
 
     <div
       class="shell-body"

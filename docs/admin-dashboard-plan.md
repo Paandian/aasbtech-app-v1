@@ -1,8 +1,7 @@
 # Admin dashboard — implementation plan (v1)
 
 **Status:** approved 2026-11-26. All recommendations adopted, with **D4 changed to “yes”**: bulletins are in scope
-because the sign-in page will use them. ADM-0, ADM-1, ADM-2 and ADM-3 are implemented; the remaining slices follow in
-order.
+because the sign-in page will use them. ADM-0 through ADM-4 are implemented; the remaining slices follow in order.
 **Scope:** the AASB tenant administration surface inside ADJors. The directors dashboard and platform-wide tenant
 onboarding are separate.
 **Design source:** `design.md`. Admin pages use the same `AppShell`, `SideNav`, tables, cards, `AppDialog` and field
@@ -562,9 +561,29 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: one `AdminAuditView` with a segmented tab control, filter toolbar, server-sorted table, mobile cards, pager and row
   detail `AppDialog`. Export is offered only to a super administrator.
 
-### Verification (ADM-0/ADM-1/ADM-2/ADM-3)
+### ADM-4 — system & operations (done 2026-11-27)
 
-- 243 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
+- `GET/PATCH /admin/settings`, `GET /admin/email`, `POST /admin/email/test`, `GET /admin/jobs`,
+  `POST /admin/jobs/outbox/:id/retry`, `GET /admin/sessions`, `DELETE /admin/sessions/:familyId`,
+  `GET /admin/storage`, `GET /admin/status`, plus the public `GET /public/maintenance`.
+- Every system route requires both its permission (`admin.settings` / `admin.jobs`) and the `super_admin` role. The
+  public maintenance read is the only unauthenticated endpoint.
+- **Settings deviation:** the typed registry covers `maintenance.*`, `email.test_recipient`, `claims.*` and
+  `notifications.enabled`. Session and mail-transport policy are shown read-only from the deployment environment (D6);
+  `email.from_name/address` are not copied into a setting. Claim review days default to 3 and 4, mapping the V3 cadence
+  (adjuster lock day 6 → manager approval day 9 → payroll approval day 13).
+- Maintenance is one switch, message and optional UTC window. While active it blocks feature routes for non-super users
+  with a `503 MAINTENANCE` envelope, while sign-in, refresh, reset and the public banner stay available. Super
+  administrators pass through to turn it off. The web shows the banner on both the sign-in page and the signed-in shell.
+- Email test uses the deployment transport (log or SMTP) and never returns credentials. Jobs shows `job_run` history with
+  stats/error, outbox totals, and requeues a failed email. Sessions lists active refresh-token families and revokes one.
+  Storage and status are read-only aggregates.
+- UI: eight `Admin*View` pages reuse `AdminPanel`, the admin table/field vocabulary and `AppDialog`; the settings pages
+  share one `AdminSettingsGroup` form.
+
+### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4)
+
+- 259 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
   roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
@@ -579,7 +598,13 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   filters verified; unknown filter 400 and malformed reference 422; CSV export downloaded; a probe user's NRIC appeared
   in the audit row as `[redacted]`, never as the raw value. Security/detail/export flows checked at 1440px and the list at
   390px with no console errors. Probe user and audit rows were removed afterwards.
+- Live ADM-4: settings loaded; maintenance was toggled through the form, the global and sign-in banners appeared, a
+  non-super feature request returned 503 `MAINTENANCE`, sign-in stayed available, super access continued and disabling
+  cleared the banner. A synthetic failed outbox row was requeued and a temporary session family was revoked (its refresh
+  then failed). Email test used the log transport; storage (193,619 documents, 146 GB, 49 missing) and status loaded. All
+  eight pages were checked at 1440px with no console errors; test users, settings, notification and audit rows were
+  removed afterwards.
 
 ### Pending
 
-ADM-4 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.
+ADM-5 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.

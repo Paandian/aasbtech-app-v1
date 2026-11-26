@@ -29,6 +29,14 @@ declare module 'vue-router' {
 const planned = () => import('../views/admin/AdminPlannedView.vue');
 const master = () => import('../views/admin/AdminMasterView.vue');
 const audit = () => import('../views/admin/AdminAuditView.vue');
+const settingsView = () => import('../views/admin/AdminSettingsView.vue');
+const emailView = () => import('../views/admin/AdminEmailView.vue');
+const claimSettingsView = () => import('../views/admin/AdminClaimSettingsView.vue');
+const maintenanceView = () => import('../views/admin/AdminMaintenanceView.vue');
+const jobsView = () => import('../views/admin/AdminJobsView.vue');
+const sessionsView = () => import('../views/admin/AdminSessionsView.vue');
+const storageView = () => import('../views/admin/AdminStorageView.vue');
+const statusView = () => import('../views/admin/AdminStatusView.vue');
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -193,7 +201,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/settings',
             name: 'admin-settings',
-            component: planned,
+            component: settingsView,
             meta: {
               permission: 'admin.settings',
               title: 'Settings',
@@ -203,7 +211,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/email',
             name: 'admin-email',
-            component: planned,
+            component: emailView,
             meta: {
               permission: 'admin.settings',
               title: 'Email',
@@ -213,7 +221,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/claim-settings',
             name: 'admin-claim-settings',
-            component: planned,
+            component: claimSettingsView,
             meta: {
               permission: 'admin.settings',
               title: 'Claim settings',
@@ -223,7 +231,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/maintenance',
             name: 'admin-maintenance',
-            component: planned,
+            component: maintenanceView,
             meta: {
               permission: 'admin.settings',
               title: 'Maintenance',
@@ -233,7 +241,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/jobs',
             name: 'admin-jobs',
-            component: planned,
+            component: jobsView,
             meta: {
               permission: 'admin.jobs',
               title: 'Jobs & outbox',
@@ -243,7 +251,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/sessions',
             name: 'admin-sessions',
-            component: planned,
+            component: sessionsView,
             meta: {
               permission: 'admin.settings',
               title: 'Active sessions',
@@ -253,7 +261,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/storage',
             name: 'admin-storage',
-            component: planned,
+            component: storageView,
             meta: {
               permission: 'admin.settings',
               title: 'Storage health',
@@ -263,7 +271,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'system/status',
             name: 'admin-status',
-            component: planned,
+            component: statusView,
             meta: {
               permission: 'admin.settings',
               title: 'System status',

@@ -5,8 +5,13 @@ import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
 import { createAdminAuditService } from './admin/audit-log.js';
+import { createAdminEmailService } from './admin/email.js';
+import { createAdminJobsService } from './admin/jobs.js';
 import { createAdminMasterService } from './admin/master.js';
+import { createAdminOperationsService } from './admin/operations.js';
 import { adminRouter } from './admin/routes.js';
+import { createAdminSessionsService } from './admin/sessions.js';
+import { createAdminSettingsService } from './admin/settings.js';
 import { createAdminUserService } from './admin/users.js';
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
@@ -21,9 +26,12 @@ import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
+import { mailSettingsFromEnv } from './mail/settings.js';
 import { referenceRouter } from './reference/routes.js';
 import { healthRouter } from './routes/health.js';
 import { createDocumentStorage, type DocumentStorage } from './storage/storage.js';
+import { createMaintenanceService, maintenanceGuard } from './system/maintenance.js';
+import { publicSystemRouter } from './system/routes.js';
 
 import type { AuthDeps } from './auth/routes.js';
 import type { PrismaClient } from './generated/prisma/client.js';
@@ -47,6 +55,16 @@ type MaybeIdentified = IncomingMessage & { requestId?: string };
 export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   const app = express();
 
+  const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
+  const documentStorage =
+    storage ??
+    createDocumentStorage({
+      root: resolve(repositoryRoot, env.DOCS_ROOT),
+      ...(env.DOCS_ACCEL_PREFIX ? { accelPrefix: env.DOCS_ACCEL_PREFIX } : {}),
+    });
+  const mailSettings = mailSettingsFromEnv(env);
+  const maintenance = createMaintenanceService(prisma);
+
   app.disable('x-powered-by');
   /** Behind Nginx; the client IP in the audit log comes from X-Forwarded-For. */
   app.set('trust proxy', 1);
@@ -63,6 +81,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   app.use(healthRouter(prisma));
 
+  // Public before authentication: the sign-in page needs the maintenance banner even with no session.
+  app.use('/api/v1/public', publicSystemRouter(maintenance));
+
   // Public: sign-in, refresh, logout.
   app.use('/api/v1/auth', authRouter(auth));
 
@@ -71,6 +92,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Signed-in account routes: password change, two-factor enrolment.
   app.use('/api/v1/auth', accountRouter(auth));
+
+  // Maintenance pauses every feature route for non-super users; super administrators keep access to turn it off.
+  app.use('/api/v1', maintenanceGuard(maintenance));
 
   // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
   app.use(
@@ -99,24 +123,30 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       }),
       master: createAdminMasterService(prisma, logger),
       audit: createAdminAuditService(prisma),
+      system: {
+        settings: createAdminSettingsService(prisma, {
+          logger,
+          maintenance,
+          accessTtlSeconds: auth.settings.accessTtlSeconds,
+          refreshTtlDays: auth.settings.refreshTtlDays,
+          passwordResetTtlMinutes: auth.settings.passwordResetTtlMinutes,
+          mail: mailSettings,
+          release: env.APP_RELEASE,
+          webUrl: auth.settings.webUrl,
+        }),
+        email: createAdminEmailService(prisma, { logger, mail: mailSettings }),
+        jobs: createAdminJobsService(prisma, logger),
+        sessions: createAdminSessionsService(prisma, logger),
+        operations: createAdminOperationsService(prisma, {
+          storage: documentStorage,
+          release: env.APP_RELEASE,
+        }),
+      },
     }),
   );
 
   // Document metadata and downloads. The storage provider is the only thing that knows where bytes live.
-  // DOCS_ROOT is written relative to the repository root (e.g. `data/docs`), not to this package's working directory.
-  const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
-
-  app.use(
-    '/api/v1',
-    documentRouter(
-      createDocumentStore(prisma),
-      storage ??
-        createDocumentStorage({
-          root: resolve(repositoryRoot, env.DOCS_ROOT),
-          ...(env.DOCS_ACCEL_PREFIX ? { accelPrefix: env.DOCS_ACCEL_PREFIX } : {}),
-        }),
-    ),
-  );
+  app.use('/api/v1', documentRouter(createDocumentStore(prisma), documentStorage));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

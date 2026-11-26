@@ -11,6 +11,7 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
 import type { AdminMasterService } from './master.js';
+import type { AdminSystemServices } from './routes.js';
 import type { AdminUserService } from './users.js';
 import type { AdminMasterDetail, AdminUser } from '@aasb/contracts';
 
@@ -35,6 +36,22 @@ const reader: AuthContext = {
   tenant_id: 1n,
   roles: ['manager'],
   permissions: ['casefile.read.all'],
+  branch_ids: [],
+};
+
+const settingsAdmin: AuthContext = {
+  user_id: 4n,
+  tenant_id: 1n,
+  roles: ['admin'],
+  permissions: ['admin.settings'],
+  branch_ids: [],
+};
+
+const jobsAdmin: AuthContext = {
+  user_id: 5n,
+  tenant_id: 1n,
+  roles: ['admin'],
+  permissions: ['admin.jobs'],
   branch_ids: [],
 };
 
@@ -132,11 +149,23 @@ function makeAudit(): AdminAuditService {
   };
 }
 
+/** The system routes are covered separately; any call here in an existing test is a wiring mistake. */
+function makeSystem(): AdminSystemServices {
+  return {
+    settings: { get: vi.fn(), update: vi.fn() },
+    email: { info: vi.fn(), sendTest: vi.fn() },
+    jobs: { get: vi.fn(), retryOutbox: vi.fn() },
+    sessions: { list: vi.fn(), revoke: vi.fn() },
+    operations: { storage: vi.fn(), status: vi.fn() },
+  } as unknown as AdminSystemServices;
+}
+
 function appWith(
   auth: AuthContext | null,
   users: AdminUserService = makeUsers(),
   master: AdminMasterService = makeMaster(),
   audit: AdminAuditService = makeAudit(),
+  system: AdminSystemServices = makeSystem(),
 ): Express {
   const app = express();
   app.use(requestId);
@@ -145,7 +174,7 @@ function appWith(
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users, master, audit }));
+  app.use('/admin', adminRouter({ prisma, users, master, audit, system }));
   app.use(errorHandler);
   return app;
 }
@@ -337,5 +366,92 @@ describe('admin routes', () => {
     expect(response.headers['content-disposition']).toContain('attachment');
     expect(response.text).toContain('Occurred at');
     expect(audit.exportCsv).toHaveBeenCalledOnce();
+  });
+});
+
+function makeLiveSystem() {
+  const system = {
+    settings: {
+      get: vi.fn(async () => ({})),
+      update: vi.fn(async () => ({})),
+    },
+    email: {
+      info: vi.fn(async () => ({})),
+      sendTest: vi.fn(async () => ({})),
+    },
+    jobs: {
+      get: vi.fn(async () => ({})),
+      retryOutbox: vi.fn(async () => ({})),
+    },
+    sessions: {
+      list: vi.fn(async () => ({ data: [], meta: { page: 1, page_size: 25, total: 0 } })),
+      revoke: vi.fn(async () => ({ family_id: 'family_12345678', revoked: true })),
+    },
+    operations: {
+      storage: vi.fn(async () => ({})),
+      status: vi.fn(async () => ({})),
+    },
+  };
+  return { system: system as unknown as AdminSystemServices, calls: system };
+}
+
+describe('system operations routes', () => {
+  it('refuses settings to an admin who is not a super administrator', async () => {
+    const response = await request(appWith(settingsAdmin)).get('/admin/settings');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('refuses jobs to an admin who is not a super administrator', async () => {
+    const response = await request(appWith(jobsAdmin)).get('/admin/jobs');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('reads and patches typed settings for a super administrator', async () => {
+    const { system, calls } = makeLiveSystem();
+    const app = appWith(superAdmin, makeUsers(), makeMaster(), makeAudit(), system);
+
+    expect((await request(app).get('/admin/settings')).status).toBe(200);
+    expect(calls.settings.get).toHaveBeenCalledOnce();
+
+    const patch = await request(app).patch('/admin/settings').send({ 'maintenance.enabled': true });
+    expect(patch.status).toBe(200);
+    expect(calls.settings.update).toHaveBeenCalledOnce();
+
+    const invalid = await request(app).patch('/admin/settings').send({ 'email.smtp_password': 'secret' });
+    expect(invalid.status).toBe(400);
+  });
+
+  it('serves email, jobs, sessions, storage and status to a super administrator', async () => {
+    const { system, calls } = makeLiveSystem();
+    const app = appWith(superAdmin, makeUsers(), makeMaster(), makeAudit(), system);
+
+    expect((await request(app).get('/admin/email')).status).toBe(200);
+    expect(calls.email.info).toHaveBeenCalledOnce();
+
+    const testEmail = await request(app).post('/admin/email/test').send({ to: 'ops@example.test' });
+    expect(testEmail.status).toBe(200);
+    expect(calls.email.sendTest).toHaveBeenCalledOnce();
+
+    expect((await request(app).get('/admin/jobs?status=FAILED')).status).toBe(200);
+    expect(calls.jobs.get).toHaveBeenCalledOnce();
+
+    const retry = await request(app).post('/admin/jobs/outbox/5/retry');
+    expect(retry.status).toBe(200);
+    expect(calls.jobs.retryOutbox).toHaveBeenCalledWith(expect.anything(), 5n, expect.anything());
+
+    expect((await request(app).get('/admin/sessions?q=admin')).status).toBe(200);
+    expect(calls.sessions.list).toHaveBeenCalledOnce();
+
+    const revoke = await request(app).delete('/admin/sessions/family_12345678');
+    expect(revoke.status).toBe(200);
+    expect(calls.sessions.revoke).toHaveBeenCalledWith(expect.anything(), 'family_12345678', expect.anything());
+
+    expect((await request(app).get('/admin/storage')).status).toBe(200);
+    expect(calls.operations.storage).toHaveBeenCalledOnce();
+
+    expect((await request(app).get('/admin/status')).status).toBe(200);
+    expect(calls.operations.status).toHaveBeenCalledOnce();
   });
 });

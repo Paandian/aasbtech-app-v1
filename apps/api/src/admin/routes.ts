@@ -1,8 +1,12 @@
 import {
   ADMIN_AREA_PERMISSIONS,
   AdminAuditListQuerySchema,
+  AdminEmailTestSchema,
+  AdminJobListQuerySchema,
   AdminMasterEntitySchema,
   AdminMasterListQuerySchema,
+  AdminSessionListQuerySchema,
+  AdminSettingsUpdateSchema,
   AdminUserCreateSchema,
   AdminUserListQuerySchema,
   AdminUserStatusSchema,
@@ -18,7 +22,12 @@ import { loadAdminOverview } from './overview.js';
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
+import type { AdminEmailService } from './email.js';
+import type { AdminJobsService } from './jobs.js';
 import type { AdminMasterService } from './master.js';
+import type { AdminOperationsService } from './operations.js';
+import type { AdminSessionsService } from './sessions.js';
+import type { AdminSettingsService } from './settings.js';
 import type { AdminRequestContext, AdminUserService } from './users.js';
 import type { Request, RequestHandler } from 'express';
 
@@ -52,18 +61,40 @@ const requireAdminArea: RequestHandler = (req, _res, next) => {
   next();
 };
 
+/**
+ * The System tier is super-administrator only. `admin.settings` and `admin.jobs` already exclude the seeded `admin`
+ * role, but this asserts the role as well: a future permission grant must not widen the system surface by accident.
+ */
+const requireSuperAdmin: RequestHandler = (req, _res, next) => {
+  const auth = req.auth;
+  if (!auth) throw AppError.unauthenticated();
+  if (!auth.roles.includes('super_admin')) {
+    throw AppError.forbidden('Only a super administrator can use system operations');
+  }
+  next();
+};
+
+export type AdminSystemServices = {
+  settings: AdminSettingsService;
+  email: AdminEmailService;
+  jobs: AdminJobsService;
+  sessions: AdminSessionsService;
+  operations: AdminOperationsService;
+};
+
 export type AdminRouterDeps = {
   prisma: PrismaClient;
   users: AdminUserService;
   master: AdminMasterService;
   audit: AdminAuditService;
+  system: AdminSystemServices;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users, master, audit }: AdminRouterDeps): Router {
+export function adminRouter({ prisma, users, master, audit, system }: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -87,6 +118,61 @@ export function adminRouter({ prisma, users, master, audit }: AdminRouterDeps): 
     const auth = requireAuth(req);
     const query = AdminAuditListQuerySchema.parse(req.query);
     res.json(await audit.list(auth, query));
+  });
+
+  // System & operations. Every route is super-administrator only, independent of the permission rows.
+  router.get('/settings', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.settings.get(auth) });
+  });
+
+  router.patch('/settings', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminSettingsUpdateSchema.parse(req.body);
+    res.json({ data: await system.settings.update(auth, input, requestContext(req)) });
+  });
+
+  router.get('/email', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.email.info(auth) });
+  });
+
+  router.post('/email/test', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminEmailTestSchema.parse(req.body ?? {});
+    res.json({ data: await system.email.sendTest(auth, input, requestContext(req)) });
+  });
+
+  router.get('/jobs', requirePermission('admin.jobs'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminJobListQuerySchema.parse(req.query);
+    res.json({ data: await system.jobs.get(auth, query) });
+  });
+
+  router.post('/jobs/outbox/:id/retry', requirePermission('admin.jobs'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.jobs.retryOutbox(auth, parseId(req.params['id']), requestContext(req)) });
+  });
+
+  router.get('/sessions', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminSessionListQuerySchema.parse(req.query);
+    res.json(await system.sessions.list(auth, query));
+  });
+
+  router.delete('/sessions/:familyId', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.sessions.revoke(auth, String(req.params['familyId']), requestContext(req)) });
+  });
+
+  router.get('/storage', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.operations.storage(auth) });
+  });
+
+  router.get('/status', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await system.operations.status(auth) });
   });
 
   // Master data. `/master/reference` must precede `/:entity` so "reference" is never read as an entity name.

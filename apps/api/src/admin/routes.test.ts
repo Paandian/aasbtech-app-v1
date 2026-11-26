@@ -10,6 +10,7 @@ import { adminRouter } from './routes.js';
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
+import type { AdminIntegrationsService } from './integrations.js';
 import type { AdminMasterService } from './master.js';
 import type { AdminSystemServices } from './routes.js';
 import type { AdminUserService } from './users.js';
@@ -52,6 +53,22 @@ const jobsAdmin: AuthContext = {
   tenant_id: 1n,
   roles: ['admin'],
   permissions: ['admin.jobs'],
+  branch_ids: [],
+};
+
+const integrationViewer: AuthContext = {
+  user_id: 6n,
+  tenant_id: 1n,
+  roles: ['admin'],
+  permissions: ['integration.view'],
+  branch_ids: [],
+};
+
+const integrationApprover: AuthContext = {
+  user_id: 7n,
+  tenant_id: 1n,
+  roles: ['admin'],
+  permissions: ['integration.view', 'integration.approve'],
   branch_ids: [],
 };
 
@@ -149,6 +166,31 @@ function makeAudit(): AdminAuditService {
   };
 }
 
+function makeIntegrations(): AdminIntegrationsService {
+  return {
+    batches: vi.fn(),
+    rows: vi.fn(),
+    detail: vi.fn(),
+    approve: vi.fn(),
+    reject: vi.fn(),
+  } as unknown as AdminIntegrationsService;
+}
+
+function makeLiveIntegrations() {
+  const integrations = {
+    batches: vi.fn(async () => ({ data: [], meta: { page: 1, page_size: 25, total: 0 } })),
+    rows: vi.fn(async () => ({
+      data: [],
+      meta: { page: 1, page_size: 25, total: 0 },
+      summary: { pending: 0, approved: 0, rejected: 0, error: 0 },
+    })),
+    detail: vi.fn(async () => ({ id: 11 })),
+    approve: vi.fn(async () => ({ id: 11, status: 'APPROVED' })),
+    reject: vi.fn(async () => ({ id: 11, status: 'REJECTED' })),
+  };
+  return { integrations: integrations as unknown as AdminIntegrationsService, calls: integrations };
+}
+
 /** The system routes are covered separately; any call here in an existing test is a wiring mistake. */
 function makeSystem(): AdminSystemServices {
   return {
@@ -166,6 +208,7 @@ function appWith(
   master: AdminMasterService = makeMaster(),
   audit: AdminAuditService = makeAudit(),
   system: AdminSystemServices = makeSystem(),
+  integrations: AdminIntegrationsService = makeIntegrations(),
 ): Express {
   const app = express();
   app.use(requestId);
@@ -174,7 +217,7 @@ function appWith(
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users, master, audit, system }));
+  app.use('/admin', adminRouter({ prisma, users, master, audit, system, integrations }));
   app.use(errorHandler);
   return app;
 }
@@ -453,5 +496,49 @@ describe('system operations routes', () => {
 
     expect((await request(app).get('/admin/status')).status).toBe(200);
     expect(calls.operations.status).toHaveBeenCalledOnce();
+  });
+});
+
+describe('integration routes', () => {
+  it('lists batches, lists rows and opens a row detail for a viewer', async () => {
+    const { integrations, calls } = makeLiveIntegrations();
+    const app = appWith(integrationViewer, makeUsers(), makeMaster(), makeAudit(), makeSystem(), integrations);
+
+    expect((await request(app).get('/admin/integration/batches?page=1')).status).toBe(200);
+    expect(calls.batches).toHaveBeenCalledOnce();
+
+    expect((await request(app).get('/admin/integration/rows?status=PENDING&q=MER')).status).toBe(200);
+    expect(calls.rows).toHaveBeenCalledOnce();
+
+    expect((await request(app).get('/admin/integration/rows/11')).status).toBe(200);
+    expect(calls.detail).toHaveBeenCalledWith(expect.anything(), 11n);
+  });
+
+  it('refuses approve/reject to a view-only caller', async () => {
+    const app = appWith(integrationViewer);
+    expect((await request(app).post('/admin/integration/rows/11/approve').send({})).status).toBe(403);
+    expect((await request(app).post('/admin/integration/rows/11/reject').send({ comment: 'No' })).status).toBe(403);
+  });
+
+  it('approves and rejects through the approver permission', async () => {
+    const { integrations, calls } = makeLiveIntegrations();
+    const app = appWith(integrationApprover, makeUsers(), makeMaster(), makeAudit(), makeSystem(), integrations);
+
+    const approve = await request(app).post('/admin/integration/rows/11/approve').send({ comment: 'Looks right' });
+    expect(approve.status).toBe(200);
+    expect(calls.approve).toHaveBeenCalledWith(expect.anything(), 11n, { comment: 'Looks right' }, expect.anything());
+
+    const reject = await request(app).post('/admin/integration/rows/11/reject').send({ comment: 'Duplicate' });
+    expect(reject.status).toBe(200);
+    expect(calls.reject).toHaveBeenCalledWith(expect.anything(), 11n, { comment: 'Duplicate' }, expect.anything());
+
+    const missingReason = await request(app).post('/admin/integration/rows/11/reject').send({});
+    expect(missingReason.status).toBe(400);
+  });
+
+  it('rejects an unknown row filter', async () => {
+    const response = await request(appWith(integrationViewer)).get('/admin/integration/rows?password=secret');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
 });

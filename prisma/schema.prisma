@@ -917,6 +917,9 @@ model IntegrationRow {
   /// PENDING | APPROVED | REJECTED | ERROR
   status           String    @default("PENDING") @db.VarChar(16)
   error            String?   @db.Text
+  /// Reviewer's approve/reject note. Kept with the row so support can see why it was rejected.
+  review_comment   String?   @db.VarChar(500)
+  reviewed_by      BigInt?   @db.UnsignedBigInt
   processed_at     DateTime? @db.DateTime(3)
   casefile_id      BigInt?   @db.UnsignedBigInt
 

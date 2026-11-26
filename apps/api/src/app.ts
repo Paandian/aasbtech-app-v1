@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 
 import { createAdminAuditService } from './admin/audit-log.js';
 import { createAdminEmailService } from './admin/email.js';
+import { createAdminIntegrationsService } from './admin/integrations.js';
 import { createAdminJobsService } from './admin/jobs.js';
 import { createAdminMasterService } from './admin/master.js';
 import { createAdminOperationsService } from './admin/operations.js';
@@ -142,6 +143,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
           release: env.APP_RELEASE,
         }),
       },
+      integrations: createAdminIntegrationsService(prisma, logger),
     }),
   );
 

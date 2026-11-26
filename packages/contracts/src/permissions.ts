@@ -85,7 +85,7 @@ export const PERMISSION_DESCRIPTIONS = {
   'admin.jobs': 'Run jobs and read job history',
   'admin.audit': 'Read the global audit log',
   'integration.view': 'View Merimen batches and rows',
-  'integration.approve': 'Approve or reject an integration row into a casefile',
+  'integration.approve': 'Approve or reject a Merimen integration row',
 } as const satisfies Record<PermissionCode, string>;
 
 /** Role codes as stored in `db:roles`, lower case. The client never compares these; it checks permissions. */

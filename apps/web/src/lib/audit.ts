@@ -20,6 +20,12 @@ const SECURITY_LABELS: Record<string, string> = {
   ADMIN_MASTER_UPDATED: 'Master record updated',
   ADMIN_MASTER_DEACTIVATED: 'Master record deactivated',
   ADMIN_MASTER_REACTIVATED: 'Master record reactivated',
+  ADMIN_SETTING_UPDATED: 'System setting updated',
+  ADMIN_EMAIL_TEST_SENT: 'Test email sent',
+  ADMIN_OUTBOX_RETRIED: 'Outbox row requeued',
+  ADMIN_SESSION_REVOKED: 'Session revoked',
+  INTEGRATION_ROW_APPROVED: 'Integration row approved',
+  INTEGRATION_ROW_REJECTED: 'Integration row rejected',
 };
 
 function humanise(code: string): string {

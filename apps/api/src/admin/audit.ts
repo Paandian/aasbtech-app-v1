@@ -20,7 +20,9 @@ export type AdminAuditAction =
   | 'ADMIN_SETTING_UPDATED'
   | 'ADMIN_EMAIL_TEST_SENT'
   | 'ADMIN_OUTBOX_RETRIED'
-  | 'ADMIN_SESSION_REVOKED';
+  | 'ADMIN_SESSION_REVOKED'
+  | 'INTEGRATION_ROW_APPROVED'
+  | 'INTEGRATION_ROW_REJECTED';
 
 export type AdminAuditEvent = {
   tenant_id: bigint;

@@ -2,6 +2,10 @@ import {
   ADMIN_AREA_PERMISSIONS,
   AdminAuditListQuerySchema,
   AdminEmailTestSchema,
+  AdminIntegrationApproveSchema,
+  AdminIntegrationBatchListQuerySchema,
+  AdminIntegrationRejectSchema,
+  AdminIntegrationRowListQuerySchema,
   AdminJobListQuerySchema,
   AdminMasterEntitySchema,
   AdminMasterListQuerySchema,
@@ -23,6 +27,7 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
 import type { AdminEmailService } from './email.js';
+import type { AdminIntegrationsService } from './integrations.js';
 import type { AdminJobsService } from './jobs.js';
 import type { AdminMasterService } from './master.js';
 import type { AdminOperationsService } from './operations.js';
@@ -88,13 +93,14 @@ export type AdminRouterDeps = {
   master: AdminMasterService;
   audit: AdminAuditService;
   system: AdminSystemServices;
+  integrations: AdminIntegrationsService;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users, master, audit, system }: AdminRouterDeps): Router {
+export function adminRouter({ prisma, users, master, audit, system, integrations }: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -118,6 +124,36 @@ export function adminRouter({ prisma, users, master, audit, system }: AdminRoute
     const auth = requireAuth(req);
     const query = AdminAuditListQuerySchema.parse(req.query);
     res.json(await audit.list(auth, query));
+  });
+
+  // Integrations. View is read-only; approve/reject is a separate permission. The batch/row history is never deleted.
+  router.get('/integration/batches', requirePermission('integration.view'), async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminIntegrationBatchListQuerySchema.parse(req.query);
+    res.json(await integrations.batches(auth, query));
+  });
+
+  router.get('/integration/rows', requirePermission('integration.view'), async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminIntegrationRowListQuerySchema.parse(req.query);
+    res.json(await integrations.rows(auth, query));
+  });
+
+  router.get('/integration/rows/:id', requirePermission('integration.view'), async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await integrations.detail(auth, parseId(req.params['id'])) });
+  });
+
+  router.post('/integration/rows/:id/approve', requirePermission('integration.approve'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminIntegrationApproveSchema.parse(req.body ?? {});
+    res.json({ data: await integrations.approve(auth, parseId(req.params['id']), input, requestContext(req)) });
+  });
+
+  router.post('/integration/rows/:id/reject', requirePermission('integration.approve'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminIntegrationRejectSchema.parse(req.body);
+    res.json({ data: await integrations.reject(auth, parseId(req.params['id']), input, requestContext(req)) });
   });
 
   // System & operations. Every route is super-administrator only, independent of the permission rows.

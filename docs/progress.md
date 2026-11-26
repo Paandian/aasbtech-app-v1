@@ -7,12 +7,12 @@ dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in prog
 documents (read/download/upload/delete), workflow transitions, permission-based assignee pickers and claim capture at
 complete investigation are built. The final UI direction is the **ADJors corporate shell** (Design-05: Design-03 hero +
 Design-02 body), now ported into Vue with the shared header/footer, sortable queue, collapsible detail cards and unified
-dialogs; **`design.md` is the canonical design system**. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4 are complete**
-(layout, overview, users, roles, the nine master-data screens, global audit and system operations; see
-`docs/admin-dashboard-plan.md`); integrations, bulletins and tenant profile remain. **Comments and the per-file audit
-feed (P5-06) are complete**, including the migrated V3 thread (1,622 non-empty comments) and admin View all. P5-02 (NRIC
-decrypt view) is pending. Deferred V4-only features (delete-request notifications, personal notification bell, remaining
-admin modules) are listed in `docs/parity.md`.
+dialogs; **`design.md` is the canonical design system**. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5 are complete**
+(layout, overview, users, roles, master data, global audit, system operations and integrations; see
+`docs/admin-dashboard-plan.md`); bulletins and tenant profile remain. **Comments and the per-file audit feed (P5-06) are
+complete**, including the migrated V3 thread (1,622 non-empty comments) and admin View all. P5-02 (NRIC decrypt view) is
+pending. Deferred V4-only features (delete-request notifications, personal notification bell, remaining admin modules)
+are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -39,12 +39,12 @@ resolution mechanism that behaves identically in tsc, Vite and Node.
 
 ### Schema and data
 
-| Task                  | Evidence                                                                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P3-05 schema          | `prisma/schema.prisma` — 41 models, 58 foreign keys, tenant scope on every business table                                                                                                                  |
-| P3-06 first migration | `prisma/migrations/20261124103456_init/` applied to MySQL 8.0.46; all 41 tables `utf8mb4_0900_ai_ci`                                                                                                       |
-| P3-07 seed            | `prisma/seed.ts` — 1 tenant, 12 roles, 37 permissions, 172 role permissions, 9 phases, 37 transitions (20 actions), 15 document types; second run writes nothing (verified by unchanged `MAX(updated_at)`) |
-| P3-08 contracts       | `packages/contracts/src` — 8 modules; the seed imports its permission and phase lists, so there is one definition                                                                                          |
+| Task                  | Evidence                                                                                                                                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-05 schema          | `prisma/schema.prisma` — 41 models, 58 foreign keys, tenant scope on every business table                                                                                                                                                             |
+| P3-06 first migration | `prisma/migrations/20261124103456_init/` applied to MySQL 8.0.46; all 41 tables `utf8mb4_0900_ai_ci`                                                                                                                                                  |
+| P3-07 seed            | `prisma/seed.ts` - 1 tenant, 12 roles, 37 permissions, 167 role permissions (ADM-5 D7 removed five integration grants), 9 phases, 37 transitions (20 actions), 15 document types; second run writes nothing (verified by unchanged `MAX(updated_at)`) |
+| P3-08 contracts       | `packages/contracts/src` — 8 modules; the seed imports its permission and phase lists, so there is one definition                                                                                                                                     |
 
 **Deviations from `to-be/00`, all recorded in `docs/decisions.md`:** no `CHECK` constraints, no generated
 `active_key` (plain unique column maintained by the assignment service), no stored claim `total`, `snake_case` fields,
@@ -114,7 +114,7 @@ Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,8
 names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Master data, monthly claims and reports
 are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 
-### Admin dashboard (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4, 2026-11-26–27)
+### Admin dashboard (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5, 2026-11-26–27)
 
 | Piece                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -123,14 +123,16 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-2 master data    | `apps/api/src/admin/master.ts`, `packages/contracts/src/admin-master.ts`, `apps/web/src/views/admin/AdminMasterView.vue`, `apps/web/src/lib/adminMaster.ts`. Branches, departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types: list/search/status/parent filters, server sort and pager, real usage counts, create/edit, deactivate/reactivate. Codes are unique per scope and upper-cased; TAT windows are overlap-checked; every mutation writes `audit_event`. The `state.is_active` migration is applied.                                              |
 | ADM-3 global audit   | `apps/api/src/admin/audit-log.ts`, `packages/contracts/src/admin-audit.ts`, `apps/web/src/views/admin/AdminAuditView.vue`, `apps/web/src/lib/audit.ts`. Two tabs over `audit_event` and `casefile_event`; date range, actor, action/event code, entity type/id, casefile reference (id or AASB reference) and source filters; newest/oldest, pager. Rows resolve actor names and casefile references; detail shows redacted before/after or payload. Read-only; super-only CSV export capped at 10,000 rows.                                                                                               |
 | ADM-4 system         | `apps/api/src/admin/{settings,email,jobs,sessions,operations}.ts`, `apps/api/src/system/{maintenance,routes}.ts`, `packages/contracts/src/admin-system.ts`, eight `apps/web/src/views/admin/Admin*View.vue` pages. Typed settings, maintenance guard/public banner, email transport + test, claim timing, job/outbox history + retry, active refresh-token families + revoke, storage health and system status. Every route requires both its permission and the `super_admin` role.                                                                                                                       |
+| ADM-5 integrations   | `apps/api/src/admin/integrations.ts`, `packages/contracts/src/admin-integration.ts`, `apps/web/src/views/admin/AdminIntegrationsView.vue`; `integration_row.review_comment`/`reviewed_by` migration. Batches and rows with status/search/batch filters and pager; redacted row payload; approve (optional comment) and reject (required reason); audit rows. Approval links exactly one casefile by trimmed claim number. D7 enforced: only admin/super keep `integration.*`; clerk/manager grants removed in the seed.                                                                                    |
 | Guards               | Super-role grant/removal only by a super admin; non-super cannot manage a super; no self-deactivation; last active super admin protected; branch-scoped roles need a branch; unknown list filters 400. Verified live: admin sees 11 roles and no super role, while super sees 12; 403/422 responses confirmed.                                                                                                                                                                                                                                                                                             |
 | Visual check         | Super admin live run: Admin nav → overview, users table, edit dialog, create `zz_ui_user` through the form, deactivate with inline confirmation, roles page (12 cards), planned Branches page, 390px mobile (collapsed Admin menu). No console errors. Probe users and rows removed afterwards.                                                                                                                                                                                                                                                                                                            |
 | Layout pass          | Admin rail is foldable (72px icon rail ↔ 236px), lands expanded with every group closed on the overview; group cards are collapsible and tone-coded (violet/green/amber/teal/rose/slate); items carry icons. `AdminPanel` gives every admin card and metric the same tinted header rhythm as `AppDialog`; the user dialog gained a subtitle and tone-matched form sections. Verified at 1440px and 390px.                                                                                                                                                                                                  |
 | ADM-2 live check     | Nine list endpoints loaded; created TEST-HQ/TEST-PG branches, TEST-TPBI department, TEST-BI classification, TEST-KL state, TEST-01 district, TEST-INS insurer, TEST-HANDLER, a TAT threshold and TEST-DOC document type. Duplicate code → 409, overlapping TAT → 422, alert > max → 400; renamed and deactivated a branch; inactive branch left `/reference/master`. Branches page exercised through the UI (create, edit, deactivate); all nine pages loaded at 1440px and the branch list at 390px. Test rows removed afterwards.                                                                        |
 | ADM-3 live check     | Security feed loaded (23+ rows); casefile feed loaded **558,456** rows. Casefile reference, source, actor, action and date filters verified; unknown filter → 400, malformed reference → 422; CSV export produced `audit-casefile-2026-11-26.csv`. A probe user created with an NRIC produced an audit row whose `nric_on_file` was `[redacted]` and never contained the raw value. Security/detail/export flows checked at 1440px and the list at 390px; probe user and audit rows removed afterwards.                                                                                                    |
 | ADM-4 live check     | Settings groups/effective policy loaded; maintenance enabled through the form, the global and sign-in banners appeared, a non-super request returned 503 `MAINTENANCE`, super access continued, login stayed available, and disabling cleared the banner. A synthetic failed outbox row was requeued; a temp session family was revoked and its refresh failed. Email test used the log transport; storage (193,619 docs, 146 GB, 49 missing) and status endpoints loaded. All eight pages checked at 1440px with no console errors. Test users, settings, notification and audit rows removed afterwards. |
-| Tests                | **259 API + 44 web**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Next                 | ADM-5 integrations. Bulletins are in scope (D4) because the sign-in page will use them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ADM-5 live check     | Seeded batch/rows test data: manager was refused (D7), admin listed batches and rows, detail payload returned with `insured_id_no` redacted, one row approved and linked to `AA/TPBI/BI/223105/25/PG`, another rejected with a reason; a second decision returned 422 and reject without a reason returned 400. Approval/audit rows appeared; UI approve/reject and the 390px list were checked with no console errors. Test batch, rows, users and audit rows removed afterwards; the migrated 171-row batch was untouched.                                                                               |
+| Tests                | **270 API + 44 web**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Next                 | ADM-6 tenant profile. Bulletins are in scope (D4) because the sign-in page will use them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -266,8 +268,8 @@ ahead of the original Phase 6 order (`docs/admin-dashboard-plan.md`):
 | ADM-2 | Organisation + insurance master data, document types         | **Done** — adds `state.is_active` |
 | ADM-3 | Global audit (security/admin + casefile tabs)                | **Done**                          |
 | ADM-4 | System & operations (super): settings, email, jobs, sessions | **Done**                          |
-| ADM-5 | Integrations (Merimen batches/rows)                          | **Next**                          |
-| ADM-6 | Tenant profile & branding (prerequisite for a second firm)   | Pending                           |
+| ADM-5 | Integrations (Merimen batches/rows)                          | **Done**                          |
+| ADM-6 | Tenant profile & branding (prerequisite for a second firm)   | **Next**                          |
 | ADM-7 | Bulletins + sign-in board (in scope per D4)                  | Pending                           |
 | ADM-8 | Playwright admin flow, test recipe, docs, polish             | Pending                           |
 
@@ -348,9 +350,10 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Continue the admin dashboard with ADM-5** (integrations), then ADM-6 tenant profile. System operations (ADM-4),
-   global audit (ADM-3), master data (ADM-2), user management (ADM-1) and comments/audit (P5-06) are done. Alternatively,
-   P5-05 detail-search/export or queue stats/TAT. The UI direction is final and ported; `design.md` is canonical.
+1. **Continue the admin dashboard with ADM-6** (tenant profile and branding), then ADM-7 bulletins. Integrations (ADM-5),
+   system operations (ADM-4), global audit (ADM-3), master data (ADM-2), user management (ADM-1) and comments/audit
+   (P5-06) are done. Alternatively, P5-05 detail-search/export or queue stats/TAT. The UI direction is final and ported;
+   `design.md` is canonical.
 2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
    candidates. The 2,015 themselves are already decided — see §1.
 3. **First CI run** on the next push, then branch protection with that check required.
@@ -363,9 +366,9 @@ owner signs off wording.
 
 ## 7. How to resume
 
-**Current commit (ADM-4): no new migration, no seed change.** ADM-2's `state.is_active` remains the latest migration. If
-it has not been applied on this database, run `pnpm db:generate && pnpm db:deploy` once. ADM-4 only adds code, tests and
-settings rows that are created on first save.
+**Current commit (ADM-5): one migration and one seed change.** `integration_row.review_comment` and `reviewed_by` were
+added; the seed removes `integration.view`/`integration.approve` from the clerk/manager bundles to enforce D7. On an
+existing database run `pnpm db:generate && pnpm db:deploy && pnpm db:seed` once.
 
 ```bash
 git pull
@@ -414,7 +417,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 - The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
 - Playwright is installed and used for local visual probes, but no browser test is committed to CI. CI covers Vitest and
-  Supertest (259 API + 44 web tests). The admin flow should become the first committed Playwright spec in ADM-8.
+  Supertest (270 API + 44 web tests). The admin flow should become the first committed Playwright spec in ADM-8.
 - CI is green on `main`. Branch protection and required checks are not configured, so a red run does not block a push.
 - Password-reset, invitation and reset mail use the development log sender unless `MAIL_TRANSPORT=smtp`; staging must
   set it. Invitations are the same single-use token as a reset, so the link appears in the API log locally.
@@ -429,8 +432,8 @@ creates that development account once, with the `super_admin` role. Leave them u
   staging/production hardening, not an in-memory per-process map.
 - The shell has no **self-service** account pages yet: change password and MFA enrolment exist in the API but have no
   UI. Admin-side MFA reset exists (ADM-1); self-service belongs with the account screen.
-- Admin **ADM-5 to ADM-8** are not built: integrations, bulletins and the sign-in board, tenant profile, E2E. Each has a
-  guarded route and an honest planned page.
+- Admin **ADM-6 to ADM-8** are not built: tenant profile, bulletins and the sign-in board, E2E. Each has a guarded route
+  and an honest planned page.
 - Sign-in is still single-tenant by email; `SessionUser` carries no tenant. ADM-6 adds tenant context, which is a
   prerequisite for a second firm.
 - `department.code` is still the ETL's synthetic `DEPT-<id>`; the reference uses `department.name` (as V3 did). Normalise
@@ -443,14 +446,14 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**Paused for the day (2026-11-27), after ADM-4.** The API (8080), web (5173) and MySQL (3307) listeners can stay up.
-**ADM-4 adds no migration and no seed change.** ADM-2's `state.is_active` remains the latest migration; if it is not
-applied yet, run `pnpm db:generate && pnpm db:deploy` once, then restart the two dev processes. Settings rows are created
-on the first save.
+**Paused for the day (2026-11-27), after ADM-5.** The API (8080), web (5173) and MySQL (3307) listeners can stay up.
+**ADM-5 adds one migration (`integration_row.review_comment`/`reviewed_by`) and one seed change** (D7 removes
+`integration.*` from clerk/manager). Run `pnpm db:generate && pnpm db:deploy && pnpm db:seed` once on an existing
+database.
 
 **State at handoff:** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice; Phase 5 casefile work and P5-06
-are live; **admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4 are live**. `pnpm typecheck`, `pnpm lint`, `pnpm test`
-(**259 API + 44 web**), Prettier on the changed files and both production builds pass. The admin surface was checked live
+are live; **admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5 are live**. `pnpm typecheck`, `pnpm lint`, `pnpm test`
+(**270 API + 44 web**), Prettier on the changed files and both production builds pass. The admin surface was checked live
 as a super administrator and as an ordinary `admin`; the temporary probe accounts, test rows and their audit rows were
 deleted afterwards.
 
@@ -469,25 +472,25 @@ deleted afterwards.
 - `/admin/system/*`: settings, email test, claim settings, maintenance (with a global and sign-in banner and a
   non-super API guard), jobs/outbox retry, active sessions with revoke, storage health and system status. All are
   super-administrator only in the navigation and the API.
+- `/admin/integrations`: Merimen batches and rows, status/search/batch filters, redacted payload detail, approve/reject
+  with comment and audit. Only admin/super retain `integration.*` after D7.
 - Every other admin module has a guarded route and a **planned** page; nothing fakes data.
 
-**Not built yet:** ADM-5 integrations, ADM-6 tenant profile and branding, ADM-7 bulletins + sign-in board, ADM-8 E2E.
-Bulletins are **in scope** by the 2026-11-26 decision because the sign-in page will use them.
+**Not built yet:** ADM-6 tenant profile and branding, ADM-7 bulletins + sign-in board, ADM-8 E2E. Bulletins are **in
+scope** by the 2026-11-26 decision because the sign-in page will use them.
 
-### Next task: ADM-5
+### Next task: ADM-6
 
-1. Read `docs/admin-dashboard-plan.md` §5.7, §6 and the ADM-5 acceptance criteria.
-2. Build the Merimen batch/row read views from `integration_batch` / `integration_row`, with the existing
-   `integration.view` guard and server-side filters.
-3. Approve or reject a pending row with a comment under `integration.approve`; write `audit_event` and respect the
-   status transition rules.
-4. Link the row to its casefile and show the stored payload; never expose a secret or another tenant's rows.
-5. Reuse `AdminPanel`, the admin table vocabulary and `AppDialog`. Update `docs/progress.md`, `docs/parity.md` and
-   `design.md` when the slice lands.
+1. Read `docs/admin-dashboard-plan.md` §5.9, §6 and the ADM-6 acceptance criteria.
+2. Add tenant profile fields or a typed tenant setting (legal name, short name, footer note, logo) and a super-only
+   Tenant profile page.
+3. Put tenant context in the session or expose `/tenant`; keep the sign-in flow correct while doing so.
+4. Make the footer read the tenant profile instead of the hard-coded text.
+5. Update `docs/progress.md`, `docs/parity.md` and `design.md` when the slice lands.
 
-Then ADM-6 tenant profile. P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5 option; monthly
-claims and reports follow. The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are
-accepted).
+Then ADM-7 bulletins and the sign-in board. P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5
+option; monthly claims and reports follow. The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45
+`MISSING_FILE` links are accepted).
 
 ### Local login
 
@@ -495,7 +498,7 @@ accepted).
 background processes or use your own terminals. The local DB is `aasbtech_app_v1`; the source `v3_raw` is untouched.
 
 - **Admin** appears in the top nav for this account. `/admin` opens the overview; Users & access, the master-data pages,
-  Global audit and the super-only System pages are the working modules.
+  Global audit, Integrations and the super-only System pages are the working modules.
 - Invitations and reset links are written to the **API log** while `MAIL_TRANSPORT=log`. Open the log line to get the
   link; the API never returns it. Staging/UAT must use SMTP.
 - For a throwaway UI check, create a temporary account and delete it afterwards. Do not leave a known-password account
@@ -525,5 +528,5 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish the admin slices (ADM-5 → ADM-8) alongside Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims,
+Finish the admin slices (ADM-6 → ADM-8) alongside Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims,
 reports), then Phase 4 close-out (orphan-file decisions, staging rehearsal, G1–G13) and cutover.

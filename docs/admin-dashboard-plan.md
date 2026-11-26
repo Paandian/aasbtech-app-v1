@@ -1,7 +1,7 @@
 # Admin dashboard — implementation plan (v1)
 
 **Status:** approved 2026-11-26. All recommendations adopted, with **D4 changed to “yes”**: bulletins are in scope
-because the sign-in page will use them. ADM-0 through ADM-4 are implemented; the remaining slices follow in order.
+because the sign-in page will use them. ADM-0 through ADM-5 are implemented; the remaining slices follow in order.
 **Scope:** the AASB tenant administration surface inside ADJors. The directors dashboard and platform-wide tenant
 onboarding are separate.
 **Design source:** `design.md`. Admin pages use the same `AppShell`, `SideNav`, tables, cards, `AppDialog` and field
@@ -242,7 +242,8 @@ stored only as the derived string on screen; there is no snapshot — call this 
 - Batches: source, file name, received, row count, status, error.
 - Rows: external case id, claim number, status, casefile link; detail payload.
 - Approve/reject pending rows with a comment; write `audit_event`; respect `integration.approve`.
-- V3 Merimen access was broader than admin; decide in D7 whether managers/clerk get this module or only admin.
+- V3 Merimen access was broader than admin; D7 keeps this module to admin and super. The seed removes the V3 clerk and
+  manager grants.
 - No API-key manager in v1; the V3 “API Keys & Integrations” module was a placeholder.
 
 ### 5.8 System — **super-admin only**
@@ -460,7 +461,7 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 | D4  | Bulletins: keep V3 announcement board or omit?                                                                                                                           | **Adopted: keep.** In scope; the sign-in page will show them. `bulletin` table, admin CRUD and a public in-window feed |
 | D5  | Tenant profile/branding and multi-tenant login: now, or after AASB testing?                                                                                              | ADM-6 after the test-enablement slices; mandatory before a second firm                                                 |
 | D6  | SMTP/secrets: environment/secret manager vs encrypted `setting` row                                                                                                      | Keep secrets in environment/deployment; admin sees transport/sender and sends tests                                    |
-| D7  | Integrations/Merimen access: admin + super, or the broader V3 roles?                                                                                                     | Admin + super in v1; revisit with the integration slice                                                                |
+| D7  | Integrations/Merimen access: admin + super, or the broader V3 roles?                                                                                                     | Admin + super only; enforced in ADM-5 (seed removes the clerk/manager grants)                                          |
 | D8  | Maintenance mode: include in ADM-4 or defer?                                                                                                                             | Include a minimal toggle/banner in ADM-4; public status page only if requested                                         |
 | D9  | State `is_active` migration and master-data deactivation semantics                                                                                                       | Add `state.is_active`; deactivate, never hard-delete referenced rows                                                   |
 | D10 | Queue/TAT cards: stay deferred?                                                                                                                                          | Yes; the TAT-threshold admin module feeds them later; the four cards remain on Casefiles Home                          |
@@ -581,9 +582,25 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: eight `Admin*View` pages reuse `AdminPanel`, the admin table/field vocabulary and `AppDialog`; the settings pages
   share one `AdminSettingsGroup` form.
 
-### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4)
+### ADM-5 — integrations (done 2026-11-27)
 
-- 259 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
+- `GET /admin/integration/batches`, `GET /admin/integration/rows`, `GET /admin/integration/rows/:id`,
+  `POST /admin/integration/rows/:id/approve|reject`. Read requires `integration.view`; decisions require
+  `integration.approve`.
+- `integration_row` gained `review_comment` and `reviewed_by`; `processed_at` is the review instant. The seed removes
+  `integration.view`/`integration.approve` from clerk, branch clerk, manager and branch manager, enforcing D7: admin and
+  super only.
+- Batch list shows source/file/received/row count/status/error. Row list adds status/search/batch filters and a tenant
+  summary. Detail returns the payload with `insured_id_no` (and any `*_id_no`/secret/token key) redacted.
+- Approve accepts an optional comment and links exactly one casefile by trimmed claim number; two matches stay unlinked
+  because the link would be ambiguous. It never creates a casefile. Reject requires a reason and clears any link. Both
+  write `INTEGRATION_ROW_APPROVED` / `INTEGRATION_ROW_REJECTED` with before/after.
+- UI: one `AdminIntegrationsView` with batch selection, row filters, pager, redacted payload detail and approve/reject
+  dialogs. No batch or row is hard-deleted.
+
+### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5)
+
+- 270 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
   roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
@@ -604,7 +621,12 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   then failed). Email test used the log transport; storage (193,619 documents, 146 GB, 49 missing) and status loaded. All
   eight pages were checked at 1440px with no console errors; test users, settings, notification and audit rows were
   removed afterwards.
+- Live ADM-5: a temporary batch with two rows; manager access was refused after the D7 seed change, admin listed batches
+  and rows, the detail payload redacted `insured_id_no`, one row approved and linked to
+  `AA/TPBI/BI/223105/25/PG`, the other rejected with a reason. A second decision returned 422 and a reject without a
+  reason returned 400; approval audit rows appeared. UI approve/reject and the 390px list were checked with no console
+  errors. Test batch, rows, users and audit rows were removed; the migrated 171-row batch was untouched.
 
 ### Pending
 
-ADM-5 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.
+ADM-6 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.

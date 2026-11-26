@@ -6,6 +6,13 @@ import type {
   AdminEmailInfo,
   AdminEmailTest,
   AdminEmailTestResult,
+  AdminIntegrationApprove,
+  AdminIntegrationBatchListQuery,
+  AdminIntegrationBatchPage,
+  AdminIntegrationReject,
+  AdminIntegrationRowDetail,
+  AdminIntegrationRowListQuery,
+  AdminIntegrationRowPage,
   AdminJobListQuery,
   AdminJobsView,
   AdminMasterDetail,
@@ -216,4 +223,49 @@ export async function getAdminStorage(): Promise<AdminStorage> {
 
 export async function getAdminStatus(): Promise<AdminSystemStatus> {
   return (await apiFetch<Envelope<AdminSystemStatus>>('/admin/status')).data;
+}
+
+/* Integrations (ADM-5) ----------------------------------------------------------------------------------------- */
+
+export async function getAdminIntegrationBatches(
+  query: AdminIntegrationBatchListQuery,
+): Promise<AdminIntegrationBatchPage> {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.page_size) });
+  return apiFetch<AdminIntegrationBatchPage>(`/admin/integration/batches?${params.toString()}`);
+}
+
+export async function getAdminIntegrationRows(query: AdminIntegrationRowListQuery): Promise<AdminIntegrationRowPage> {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.page_size) });
+  if (query.batch_id !== undefined) params.set('batch_id', String(query.batch_id));
+  if (query.status) params.set('status', query.status);
+  if (query.q) params.set('q', query.q);
+  return apiFetch<AdminIntegrationRowPage>(`/admin/integration/rows?${params.toString()}`);
+}
+
+export async function getAdminIntegrationRow(id: number): Promise<AdminIntegrationRowDetail> {
+  return (await apiFetch<Envelope<AdminIntegrationRowDetail>>(`/admin/integration/rows/${String(id)}`)).data;
+}
+
+export async function approveAdminIntegrationRow(
+  id: number,
+  input: AdminIntegrationApprove,
+): Promise<AdminIntegrationRowDetail> {
+  return (
+    await apiFetch<Envelope<AdminIntegrationRowDetail>>(`/admin/integration/rows/${String(id)}/approve`, {
+      method: 'POST',
+      body: input,
+    })
+  ).data;
+}
+
+export async function rejectAdminIntegrationRow(
+  id: number,
+  input: AdminIntegrationReject,
+): Promise<AdminIntegrationRowDetail> {
+  return (
+    await apiFetch<Envelope<AdminIntegrationRowDetail>>(`/admin/integration/rows/${String(id)}/reject`, {
+      method: 'POST',
+      body: input,
+    })
+  ).data;
 }

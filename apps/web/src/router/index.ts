@@ -29,6 +29,7 @@ declare module 'vue-router' {
 const planned = () => import('../views/admin/AdminPlannedView.vue');
 const master = () => import('../views/admin/AdminMasterView.vue');
 const audit = () => import('../views/admin/AdminAuditView.vue');
+const integrationsView = () => import('../views/admin/AdminIntegrationsView.vue');
 const settingsView = () => import('../views/admin/AdminSettingsView.vue');
 const emailView = () => import('../views/admin/AdminEmailView.vue');
 const claimSettingsView = () => import('../views/admin/AdminClaimSettingsView.vue');
@@ -191,7 +192,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'integrations',
             name: 'admin-integrations',
-            component: planned,
+            component: integrationsView,
             meta: {
               permission: 'integration.view',
               title: 'Integrations',

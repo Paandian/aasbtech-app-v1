@@ -52,7 +52,6 @@ const clerkBundle = [
   'document.upload',
   'report.view',
   'report.export',
-  'integration.view',
 ];
 
 const managerBundle = [
@@ -63,7 +62,6 @@ const managerBundle = [
   'document.delete',
   'claim.read.all',
   'claim.review.manager',
-  'integration.approve',
 ];
 
 /** Branch-scoped variants: same capabilities, different read scope (srs/05 "Data visibility and branch scope"). */

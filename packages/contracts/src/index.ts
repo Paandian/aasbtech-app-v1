@@ -6,6 +6,7 @@
  */
 export * from './admin.js';
 export * from './admin-audit.js';
+export * from './admin-integration.js';
 export * from './admin-master.js';
 export * from './admin-system.js';
 export * from './auth.js';

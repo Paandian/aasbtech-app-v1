@@ -270,6 +270,12 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
   casefile reference, summary and source. Row detail shows the redacted before/after or the event payload in a monospace
   block. It is read-only; CSV export is super-admin only. The API redacts passwords, secrets, tokens, NRIC values and
   credentials before serialising.
+- **Integrations (ADM-5).** One `AdminIntegrationsView`: the batch table (source, file, received, row count, status,
+  error) and the row review queue (external case, claim, status, casefile link, reviewer). A batch filters the rows; the
+  toolbar adds status and free-text search. Row detail shows the redacted payload in a monospace block. Approving links
+  exactly one matching casefile by trimmed claim number and never creates one; rejecting requires a reason. Both decisions
+  store the reviewer/comment and write an audit event. Read is `integration.view`; decisions need `integration.approve`,
+  and D7 now keeps both to admin/super (the V3 clerk/manager grants are removed by the seed).
 - **System & operations (ADM-4).** The System group is super-administrator only in the navigation and in the API. The
   eight screens:
   - **Settings** — deployment-owned session/mail facts read-only, notification switch, and shortcuts to the operational
@@ -526,12 +532,12 @@ cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions vi
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
-**Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4:** grouped permission-filtered `SideNav`, super-only System tier, overview with real
-counts, user list/create/edit/deactivate/invite/MFA-reset, read-only roles, the nine master-data screens (branches,
-departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types) with usage
-counts, deactivation and audited edits, the global audit with its two tabs, filters, redacted detail and super-only CSV
-export, and the super-only system/operations screens (settings, email, claim settings, maintenance, jobs/outbox, active
-sessions, storage health and system status).
+**Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5:** grouped permission-filtered `SideNav`, super-only System tier, overview
+with real counts, user list/create/edit/deactivate/invite/MFA-reset, read-only roles, the nine master-data screens
+(branches, departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types) with
+usage counts, deactivation and audited edits, the global audit with its two tabs, filters, redacted detail and super-only
+CSV export, the super-only system/operations screens, and the Merimen integration batch/row review with approve/reject
+and casefile matching.
 
 **Pending, in the order the existing plan expects:**
 
@@ -542,12 +548,12 @@ sessions, storage health and system status).
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Admin ADM-5..8     | Integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0..4 are live (see `docs/admin-dashboard-plan.md`)                                         |
+| Admin ADM-6..8     | Tenant profile, bulletins + sign-in board, E2E; ADM-0..5 are live (see `docs/admin-dashboard-plan.md`)                                                       |
 | Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4 are complete:** the admin area, overview, users/roles, master data,
-global audit and system operations are usable; integrations (ADM-5) is next. The queue/TAT cards remain deferred as
-requested.
+dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5 are complete:** the admin area, overview, users/roles, master
+data, global audit, system operations and integrations are usable; tenant profile (ADM-6) is next. The queue/TAT cards
+remain deferred as requested.

@@ -50,12 +50,12 @@ a decision reference).
 
 ## Admin dashboard
 
-Plan: `docs/admin-dashboard-plan.md`. ADM-0 (shell/guards/overview), ADM-1 (users & access), ADM-2 (master data), ADM-3
-(global audit), ADM-4 (system/operations) and ADM-5 (integrations) are done; the rest are named slices.
+Plan: `docs/admin-dashboard-plan.md`. ADM-0 through ADM-8 are complete: shell/guards/overview, users & access, master data,
+global audit, system/operations, integrations, tenant profile, bulletins and the committed Playwright admin flow.
 
 | V3 behaviour                                                       | V3 evidence                                                 | V4 status                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admin area in the profile menu                                     | `appBar.vue` `/admin` routes                                | **Done** — top-nav **Admin** for any admin permission; grouped `SideNav`; planned modules say they are pending                                                                                                                      |
+| Admin area in the profile menu                                     | `appBar.vue` `/admin` routes                                | **Done** — top-nav **Admin** for any admin permission; grouped, permission-filtered `SideNav`; every admin module is live                                                                                                           |
 | **Super Admin only** `/management` tier                            | `appBar.vue` `showSuperAdminBoard`                          | **Changed** — preserved as the **System** group (Settings, Email, Claim settings, Maintenance, Jobs, Sessions, Storage, Status), hidden from `admin` and marked Super; API asserts super where permission alone is not the boundary |
 | Member list: create/edit users, roles, super-role rules            | `components/members/MemberList.vue`                         | **Done** — ADM-1 list/create/edit, roles/branches/departments, invite (no password), deactivate, reset, super-only MFA reset; super role hidden from non-super; last-super and self guards                                          |
 | Branches, departments, classifications, states, districts          | `/branches`, `/depts`, `/subDepts`, `/states`, `/districts` | **Done** — ADM-2 list/search/filter/sort/pager, usage counts, create/edit, deactivate/reactivate, unique codes, audit; `state.is_active` added                                                                                      |

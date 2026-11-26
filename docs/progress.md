@@ -138,7 +138,7 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-7 live check     | Created four notices through the API (everyone, manager, adjuster, scheduled) and one through the dialog. The sign-in board showed only the everyone notice; a manager's workspace feed showed the everyone and manager notices but not the adjuster one; the public payload had no author or audience. Status filtering, a foreign branch (422), an unknown tenant (404) and dialog deactivation were verified. Audit rows appeared; temporary notices, users and audit rows were removed.                                                                                                                |
 | ADM-8 live check     | `pnpm test:e2e` passed 3 Playwright specs against the real API, Vue app and MySQL: super admin created a user and bulletin through the UI, the audit feed showed `ADMIN_BULLETIN_CREATED`, the public board showed everyone notices only, the manager feed was role-scoped, and super-only routes returned 403 while a permissioned route returned 200. Global teardown removed every `zz_e2e_` user, `E2E ` notice and `E2E-HQ` branch.                                                                                                                                                                   |
 | Tests                | **301 API + 48 web + 3 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Next                 | Admin dashboard complete. Continue Phase 5 with P5-05 detail-search/export and queue stats/TAT, or P5-02 NRIC visibility.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Next                 | P5-05 detail-search/export + queue stats/TAT, then new casefile creation/lifecycle, P5-02, P5-08, P5-07, P5-10.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -356,6 +356,12 @@ owner signs off wording.
 
 ## 6. Next actions
 
+**Suggested sequence after ADM-8:** verify the first CI run with browser E2E and enable branch protection (housekeeping, not
+a product slice), then **P5-05** (detail-search/export + queue stats/TAT), then **new casefile creation and the remaining
+lifecycle**, then **P5-02** (NRIC decrypt), **P5-08** (monthly claims), **P5-07** (reports/print), and **P5-10**
+(notifications). Swap P5-05 and casefile creation if AASB needs to start entering new files during UAT sooner.
+Deferred V4-only features stay on hold unless the owner asks for them.
+
 1. **The admin dashboard is complete (ADM-0 through ADM-8).** Continue Phase 5 with P5-05 detail-search/export and queue
    stats/TAT, or P5-02 NRIC visibility. Integrations, system operations, global audit, master data, user management,
    tenant profile, bulletins, comments/audit and the committed browser flow are done. The UI direction is final and
@@ -372,20 +378,30 @@ owner signs off wording.
 
 ## 7. How to resume
 
-**Current commit (ADM-5): one migration and one seed change.** `integration_row.review_comment` and `reviewed_by` were
-added; the seed removes `integration.view`/`integration.approve` from the clerk/manager bundles to enforce D7. On an
-existing database run `pnpm db:generate && pnpm db:deploy && pnpm db:seed` once.
+**Current state: ADM-0 through ADM-8 are complete.** Since the database was last brought forward, the migrations are:
+ADM-6 tenant profile + AASB legal-name backfill, ADM-7 `bulletin`, and no ADM-8 migration. The seed carries the D7
+permission change and the current tenant defaults. `db:deploy` and `db:seed` are both safe to rerun on an existing
+database.
+
+From a fresh pull on an existing development machine:
 
 ```bash
 git pull
-pnpm install
-pnpm --filter @aasb/contracts build
-pnpm db:generate && pnpm db:deploy   # only if state.is_active is not applied
-pnpm typecheck && pnpm lint && pnpm test
+pnpm install --frozen-lockfile          # @playwright/test was added in ADM-8
+pnpm db:generate
+pnpm db:deploy                          # applies any missing tenant/bulletin migrations
+pnpm db:seed                            # idempotent: D7 bundles and tenant defaults
+pnpm exec playwright install chromium   # once per machine, needed for `pnpm test:e2e`
+
+pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e && pnpm build
 
 pnpm --filter @aasb/api dev      # http://localhost:8080/healthz
 pnpm --filter @aasb/web dev      # http://localhost:5173
 ```
+
+If the office database is already current, `db:deploy` reports that the schema is up to date and `db:seed` reports
+no changes; rerunning them is still safe. The `.env` must point `DATABASE_URL` at the office MySQL instance and provide
+`JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots.
 
 From scratch (new machine, empty database):
 
@@ -395,7 +411,8 @@ docker compose -f docker-compose.dev.yml up -d   # or .\scripts\db\mysql-console
 cp .env.example .env
 pnpm db:generate && pnpm db:deploy && pnpm db:seed
 pnpm db:check
-pnpm typecheck && pnpm lint && pnpm test && pnpm build
+pnpm exec playwright install chromium
+pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e && pnpm build
 
 # On a new machine, first restore the source snapshot (data/ is gitignored):
 #   C:\mysql8\bin\mysql -h 127.0.0.1 -P 3307 -u root < data\v3_raw-20261125.sql
@@ -487,8 +504,9 @@ their audit rows were deleted afterwards.
   fixtures and automatic cleanup.
 - Every admin module now has a working page; no planned admin route remains.
 
-**Next task: Phase 5.** Start with P5-05 detail-search/export and queue stats/TAT, or P5-02 NRIC visibility. The admin
-dashboard has no remaining slice.
+**Next task: Phase 5.** Start with P5-05 detail-search/export and queue stats/TAT, then the new-casefile/lifecycle gap,
+then P5-02 NRIC visibility. The admin dashboard has no remaining slice. Swap P5-05 and casefile creation if new-file entry
+is needed for UAT sooner.
 
 P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5 option; monthly claims and reports follow. The
 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are accepted).

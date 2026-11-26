@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Casefiles — AASB Online Reporting</title>
-    <link rel="stylesheet" href="assets/tokens.css" />
-    <link rel="stylesheet" href="assets/app.css" />
-    <link rel="stylesheet" href="assets/design-03.css" />
+    <link rel="stylesheet" href="../assets/tokens.css" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/design-03.css" />
   </head>
   <body class="theme-c">
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -37,7 +37,7 @@
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand brand-logo" href="#" aria-label="AASB home">
-          <img class="brand-logo-img" src="assets/aasb-logo.svg" alt="" />
+          <img class="brand-logo-img" src="../assets/aasb-logo.svg" alt="" />
           <span class="brand-word">AASB <small>Online</small></span>
         </a>
         <nav class="nav" aria-label="Primary">
@@ -228,13 +228,24 @@
           </table>
         </div>
         <div class="table-foot">
-          <span>Showing 1–6 of 1,838 active files</span>
+          <div class="foot-left">
+            <span>1–25 of 1,838 active files</span>
+            <label class="page-size">
+              <span>Rows</span>
+              <select class="input input-size" aria-label="Rows per page">
+                <option selected>25</option>
+                <option>50</option>
+                <option>100</option>
+              </select>
+              <span>per page</span>
+            </label>
+          </div>
           <div class="pagination" aria-label="Pagination">
-            <button class="page-btn" type="button" aria-label="Previous page">‹</button>
-            <button class="page-btn is-current" type="button">1</button>
-            <button class="page-btn" type="button">2</button>
-            <button class="page-btn" type="button">3</button>
-            <button class="page-btn" type="button" aria-label="Next page">›</button>
+            <button class="page-btn page-btn--wide" type="button" aria-label="First page">« First</button>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Previous page">Previous</button>
+            <span class="page-label">Page 1 of 74</span>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Next page">Next</button>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Last page">Last »</button>
           </div>
         </div>
       </div>

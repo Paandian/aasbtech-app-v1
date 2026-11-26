@@ -1045,3 +1045,44 @@
     padding-top: 0;
   }
 }
+
+/* Pagination — mirrors the V4 app: rows per page, first/previous/next/last and "Page X of Y" */
+.table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.foot-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-size {
+  width: 70px;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.page-btn--wide {
+  width: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.page-label {
+  padding: 0 6px;
+  white-space: nowrap;
+}

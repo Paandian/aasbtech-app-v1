@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Casefiles — AASB Design 04</title>
+    <link rel="stylesheet" href="../assets/tokens.css" />
+    <link rel="stylesheet" href="../assets/app.css" />
+    <link rel="stylesheet" href="../assets/design-03.css" />
+  </head>
+  <body class="theme-c">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z" />
+        <path d="M10 19a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z" />
+        <path d="M14 3v5h5" />
+      </symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" /></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24">
+        <path d="M4 21V5l8-2v18M12 8h8v13M8 8h.01M8 12h.01M8 16h.01M16 12h.01M16 16h.01" />
+      </symbol>
+    </svg>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand brand-logo" href="#" aria-label="AASB home">
+          <img class="brand-logo-img" src="../assets/aasb-logo.svg" alt="" />
+          <span class="brand-word">AASB <small>Online</small></span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a class="nav-link" href="#">Overview</a>
+          <a class="nav-link is-current" href="#">Casefiles</a>
+          <a class="nav-link" href="#">Reports</a>
+          <a class="nav-link" href="#">Admin</a>
+        </nav>
+        <div class="account">
+          <button class="btn btn-ghost btn-icon bell" type="button" aria-label="Notifications">
+            <svg class="icon"><use href="#i-bell"></use></svg>
+          </button>
+          <span class="account-name">Paandian</span>
+          <span class="avatar" aria-hidden="true">MP</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="#">Home</a><span class="sep">/</span><span>Casefiles</span>
+      </nav>
+
+      <header class="list-head">
+        <div>
+          <div class="stage-line">
+            <span class="pill pill-info"><span class="dot"></span>Working queue</span>
+            <span class="reference">1,838 active · 43,788 archived</span>
+          </div>
+          <h1>Casefiles</h1>
+          <p>Every working file, the current holder and the next action. Active files first.</p>
+        </div>
+        <button class="btn btn-primary" type="button">
+          <svg class="icon icon-sm"><use href="#i-plus"></use></svg>
+          New casefile
+        </button>
+      </header>
+
+      <section class="queue-stats" aria-label="Queue summary">
+        <div class="stat-card">
+          <span class="stat-icon"
+            ><svg class="icon icon-sm"><use href="#i-file"></use></svg
+          ></span>
+          <span><span class="stat-value">1,838</span><span class="stat-label">Active files</span></span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon green"
+            ><svg class="icon icon-sm"><use href="#i-check"></use></svg
+          ></span>
+          <span><span class="stat-value">43,788</span><span class="stat-label">Archived</span></span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon amber"
+            ><svg class="icon icon-sm"><use href="#i-clock"></use></svg
+          ></span>
+          <span><span class="stat-value">24</span><span class="stat-label">TAT due today</span></span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon"
+            ><svg class="icon icon-sm"><use href="#i-building"></use></svg
+          ></span>
+          <span><span class="stat-value">12</span><span class="stat-label">Unassigned</span></span>
+        </div>
+      </section>
+
+      <div class="list-toolbar">
+        <div class="list-tabs" role="tablist" aria-label="File scope">
+          <button class="list-tab is-active" type="button" role="tab" aria-selected="true">
+            Active <span>1,838</span>
+          </button>
+          <button class="list-tab" type="button" role="tab" aria-selected="false">Archive <span>43,788</span></button>
+        </div>
+        <div class="list-tools">
+          <div class="input-wrap list-search">
+            <svg class="icon icon-sm"><use href="#i-search"></use></svg>
+            <input class="input" type="search" placeholder="Reference, vehicle, insured or claim no" />
+          </div>
+          <div class="list-actions">
+            <button class="btn btn-secondary btn-sm" type="button">
+              <svg class="icon icon-sm"><use href="#i-filter"></use></svg>
+              Filters
+            </button>
+            <button class="btn btn-secondary btn-sm" type="button">Export</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-wrap">
+          <table class="case-table">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Insured / vehicle</th>
+                <th>Stage</th>
+                <th>Adjuster</th>
+                <th>Received</th>
+                <th>Updated</th>
+                <th>Docs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/238564/26/KL</a></td>
+                <td>
+                  <div class="case-name">The Italian Baker Sdn Bhd</div>
+                  <div class="case-sub">VGG6304 · Chubb Insurance</div>
+                </td>
+                <td><span class="stage-pill stage-pill--formatting">Pending formatting</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">WA</span> wp.adjuster</span>
+                </td>
+                <td>24/11/2026</td>
+                <td>25/11/2026</td>
+                <td>2</td>
+              </tr>
+              <tr>
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/236982/26/KL</a></td>
+                <td>
+                  <div class="case-name">Syarikat Maju Jaya Sdn Bhd</div>
+                  <div class="case-sub">WXY1188 · Etiqa General</div>
+                </td>
+                <td><span class="stage-pill stage-pill--editing">Pending editing</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">PN</span> Paandian</span>
+                </td>
+                <td>20/11/2026</td>
+                <td>25/11/2026</td>
+                <td>5</td>
+              </tr>
+              <tr>
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/237387/26/KL</a></td>
+                <td>
+                  <div class="case-name">Nur Aisyah Binti Rahman</div>
+                  <div class="case-sub">VCT7712 · Allianz General</div>
+                </td>
+                <td><span class="stage-pill stage-pill--investigation">Investigation</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">WA</span> wp.adjuster</span>
+                </td>
+                <td>23/11/2026</td>
+                <td>25/11/2026</td>
+                <td>3</td>
+              </tr>
+              <tr>
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/238135/26/KL</a></td>
+                <td>
+                  <div class="case-name">Kuala Lumpur Cold Storage Sdn Bhd</div>
+                  <div class="case-sub">BQR9931 · MSIG Insurance</div>
+                </td>
+                <td><span class="stage-pill stage-pill--new">New</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">—</span> Unassigned</span>
+                </td>
+                <td>25/11/2026</td>
+                <td>25/11/2026</td>
+                <td>0</td>
+              </tr>
+              <tr class="is-closed">
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/220194/25/KL</a></td>
+                <td>
+                  <div class="case-name">Tan Wei Ming</div>
+                  <div class="case-sub">VKL8821 · Zurich General</div>
+                </td>
+                <td><span class="stage-pill stage-pill--closed">Closed</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">PN</span> Paandian</span>
+                </td>
+                <td>12/11/2025</td>
+                <td>28/11/2025</td>
+                <td>8</td>
+              </tr>
+              <tr class="is-closed">
+                <td class="case-ref"><a href="Design-04-Casefile-Detail.html">AA/TPBI/BI/200531/24/KL</a></td>
+                <td>
+                  <div class="case-name">Siti Nurhaliza Binti Ahmad</div>
+                  <div class="case-sub">VCP3302 · Great Eastern</div>
+                </td>
+                <td><span class="stage-pill stage-pill--closed">Closed</span></td>
+                <td>
+                  <span class="case-owner"><span class="avatar">WA</span> wp.adjuster</span>
+                </td>
+                <td>04/08/2024</td>
+                <td>19/12/2024</td>
+                <td>4</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-foot">
+          <div class="foot-left">
+            <span>1–25 of 1,838 active files</span>
+            <label class="page-size">
+              <span>Rows</span>
+              <select class="input input-size" aria-label="Rows per page">
+                <option selected>25</option>
+                <option>50</option>
+                <option>100</option>
+              </select>
+              <span>per page</span>
+            </label>
+          </div>
+          <div class="pagination" aria-label="Pagination">
+            <button class="page-btn page-btn--wide" type="button" aria-label="First page">« First</button>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Previous page">Previous</button>
+            <span class="page-label">Page 1 of 74</span>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Next page">Next</button>
+            <button class="page-btn page-btn--wide" type="button" aria-label="Last page">Last »</button>
+          </div>
+        </div>
+      </div>
+
+      <footer
+        style="
+          display: flex;
+          justify-content: space-between;
+          margin-top: 24px;
+          padding-top: 16px;
+          border-top: 1px solid var(--color-hairline);
+          color: var(--color-ash-gray);
+          font-size: 12px;
+        "
+      >
+        <span class="mono">Design 04 · casefile list (final)</span>
+        <span>UTC storage · Asia/Kuala Lumpur display</span>
+      </footer>
+    </main>
+  </body>
+</html>

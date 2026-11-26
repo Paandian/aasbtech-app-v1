@@ -13,6 +13,7 @@ import { createAdminOperationsService } from './admin/operations.js';
 import { adminRouter } from './admin/routes.js';
 import { createAdminSessionsService } from './admin/sessions.js';
 import { createAdminSettingsService } from './admin/settings.js';
+import { createAdminTenantService } from './admin/tenant.js';
 import { createAdminUserService } from './admin/users.js';
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
@@ -65,6 +66,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
     });
   const mailSettings = mailSettingsFromEnv(env);
   const maintenance = createMaintenanceService(prisma);
+  const tenant = createAdminTenantService(prisma, logger);
 
   app.disable('x-powered-by');
   /** Behind Nginx; the client IP in the audit log comes from X-Forwarded-For. */
@@ -82,8 +84,8 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   app.use(healthRouter(prisma));
 
-  // Public before authentication: the sign-in page needs the maintenance banner even with no session.
-  app.use('/api/v1/public', publicSystemRouter(maintenance));
+  // Public before authentication: the sign-in page needs the maintenance banner and tenant branding even with no session.
+  app.use('/api/v1/public', publicSystemRouter({ maintenance, tenant }));
 
   // Public: sign-in, refresh, logout.
   app.use('/api/v1/auth', authRouter(auth));
@@ -144,6 +146,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
         }),
       },
       integrations: createAdminIntegrationsService(prisma, logger),
+      tenant,
     }),
   );
 

@@ -86,6 +86,7 @@ const GROUPS: readonly AdminNavGroup[] = [
     locked: true,
     items: [
       { label: 'Settings', icon: 'settings', to: { name: 'admin-settings' }, permission: 'admin.settings' },
+      { label: 'Tenant profile', icon: 'building', to: { name: 'admin-tenant' }, permission: 'admin.settings' },
       { label: 'Email', icon: 'mail', to: { name: 'admin-email' }, permission: 'admin.settings' },
       { label: 'Claim settings', icon: 'receipt', to: { name: 'admin-claim-settings' }, permission: 'admin.settings' },
       { label: 'Maintenance', icon: 'wrench', to: { name: 'admin-maintenance' }, permission: 'admin.settings' },

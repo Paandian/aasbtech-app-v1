@@ -2,14 +2,17 @@ import { z } from 'zod';
 
 import { IdSchema } from './common.js';
 import { PermissionCodeSchema, RoleCodeSchema } from './permissions.js';
+import { TenantProfileSchema, TenantSlugSchema } from './tenant.js';
 
 /**
  * srs/to-be/02 "Authentication" and 03-functional-spec/01: sign-in is by email, not username. Sign-in errors are
- * generic; the client never learns whether the user exists.
+ * generic; the client never learns whether the user exists. The optional tenant slug scopes the lookup when more than
+ * one firm shares the deployment; without it the single-tenant deployment keeps working.
  */
 export const SignInRequestSchema = z.strictObject({
   email: z.email().max(160),
   password: z.string().min(1).max(200),
+  tenant_slug: TenantSlugSchema.optional(),
   totp_code: z
     .string()
     .regex(/^\d{6}$/)
@@ -20,7 +23,7 @@ export const SignInRequestSchema = z.strictObject({
 
 /**
  * The session payload. Permissions are resolved server-side from roles; the client stores them to hide controls, but
- * never sends them back.
+ * never sends them back. The tenant block drives the footer and workspace badge.
  */
 export const SessionUserSchema = z.object({
   id: IdSchema,
@@ -28,6 +31,7 @@ export const SessionUserSchema = z.object({
   full_name: z.string(),
   roles: z.array(RoleCodeSchema),
   permissions: z.array(PermissionCodeSchema),
+  tenant: TenantProfileSchema,
 });
 
 export const SignInResponseSchema = z.object({
@@ -49,6 +53,7 @@ export const ChangePasswordRequestSchema = z.strictObject({
 /** Always answered with 204, whether or not the email belongs to an account. */
 export const ForgotPasswordRequestSchema = z.strictObject({
   email: z.email().max(160),
+  tenant_slug: TenantSlugSchema.optional(),
 });
 
 export const ResetPasswordRequestSchema = z.strictObject({

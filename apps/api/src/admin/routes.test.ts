@@ -13,6 +13,7 @@ import type { AdminAuditService } from './audit-log.js';
 import type { AdminIntegrationsService } from './integrations.js';
 import type { AdminMasterService } from './master.js';
 import type { AdminSystemServices } from './routes.js';
+import type { AdminTenantService } from './tenant.js';
 import type { AdminUserService } from './users.js';
 import type { AdminMasterDetail, AdminUser } from '@aasb/contracts';
 
@@ -202,6 +203,15 @@ function makeSystem(): AdminSystemServices {
   } as unknown as AdminSystemServices;
 }
 
+function makeTenant() {
+  const tenant = {
+    get: vi.fn(async () => ({})),
+    update: vi.fn(async () => ({})),
+    publicProfile: vi.fn(async () => ({})),
+  };
+  return { tenant: tenant as unknown as AdminTenantService, calls: tenant };
+}
+
 function appWith(
   auth: AuthContext | null,
   users: AdminUserService = makeUsers(),
@@ -209,6 +219,7 @@ function appWith(
   audit: AdminAuditService = makeAudit(),
   system: AdminSystemServices = makeSystem(),
   integrations: AdminIntegrationsService = makeIntegrations(),
+  tenant: AdminTenantService = makeTenant().tenant,
 ): Express {
   const app = express();
   app.use(requestId);
@@ -217,7 +228,7 @@ function appWith(
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users, master, audit, system, integrations }));
+  app.use('/admin', adminRouter({ prisma, users, master, audit, system, integrations, tenant }));
   app.use(errorHandler);
   return app;
 }
@@ -496,6 +507,50 @@ describe('system operations routes', () => {
 
     expect((await request(app).get('/admin/status')).status).toBe(200);
     expect(calls.operations.status).toHaveBeenCalledOnce();
+  });
+});
+
+describe('tenant profile routes', () => {
+  it('lets a super administrator read and update the tenant profile', async () => {
+    const { tenant, calls } = makeTenant();
+    const app = appWith(superAdmin, makeUsers(), makeMaster(), makeAudit(), makeSystem(), makeIntegrations(), tenant);
+
+    expect((await request(app).get('/admin/tenant')).status).toBe(200);
+    expect(calls.get).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: 1n }));
+
+    const update = await request(app)
+      .patch('/admin/tenant')
+      .send({ name: 'Associated Adjusters Malaysia', slug: 'AASB-MY', footer_note: 'Licence 123' });
+
+    expect(update.status).toBe(200);
+    expect(calls.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { name: 'Associated Adjusters Malaysia', slug: 'aasb-my', footer_note: 'Licence 123' },
+      expect.anything(),
+    );
+  });
+
+  it('keeps tenant branding to super administrators', async () => {
+    const app = appWith(settingsAdmin);
+
+    expect((await request(app).get('/admin/tenant')).status).toBe(403);
+    expect((await request(app).patch('/admin/tenant').send({ name: 'Another Firm' })).status).toBe(403);
+  });
+
+  it('rejects an empty or malformed profile update', async () => {
+    const app = appWith(superAdmin);
+
+    expect((await request(app).patch('/admin/tenant').send({})).status).toBe(400);
+    expect((await request(app).patch('/admin/tenant').send({ slug: 'Not A Slug' })).status).toBe(400);
+    expect((await request(app).patch('/admin/tenant').send({ logo_url: 'not-a-url' })).status).toBe(400);
+    expect((await request(app).patch('/admin/tenant').send({ logo_url: 'http://example.test/logo.svg' })).status).toBe(
+      400,
+    );
+  });
+
+  it('refuses the profile to a caller with no admin permission', async () => {
+    const response = await request(appWith(reader)).get('/admin/tenant');
+    expect(response.status).toBe(403);
   });
 });
 

@@ -276,17 +276,24 @@ No destructive storage operation in v1.
 
 **System status** — `/healthz` and `/readyz`, DB check, worker last run, outbox backlog, release/version, uptime.
 
-### 5.9 Tenant profile & branding (super-admin; decision D5)
+### 5.9 Tenant profile & branding (super-admin; decision D5) — delivered
 
-The product brand is ADJors; the tenant is Associated Adjusters Sdn Bhd today. The footer is currently hard-coded. Before
-a second firm is onboarded:
+The product brand is ADJors; the tenant is the firm that owns the workspace. ADM-6 added:
 
-- tenant legal name, short name, footer note and logo;
-- tenant context in the session or a `/tenant` endpoint (the current `SessionUser` has no tenant);
-- a tenant slug/subdomain in sign-in, because email alone is not unique across tenants (the auth service explicitly
-  notes this single-tenant assumption).
+- tenant columns for legal name, short name, workspace slug, footer note and logo URL (`logo_url` is an absolute URL in
+  v1; the bundled AASB mark is the fallback);
+- tenant context in `SessionUser`, so the signed-in shell and footer read the profile without another request, plus
+  `GET /public/tenant[?slug=]` for the sign-in and password pages;
+- a workspace slug in sign-in and forgot-password. The web resolves an explicit `?tenant=` or, when
+  `VITE_TENANT_BASE_DOMAIN` names the firm's domain, the first label of a tenant subdomain (reserved labels such as
+  `v4`, `www`, `app`, `api`, `staging` and `uat` are ignored). It sends `tenant_slug`; the auth service scopes the email
+  lookup to that active tenant. Without a slug the single active tenant remains the default, so existing links and AASB
+  keep working;
+- `/admin/tenant` read/update (super-only, `admin.settings`), a live footer preview, and `ADMIN_TENANT_UPDATED` audit
+  rows. No tenant is ever deleted.
 
-This can follow AASB testing, but it is a **prerequisite for multi-firm sale**, not a cosmetic extra.
+The slug is unique; changing it changes the workspace identifier used in sign-in links. This is the prerequisite for a
+second firm, not a cosmetic extra.
 
 ### 5.10 Bulletins (`admin.masterdata`) — in scope (D4)
 
@@ -336,6 +343,7 @@ GET    /admin/status
 GET    /admin/integration/batches   GET /admin/integration/rows/:id
 POST   /admin/integration/rows/:id/approve|reject
 GET    /admin/tenant                PATCH /admin/tenant
+GET    /public/tenant[?slug=]      (anonymous branding for sign-in and footer)
 ```
 
 - `admin.master/:entity` is a constrained enum (branch, department, classification, state, district, insurer, handler,
@@ -360,7 +368,7 @@ numbers, dates as ISO/business dates, money as strings, page meta. No Prisma obj
 - No new table for users, roles, branches, departments, classifications, states, districts, insurers, handlers, TAT or
   document types.
 - User invites reuse `password_reset_token`; no password field in the admin API.
-- Tenant branding uses the `setting` JSON or tenant columns; decide in D5.
+- Tenant branding uses tenant columns (D5 resolved in ADM-6).
 - Bulletins add the `bulletin` table described in §5.10; no other new table.
 - Audit redaction is a service/contract rule; the `AuditEvent` model already carries before/after JSON.
 
@@ -405,7 +413,7 @@ numbers, dates as ISO/business dates, money as strings, page meta. No Prisma obj
 
 **Recommended order:** ADM-0 → ADM-1 / ADM-2 (the test-enablement pair; ADM-1 can start on existing reference data) →
 ADM-3 → ADM-4 → ADM-5 → ADM-7 (the sign-in board is wanted early, so pull it forward if sign-in needs it before
-ADM-4/5) → ADM-6 → ADM-8. ADM-6 can move earlier if a second firm is imminent.
+ADM-4/5) → ADM-7 → ADM-8. Bulletins are the next slice; the sign-in board is part of ADM-7.
 
 ### Acceptance criteria by slice
 
@@ -421,7 +429,7 @@ ADM-4/5) → ADM-6 → ADM-8. ADM-6 can move earlier if a second firm is imminen
 - **ADM-4:** Settings validate/save/audit; maintenance toggle; test email; claim settings; job runs visible/retry;
   sessions revoked; storage/status read; every route super-only; tests.
 - **ADM-5:** Batch/row list; approve/reject pending row with comment; casefile link; audit; tests.
-- **ADM-6:** Tenant profile saves; footer reflects it; session/tenant context; login remains correct; tests.
+- **ADM-6 (delivered):** Tenant profile saves; footer reflects it; session/tenant context; login remains correct; tests.
 - **ADM-7:** Create, edit, deactivate and expire a bulletin; the sign-in page shows only active in-window items for an
   anonymous audience; a role/branch-scoped bulletin reaches only its audience; no author or targeting rules leak on the
   public read; audit rows; tests.
@@ -453,18 +461,18 @@ ADM-4/5) → ADM-6 → ADM-8. ADM-6 can move earlier if a second firm is imminen
 
 All recommendations adopted; D4 changed to “keep bulletins”. The table records the decision and the one deviation.
 
-| ID  | Decision                                                                                                                                                                 | Recommendation                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| D1  | Exact super-admin-only set: Settings, Email, Claim settings, Maintenance, Jobs, Sessions, Storage, Status, Tenant profile, audit export/retention, super-role assignment | Adopt this set; it preserves the V3 `/management` tier                                                                 |
-| D2  | Global audit read: admin + super, or super only?                                                                                                                         | Read for `admin.audit` (admin + super); export/retention super only                                                    |
-| D3  | User lifecycle: invite/reset link vs admin-set temporary password; hard delete vs deactivate                                                                             | Invite/reset link; deactivate only; last-super/self guards                                                             |
-| D4  | Bulletins: keep V3 announcement board or omit?                                                                                                                           | **Adopted: keep.** In scope; the sign-in page will show them. `bulletin` table, admin CRUD and a public in-window feed |
-| D5  | Tenant profile/branding and multi-tenant login: now, or after AASB testing?                                                                                              | ADM-6 after the test-enablement slices; mandatory before a second firm                                                 |
-| D6  | SMTP/secrets: environment/secret manager vs encrypted `setting` row                                                                                                      | Keep secrets in environment/deployment; admin sees transport/sender and sends tests                                    |
-| D7  | Integrations/Merimen access: admin + super, or the broader V3 roles?                                                                                                     | Admin + super only; enforced in ADM-5 (seed removes the clerk/manager grants)                                          |
-| D8  | Maintenance mode: include in ADM-4 or defer?                                                                                                                             | Include a minimal toggle/banner in ADM-4; public status page only if requested                                         |
-| D9  | State `is_active` migration and master-data deactivation semantics                                                                                                       | Add `state.is_active`; deactivate, never hard-delete referenced rows                                                   |
-| D10 | Queue/TAT cards: stay deferred?                                                                                                                                          | Yes; the TAT-threshold admin module feeds them later; the four cards remain on Casefiles Home                          |
+| ID  | Decision                                                                                                                                                                 | Recommendation                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Exact super-admin-only set: Settings, Email, Claim settings, Maintenance, Jobs, Sessions, Storage, Status, Tenant profile, audit export/retention, super-role assignment | Adopt this set; it preserves the V3 `/management` tier                                                                                                |
+| D2  | Global audit read: admin + super, or super only?                                                                                                                         | Read for `admin.audit` (admin + super); export/retention super only                                                                                   |
+| D3  | User lifecycle: invite/reset link vs admin-set temporary password; hard delete vs deactivate                                                                             | Invite/reset link; deactivate only; last-super/self guards                                                                                            |
+| D4  | Bulletins: keep V3 announcement board or omit?                                                                                                                           | **Adopted: keep.** In scope; the sign-in page will show them. `bulletin` table, admin CRUD and a public in-window feed                                |
+| D5  | Tenant profile/branding and multi-tenant login: now, or after AASB testing?                                                                                              | Delivered as ADM-6 on tenant columns, session tenant context, and an explicit `?tenant=` or subdomain slug in sign-in; mandatory before a second firm |
+| D6  | SMTP/secrets: environment/secret manager vs encrypted `setting` row                                                                                                      | Keep secrets in environment/deployment; admin sees transport/sender and sends tests                                                                   |
+| D7  | Integrations/Merimen access: admin + super, or the broader V3 roles?                                                                                                     | Admin + super only; enforced in ADM-5 (seed removes the clerk/manager grants)                                                                         |
+| D8  | Maintenance mode: include in ADM-4 or defer?                                                                                                                             | Include a minimal toggle/banner in ADM-4; public status page only if requested                                                                        |
+| D9  | State `is_active` migration and master-data deactivation semantics                                                                                                       | Add `state.is_active`; deactivate, never hard-delete referenced rows                                                                                  |
+| D10 | Queue/TAT cards: stay deferred?                                                                                                                                          | Yes; the TAT-threshold admin module feeds them later; the four cards remain on Casefiles Home                                                         |
 
 ---
 
@@ -598,9 +606,9 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: one `AdminIntegrationsView` with batch selection, row filters, pager, redacted payload detail and approve/reject
   dialogs. No batch or row is hard-deleted.
 
-### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5)
+### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6)
 
-- 270 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
+- 287 API + 48 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
   roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
@@ -626,7 +634,12 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   `AA/TPBI/BI/223105/25/PG`, the other rejected with a reason. A second decision returned 422 and a reject without a
   reason returned 400; approval audit rows appeared. UI approve/reject and the 390px list were checked with no console
   errors. Test batch, rows, users and audit rows were removed; the migrated 171-row batch was untouched.
+- Live ADM-6: super admin read the profile; the shared footer and sign-in page showed the tenant name, note and
+  workspace. A footer-note save updated the footer immediately and was restored. `/public/tenant` and `?slug=aasb`
+  returned the profile, an unknown slug 404, a malformed slug 400, an ordinary admin 403, and sign-in with an unknown
+  workspace 403 while the login page explained the missing workspace. Temporary probe users and their audit rows were
+  removed; the tenant row is back to its default branding.
 
 ### Pending
 
-ADM-6 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.
+ADM-7 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.

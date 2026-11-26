@@ -35,6 +35,8 @@ import type {
   AdminUserListQuery,
   AdminUserReference,
   AdminUserUpdate,
+  TenantProfile,
+  TenantProfileUpdate,
 } from '@aasb/contracts';
 
 type Envelope<T> = { data: T };
@@ -223,6 +225,16 @@ export async function getAdminStorage(): Promise<AdminStorage> {
 
 export async function getAdminStatus(): Promise<AdminSystemStatus> {
   return (await apiFetch<Envelope<AdminSystemStatus>>('/admin/status')).data;
+}
+
+/* Tenant profile (ADM-6) ---------------------------------------------------------------------------------------- */
+
+export async function getAdminTenant(): Promise<TenantProfile> {
+  return (await apiFetch<Envelope<TenantProfile>>('/admin/tenant')).data;
+}
+
+export async function updateAdminTenant(patch: TenantProfileUpdate): Promise<TenantProfile> {
+  return (await apiFetch<Envelope<TenantProfile>>('/admin/tenant', { method: 'PATCH', body: patch })).data;
 }
 
 /* Integrations (ADM-5) ----------------------------------------------------------------------------------------- */

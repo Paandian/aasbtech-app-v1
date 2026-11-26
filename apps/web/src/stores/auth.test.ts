@@ -30,6 +30,15 @@ const USER: SessionUser = {
   full_name: 'AASB Administrator',
   roles: ['super_admin'],
   permissions: ['casefile.create'],
+  tenant: {
+    id: 1,
+    code: 'AASB',
+    name: 'AASB Adjusters',
+    slug: 'aasb',
+    short_name: 'AASB',
+    footer_note: 'Licensed Loss Adjusters & Investigators',
+    logo_url: null,
+  },
 };
 
 beforeEach(() => {

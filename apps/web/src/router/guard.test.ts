@@ -8,12 +8,23 @@ import { createAppRouter } from './index';
 
 import type { SessionUser } from '@aasb/contracts';
 
+const TENANT: SessionUser['tenant'] = {
+  id: 1,
+  code: 'AASB',
+  name: 'AASB Adjusters',
+  slug: 'aasb',
+  short_name: 'AASB',
+  footer_note: 'Licensed Loss Adjusters & Investigators',
+  logo_url: null,
+};
+
 const USER: SessionUser = {
   id: 7,
   username: 'admin',
   full_name: 'AASB Administrator',
   roles: ['super_admin'],
   permissions: ['casefile.create'],
+  tenant: TENANT,
 };
 
 const ADMIN: SessionUser = {
@@ -22,6 +33,7 @@ const ADMIN: SessionUser = {
   full_name: 'Office Administrator',
   roles: ['admin'],
   permissions: ['admin.users', 'admin.audit'],
+  tenant: TENANT,
 };
 
 const AUDITOR: SessionUser = {
@@ -30,6 +42,7 @@ const AUDITOR: SessionUser = {
   full_name: 'Audit Reader',
   roles: ['admin'],
   permissions: ['admin.audit'],
+  tenant: TENANT,
 };
 
 beforeEach(() => {

@@ -32,6 +32,15 @@ const SESSION_USER = {
   full_name: 'Manager',
   roles: ['manager' as const],
   permissions: ['casefile.create' as const],
+  tenant: {
+    id: 1,
+    code: 'AASB',
+    name: 'AASB Adjusters',
+    slug: 'aasb',
+    short_name: 'AASB',
+    footer_note: 'Licensed Loss Adjusters & Investigators',
+    logo_url: null,
+  },
 };
 
 const SIGN_IN_RESULT: SignInResult = {
@@ -62,13 +71,7 @@ function makeService() {
   const confirmMfaEnrolment = vi.fn(async (_userId: bigint, _code: string, _context: RequestContext) => ({
     recovery_codes: ['ABCDE-FGHIJ'],
   }));
-  const getSession = vi.fn(async (_userId: bigint) => ({
-    id: 7,
-    username: 'manager',
-    full_name: 'Manager',
-    roles: ['manager' as const],
-    permissions: ['casefile.create' as const],
-  }));
+  const getSession = vi.fn(async (_userId: bigint) => SESSION_USER);
   const verifyAccessToken = vi.fn(async () => null);
 
   const service: AuthService = {
@@ -205,7 +208,18 @@ describe('auth routes', () => {
       .send({ email: 'manager@aasb.local' });
 
     expect(response.status).toBe(204);
-    expect(requestPasswordReset).toHaveBeenCalledWith('manager@aasb.local', expect.anything());
+    expect(requestPasswordReset).toHaveBeenCalledWith('manager@aasb.local', expect.anything(), undefined);
+  });
+
+  it('forwards the workspace slug on forgot-password', async () => {
+    const { service, requestPasswordReset } = makeService();
+
+    const response = await request(makeApp(service))
+      .post('/api/v1/auth/password/forgot')
+      .send({ email: 'manager@aasb.local', tenant_slug: 'aasb' });
+
+    expect(response.status).toBe(204);
+    expect(requestPasswordReset).toHaveBeenCalledWith('manager@aasb.local', expect.anything(), 'aasb');
   });
 
   it('rejects a malformed forgot-password body', async () => {

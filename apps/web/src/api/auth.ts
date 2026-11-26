@@ -18,8 +18,12 @@ export function logoutRequest(): Promise<void> {
   return apiFetch<void>('/auth/logout', { method: 'POST', retry: false });
 }
 
-export function forgotPassword(email: string): Promise<void> {
-  return apiFetch<void>('/auth/password/forgot', { method: 'POST', body: { email }, retry: false });
+export function forgotPassword(email: string, tenantSlug?: string): Promise<void> {
+  return apiFetch<void>('/auth/password/forgot', {
+    method: 'POST',
+    body: tenantSlug ? { email, tenant_slug: tenantSlug } : { email },
+    retry: false,
+  });
 }
 
 export function resetPassword(input: ResetPasswordRequest): Promise<void> {

@@ -32,12 +32,17 @@ datasource db {
 // ---------------------------------------------------------------------------------------------------------------
 
 model Tenant {
-  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
-  code       String   @unique @db.VarChar(32)
-  name       String   @db.VarChar(120)
-  status     String   @default("ACTIVE") @db.VarChar(32)
-  created_at DateTime @default(now()) @db.DateTime(3)
-  updated_at DateTime @updatedAt @db.DateTime(3)
+  id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  code        String   @unique @db.VarChar(32)
+  name        String   @db.VarChar(120)
+  /// Lower-case workspace slug used by sign-in links and the public tenant lookup.
+  slug        String   @unique @db.VarChar(32)
+  short_name  String   @db.VarChar(120)
+  footer_note String?  @db.VarChar(255)
+  logo_url    String?  @db.VarChar(512)
+  status      String   @default("ACTIVE") @db.VarChar(32)
+  created_at  DateTime @default(now()) @db.DateTime(3)
+  updated_at  DateTime @updatedAt @db.DateTime(3)
 
   users                User[]
   roles                Role[]

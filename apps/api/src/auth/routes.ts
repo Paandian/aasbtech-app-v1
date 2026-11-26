@@ -78,7 +78,7 @@ export function authRouter({ service, settings }: AuthDeps): Router {
   // Always 204: the response must not reveal whether the email belongs to an account.
   router.post('/password/forgot', async (req, res) => {
     const input = ForgotPasswordRequestSchema.parse(req.body);
-    await service.requestPasswordReset(input.email, requestContext(req));
+    await service.requestPasswordReset(input.email, requestContext(req), input.tenant_slug);
 
     res.status(204).end();
   });

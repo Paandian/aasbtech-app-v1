@@ -38,6 +38,7 @@ const jobsView = () => import('../views/admin/AdminJobsView.vue');
 const sessionsView = () => import('../views/admin/AdminSessionsView.vue');
 const storageView = () => import('../views/admin/AdminStorageView.vue');
 const statusView = () => import('../views/admin/AdminStatusView.vue');
+const tenantView = () => import('../views/admin/AdminTenantView.vue');
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -207,6 +208,16 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
               permission: 'admin.settings',
               title: 'Settings',
               description: 'Typed system settings with validation and an audit row for every change.',
+            },
+          },
+          {
+            path: 'system/tenant',
+            name: 'admin-tenant',
+            component: tenantView,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Tenant profile',
+              description: 'The firm name, workspace slug and footer branding shared by every signed-in user.',
             },
           },
           {

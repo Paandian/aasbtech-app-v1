@@ -1,5 +1,6 @@
 import { createSecretBox } from '../crypto/secret-box.js';
 import { AppError } from '../http/errors.js';
+import { TENANT_PROFILE_SELECT, toTenantProfile, type TenantProfileRow } from '../tenant/profile.js';
 
 import { recordAudit } from './audit.js';
 import { rolesAndPermissions } from './context.js';
@@ -55,7 +56,7 @@ export type AuthService = {
     refreshToken: string | null,
     context: RequestContext,
   ): Promise<void>;
-  requestPasswordReset(email: string, context: RequestContext): Promise<void>;
+  requestPasswordReset(email: string, context: RequestContext, tenantSlug?: string): Promise<void>;
   /**
    * Issues the same single-use link for an account an administrator chose. Returns false when the account has no email
    * or the mailer failed. The link is never returned to the caller.
@@ -93,6 +94,7 @@ type SessionUserRow = {
   id: bigint;
   username: string;
   full_name: string;
+  tenant: TenantProfileRow;
   user_roles: Parameters<typeof rolesAndPermissions>[0];
 };
 
@@ -103,6 +105,7 @@ function toSessionUser(user: SessionUserRow): SessionUser {
     username: user.username,
     full_name: user.full_name,
     ...rolesAndPermissions(user.user_roles),
+    tenant: toTenantProfile(user.tenant),
   };
 }
 
@@ -246,11 +249,33 @@ export function createAuthService({
       const at = now();
 
       /**
-       * Single-tenant deployment: the SRS has one tenant, so an email identifies a user. A multi-tenant V4 would need a
-       * tenant slug in the request before this lookup is safe.
+       * The optional workspace slug scopes the lookup when more than one firm shares the deployment. Without it the
+       * single-tenant deployment keeps working exactly as before. The web sends the slug resolved from the public
+       * tenant lookup, so a second firm cannot authenticate by email alone.
        */
+      let tenantId: bigint | undefined;
+      if (input.tenant_slug) {
+        const tenant = await prisma.tenant.findFirst({
+          where: { slug: input.tenant_slug, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!tenant) {
+          await dummyPasswordCheck(input.password);
+          logger.warn(
+            { email: input.email, tenant: input.tenant_slug, ip: context.ip },
+            'sign-in failed: unknown workspace',
+          );
+          throw invalidCredentials();
+        }
+        tenantId = tenant.id;
+      }
+
       const user = await prisma.user.findFirst({
-        where: { email: input.email, deleted_at: null },
+        where: {
+          email: input.email,
+          deleted_at: null,
+          ...(tenantId === undefined ? {} : { tenant_id: tenantId }),
+        },
         orderBy: { id: 'asc' },
         select: {
           id: true,
@@ -262,6 +287,7 @@ export function createAuthService({
           mfa_enabled: true,
           mfa_secret_enc: true,
           locked_until: true,
+          tenant: { select: TENANT_PROFILE_SELECT },
           user_roles: {
             select: {
               role: {
@@ -536,9 +562,30 @@ export function createAuthService({
       });
     },
 
-    async requestPasswordReset(email, context) {
+    async requestPasswordReset(email, context, tenantSlug) {
+      let tenantId: bigint | undefined;
+      if (tenantSlug) {
+        const tenant = await prisma.tenant.findFirst({
+          where: { slug: tenantSlug, status: 'ACTIVE' },
+          select: { id: true },
+        });
+        if (!tenant) {
+          logger.info(
+            { email, tenant: tenantSlug, ip: context.ip },
+            'password reset requested for an unknown workspace',
+          );
+          return;
+        }
+        tenantId = tenant.id;
+      }
+
       const user = await prisma.user.findFirst({
-        where: { email, deleted_at: null, is_active: true },
+        where: {
+          email,
+          deleted_at: null,
+          is_active: true,
+          ...(tenantId === undefined ? {} : { tenant_id: tenantId }),
+        },
         select: { id: true, email: true },
       });
 
@@ -690,6 +737,7 @@ export function createAuthService({
           id: true,
           username: true,
           full_name: true,
+          tenant: { select: TENANT_PROFILE_SELECT },
           user_roles: {
             select: {
               role: {

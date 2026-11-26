@@ -6,11 +6,16 @@ import type { SignInRequest } from '@aasb/contracts';
 
 import { ApiError } from '../api/client';
 import AuthLayout from '../components/AuthLayout.vue';
+import { useTenantBranding } from '../composables/useTenantBranding';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { slug: tenantSlug, tenant, isError: tenantError } = useTenantBranding();
+
+/** An explicit or subdomain workspace that the public lookup cannot resolve is not a password problem. */
+const workspaceMissing = computed(() => Boolean(tenantSlug.value) && tenantError.value);
 
 const email = ref('');
 const password = ref('');
@@ -46,6 +51,11 @@ function messageFor(failure: unknown): string {
 async function submit(): Promise<void> {
   if (pending.value) return;
 
+  if (workspaceMissing.value) {
+    error.value = 'That workspace could not be found. Check the sign-in link.';
+    return;
+  }
+
   if (!email.value.trim() || !password.value) {
     error.value = 'Enter your email and password.';
     return;
@@ -65,6 +75,11 @@ async function submit(): Promise<void> {
     const input: SignInRequest = {
       email: email.value.trim(),
       password: password.value,
+      ...(tenant.value
+        ? { tenant_slug: tenant.value.slug }
+        : tenantSlug.value
+          ? { tenant_slug: tenantSlug.value }
+          : {}),
       ...(step.value === 'mfa'
         ? useRecovery.value
           ? { recovery_code: recovery.value.trim() }
@@ -111,6 +126,10 @@ function startOver(): void {
 <template>
   <AuthLayout title="Sign in" subtitle="Use your ADJors account. Access is recorded in the audit log.">
     <form class="form" novalidate @submit.prevent="submit">
+      <p v-if="tenant" class="workspace-note">
+        Workspace: <strong>{{ tenant.name }}</strong>
+      </p>
+
       <template v-if="step === 'credentials'">
         <div class="field">
           <label class="field-label" for="email">Email</label>
@@ -205,6 +224,16 @@ function startOver(): void {
 </template>
 
 <style scoped>
+.workspace-note {
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.workspace-note strong {
+  color: var(--color-graphite);
+  font-weight: var(--weight-medium);
+}
+
 .mfa-note {
   color: var(--color-graphite);
   font-size: var(--text-ui);

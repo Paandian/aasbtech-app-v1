@@ -1,18 +1,30 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
 import aasbLogo from '../assets/brand/aasb-logo.svg';
 import meritLogo from '../assets/brand/merit-logo.svg';
+import { useTenantBranding } from '../composables/useTenantBranding';
 
 withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: false });
+
+/**
+ * The firm that owns this workspace, not the product. The session carries the tenant once signed in; the sign-in pages
+ * read the public profile. The bundled mark and the current firm's note remain the fallback.
+ */
+const { tenant } = useTenantBranding();
+const orgName = computed(() => tenant.value?.name ?? 'Associated Adjusters Sdn Bhd');
+const orgNote = computed(() => tenant.value?.footer_note ?? 'Licensed Loss Adjusters & Investigators');
+const orgLogo = computed(() => tenant.value?.logo_url ?? aasbLogo);
 </script>
 
 <template>
   <footer class="app-footer" aria-label="Workspace and builder">
     <div class="app-footer-inner" :class="{ 'is-narrow': narrow }">
       <div class="org">
-        <img class="org-logo" :src="aasbLogo" alt="" />
+        <img class="org-logo" :src="orgLogo" alt="" />
         <span class="org-copy">
-          <span class="org-name">Associated Adjusters Sdn Bhd</span>
-          <span class="org-note">Licensed Loss Adjusters &amp; Investigators</span>
+          <span class="org-name">{{ orgName }}</span>
+          <span v-if="orgNote" class="org-note">{{ orgNote }}</span>
         </span>
       </div>
 

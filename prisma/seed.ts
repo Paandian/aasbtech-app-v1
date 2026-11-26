@@ -21,7 +21,13 @@ import type { CaseActionCode } from '@aasb/contracts';
 
 const prisma = createPrismaClient();
 
-const TENANT = { code: 'AASB', name: 'AASB Adjusters' } as const;
+const TENANT = {
+  code: 'AASB',
+  name: 'Associated Adjusters Sdn Bhd',
+  slug: 'aasb',
+  shortName: 'AASB',
+  footerNote: 'Licensed Loss Adjusters & Investigators',
+} as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Permissions — srs/to-be/02, "Permissions". Roles are bundles of these; a route checks a permission, never a role.
@@ -377,8 +383,15 @@ const DOCUMENT_TYPES: ReadonlyArray<{ code: string; name_en: string }> = [
 async function main(): Promise<void> {
   const tenant = await prisma.tenant.upsert({
     where: { code: TENANT.code },
-    update: { name: TENANT.name },
-    create: { code: TENANT.code, name: TENANT.name },
+    // Branding is editable in ADM-6; a second seed must not overwrite the tenant profile.
+    update: {},
+    create: {
+      code: TENANT.code,
+      name: TENANT.name,
+      slug: TENANT.slug,
+      short_name: TENANT.shortName,
+      footer_note: TENANT.footerNote,
+    },
   });
 
   // Permissions

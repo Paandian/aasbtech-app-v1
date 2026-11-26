@@ -33,12 +33,29 @@ const AUTH: AuthContext = {
   branch_ids: [],
 };
 
+const TENANT = {
+  id: 1,
+  code: 'AASB',
+  name: 'AASB Adjusters',
+  slug: 'aasb',
+  short_name: 'AASB',
+  footer_note: 'Licensed Loss Adjusters & Investigators',
+  logo_url: null,
+};
+
 function makeService() {
   const signIn = vi.fn(async () => ({
     access_token: 'access',
     expires_in: 900,
     refresh_token: 'refresh',
-    user: { id: 7, username: 'manager', full_name: 'Manager', roles: ['manager' as const], permissions: [] },
+    user: {
+      id: 7,
+      username: 'manager',
+      full_name: 'Manager',
+      roles: ['manager' as const],
+      permissions: [],
+      tenant: TENANT,
+    },
   }));
   const refresh = vi.fn(async () => ({ access_token: 'access', expires_in: 900, refresh_token: 'refresh' }));
   const logout = vi.fn(async () => undefined);
@@ -57,6 +74,7 @@ function makeService() {
     full_name: 'Manager',
     roles: ['manager' as const],
     permissions: [] as [],
+    tenant: TENANT,
   }));
   const verifyAccessToken = vi.fn(async () => null);
 
@@ -186,6 +204,7 @@ describe('account routes', () => {
       full_name: 'Manager',
       roles: ['manager'],
       permissions: [],
+      tenant: TENANT,
     });
     expect(getSession).toHaveBeenCalledWith(7n);
   });

@@ -15,6 +15,7 @@ import {
   AdminUserListQuerySchema,
   AdminUserStatusSchema,
   AdminUserUpdateSchema,
+  TenantProfileUpdateSchema,
 } from '@aasb/contracts';
 import { Router } from 'express';
 
@@ -33,6 +34,7 @@ import type { AdminMasterService } from './master.js';
 import type { AdminOperationsService } from './operations.js';
 import type { AdminSessionsService } from './sessions.js';
 import type { AdminSettingsService } from './settings.js';
+import type { AdminTenantService } from './tenant.js';
 import type { AdminRequestContext, AdminUserService } from './users.js';
 import type { Request, RequestHandler } from 'express';
 
@@ -94,13 +96,14 @@ export type AdminRouterDeps = {
   audit: AdminAuditService;
   system: AdminSystemServices;
   integrations: AdminIntegrationsService;
+  tenant: AdminTenantService;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users, master, audit, system, integrations }: AdminRouterDeps): Router {
+export function adminRouter({ prisma, users, master, audit, system, integrations, tenant }: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -209,6 +212,18 @@ export function adminRouter({ prisma, users, master, audit, system, integrations
   router.get('/status', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
     const auth = requireAuth(req);
     res.json({ data: await system.operations.status(auth) });
+  });
+
+  // Tenant profile. Super-only branding shared by the signed-in shell and the public sign-in lookup.
+  router.get('/tenant', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await tenant.get(auth) });
+  });
+
+  router.patch('/tenant', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {
+    const auth = requireAuth(req);
+    const input = TenantProfileUpdateSchema.parse(req.body);
+    res.json({ data: await tenant.update(auth, input, requestContext(req)) });
   });
 
   // Master data. `/master/reference` must precede `/:entity` so "reference" is never read as an entity name.

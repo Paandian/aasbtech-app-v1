@@ -39,10 +39,13 @@ AppShell
 
 ### Footer — exact copy
 
-Left, with the AASB logo at 24px:
+Left, with the tenant logo at 24px (the bundled AASB mark when none is set):
 
 > **Associated Adjusters Sdn Bhd**
 > Licensed Loss Adjusters & Investigators
+
+The name, note and logo come from the tenant profile (ADM-6), so a second firm renders its own identity without a code
+change. The default profile carries the AASB copy above.
 
 Right, with the Merit logo at 22px and the link to `merit.edu.my/tech`:
 
@@ -53,8 +56,10 @@ parent-company line back to the footer.
 
 ### Sign-in
 
-Keep the existing Vue auth layout. It uses the same text brand and the same AASB/Merit footer; the product sign-in is
-not the Design-05 mockup login. AASB remains the tenant; ADJors is the product.
+Keep the existing Vue auth layout. It uses the same text brand and the same tenant/Merit footer; the product sign-in is
+not the Design-05 mockup login. A workspace slug (an explicit `?tenant=`, or a tenant subdomain when
+`VITE_TENANT_BASE_DOMAIN` is configured) selects the firm and is sent with sign-in and forgot-password, so an email is
+scoped to its tenant. ADJors remains the product.
 
 ---
 
@@ -276,6 +281,10 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
   exactly one matching casefile by trimmed claim number and never creates one; rejecting requires a reason. Both decisions
   store the reviewer/comment and write an audit event. Read is `integration.view`; decisions need `integration.approve`,
   and D7 now keeps both to admin/super (the V3 clerk/manager grants are removed by the seed).
+- **Tenant profile (ADM-6).** One `AdminTenantView` under System: legal name, short name, workspace slug, footer note and
+  logo URL, with a live footer preview. The session now carries the tenant profile, the shared footer reads it (the
+  public `/public/tenant` lookup covers anonymous pages), and sign-in/forgot-password send the resolved workspace slug.
+  Every save writes `ADMIN_TENANT_UPDATED`; the slug is unique and changing it changes sign-in links.
 - **System & operations (ADM-4).** The System group is super-administrator only in the navigation and in the API. The
   eight screens:
   - **Settings** — deployment-owned session/mail facts read-only, notification switch, and shortcuts to the operational
@@ -496,7 +505,7 @@ for firm-wide trends and different KPIs.
 | ------------------------ | ---------------------------------- | ------------------------------------------- |
 | `AppShell.vue`           | `apps/web/src/components`          | Header + optional side nav + page + footer  |
 | `AppHeader.vue`          | `apps/web/src/components`          | Product brand, top nav config, account      |
-| `AppFooter.vue`          | `apps/web/src/components`          | AASB and Merit credit                       |
+| `AppFooter.vue`          | `apps/web/src/components`          | Tenant identity and Merit credit            |
 | `ProductBrand.vue`       | `apps/web/src/components`          | Text ADJors wordmark + tagline              |
 | `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)           |
 | `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
@@ -532,12 +541,12 @@ cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions vi
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
-**Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5:** grouped permission-filtered `SideNav`, super-only System tier, overview
+**Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6:** grouped permission-filtered `SideNav`, super-only System tier, overview
 with real counts, user list/create/edit/deactivate/invite/MFA-reset, read-only roles, the nine master-data screens
 (branches, departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types) with
 usage counts, deactivation and audited edits, the global audit with its two tabs, filters, redacted detail and super-only
-CSV export, the super-only system/operations screens, and the Merimen integration batch/row review with approve/reject
-and casefile matching.
+CSV export, the super-only system/operations screens, the Merimen integration batch/row review with approve/reject and
+casefile matching, and the tenant profile with session tenant context and a tenant-driven footer and sign-in workspace.
 
 **Pending, in the order the existing plan expects:**
 
@@ -548,12 +557,12 @@ and casefile matching.
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Admin ADM-6..8     | Tenant profile, bulletins + sign-in board, E2E; ADM-0..5 are live (see `docs/admin-dashboard-plan.md`)                                                       |
+| Admin ADM-7..8     | Bulletins + sign-in board, E2E; ADM-0..6 are live (see `docs/admin-dashboard-plan.md`)                                                                       |
 | Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5 are complete:** the admin area, overview, users/roles, master
-data, global audit, system operations and integrations are usable; tenant profile (ADM-6) is next. The queue/TAT cards
-remain deferred as requested.
+dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6 are complete:** the admin area, overview,
+users/roles, master data, global audit, system operations, integrations and tenant profile are usable; bulletins
+(ADM-7) are next. The queue/TAT cards remain deferred as requested.

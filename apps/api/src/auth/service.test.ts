@@ -44,6 +44,15 @@ type FakeUser = {
   username: string;
   email: string;
   full_name: string;
+  tenant: {
+    id: bigint;
+    code: string;
+    name: string;
+    slug: string;
+    short_name: string;
+    footer_note: string | null;
+    logo_url: string | null;
+  };
   password_hash: string;
   password_changed_at: Date | null;
   is_active: boolean;
@@ -90,6 +99,15 @@ async function makeUser(overrides: Partial<FakeUser> = {}): Promise<FakeUser> {
     username: 'manager',
     email: 'manager@aasb.local',
     full_name: 'Manager',
+    tenant: {
+      id: 1n,
+      code: 'AASB',
+      name: 'AASB Adjusters',
+      slug: 'aasb',
+      short_name: 'AASB',
+      footer_note: 'Licensed Loss Adjusters & Investigators',
+      logo_url: null,
+    },
     password_hash: await hashPassword('correct-password'),
     password_changed_at: null,
     is_active: true,
@@ -165,6 +183,11 @@ function makeFake(
   let nextRecoveryId = recoveryCodes.reduce((max, code) => (code.id > max ? code.id : max), 0n) + 1n;
 
   const prisma = {
+    tenant: {
+      findFirst: vi.fn(async ({ where }: { where: { slug: string } }) =>
+        user && where.slug === 'aasb' ? { id: user.tenant_id } : null,
+      ),
+    },
     user: {
       findFirst: vi.fn(async () => user),
       update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -338,6 +361,15 @@ describe('sign in', () => {
       full_name: 'Manager',
       roles: ['manager'],
       permissions: ['casefile.create', 'casefile.read.all'],
+      tenant: {
+        id: 1,
+        code: 'AASB',
+        name: 'AASB Adjusters',
+        slug: 'aasb',
+        short_name: 'AASB',
+        footer_note: 'Licensed Loss Adjusters & Investigators',
+        logo_url: null,
+      },
     });
     expect(tokens).toHaveLength(1);
     expect(tokens[0]?.token_hash).toBe(hashRefreshToken(result.refresh_token));
@@ -345,6 +377,28 @@ describe('sign in', () => {
     expect(user.failed_attempts).toBe(0);
     expect(user.last_seen_at).toEqual(NOW);
     expect(audits.map((row) => row['action'])).toContain('AUTH_SIGNIN');
+  });
+
+  it('scopes the account lookup to the requested workspace', async () => {
+    const user = await makeUser();
+    const { service } = serviceFor(user);
+
+    const result = await service.signIn(
+      { email: 'manager@aasb.local', password: 'correct-password', tenant_slug: 'aasb' },
+      context,
+    );
+
+    expect(result.user.tenant.slug).toBe('aasb');
+  });
+
+  it('answers an unknown workspace without revealing whether the account exists', async () => {
+    const user = await makeUser();
+    const { service, tokens } = serviceFor(user);
+
+    await expect(
+      service.signIn({ email: 'manager@aasb.local', password: 'correct-password', tenant_slug: 'ghost' }, context),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 403 });
+    expect(tokens).toHaveLength(0);
   });
 
   it('answers an unknown email like a wrong password', async () => {
@@ -600,6 +654,15 @@ describe('password reset', () => {
     expect(mails).toHaveLength(0);
   });
 
+  it('does not reveal an account from another workspace', async () => {
+    const user = await makeUser();
+    const { service, resetTokens, mails } = serviceFor(user);
+
+    await expect(service.requestPasswordReset('manager@aasb.local', context, 'ghost')).resolves.toBeUndefined();
+    expect(resetTokens).toHaveLength(0);
+    expect(mails).toHaveLength(0);
+  });
+
   it('stores a hashed token and mails one link', async () => {
     const user = await makeUser();
     const { service, resetTokens, mails } = serviceFor(user);
@@ -609,7 +672,6 @@ describe('password reset', () => {
     expect(resetTokens).toHaveLength(1);
     expect(mails).toHaveLength(1);
     expect(mails[0]?.to).toBe('manager@aasb.local');
-
     const link = mails[0]?.link ?? '';
     expect(link.startsWith('http://localhost:5173/reset?token=')).toBe(true);
     const token = decodeURIComponent(link.split('token=')[1] ?? '');
@@ -701,6 +763,15 @@ describe('session payload', () => {
       full_name: 'Manager',
       roles: ['manager'],
       permissions: ['casefile.create', 'casefile.read.all'],
+      tenant: {
+        id: 1,
+        code: 'AASB',
+        name: 'AASB Adjusters',
+        slug: 'aasb',
+        short_name: 'AASB',
+        footer_note: 'Licensed Loss Adjusters & Investigators',
+        logo_url: null,
+      },
     });
   });
 

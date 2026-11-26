@@ -5,11 +5,13 @@ import { RouterLink } from 'vue-router';
 import { ApiError } from '../api/client';
 import { forgotPassword } from '../api/auth';
 import AuthLayout from '../components/AuthLayout.vue';
+import { useTenantBranding } from '../composables/useTenantBranding';
 
 const email = ref('');
 const pending = ref(false);
 const sent = ref(false);
 const error = ref<string | null>(null);
+const { slug: tenantSlug, tenant } = useTenantBranding();
 
 async function submit(): Promise<void> {
   if (pending.value) return;
@@ -23,7 +25,7 @@ async function submit(): Promise<void> {
   error.value = null;
 
   try {
-    await forgotPassword(email.value.trim());
+    await forgotPassword(email.value.trim(), tenant.value?.slug ?? tenantSlug.value);
     sent.value = true;
   } catch (failure) {
     error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Try again.';

@@ -1,0 +1,178 @@
+import express, { type Express } from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { errorHandler } from '../http/error-handler.js';
+import { requestId } from '../http/request-id.js';
+
+import { adminRouter } from './routes.js';
+
+import type { AuthContext } from '../auth/context.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AdminUserService } from './users.js';
+import type { AdminUser } from '@aasb/contracts';
+
+const superAdmin: AuthContext = {
+  user_id: 1n,
+  tenant_id: 1n,
+  roles: ['super_admin'],
+  permissions: ['admin.users', 'admin.masterdata', 'admin.settings', 'admin.jobs', 'admin.audit'],
+  branch_ids: [],
+};
+
+const auditor: AuthContext = {
+  user_id: 2n,
+  tenant_id: 1n,
+  roles: ['admin'],
+  permissions: ['admin.audit'],
+  branch_ids: [],
+};
+
+const reader: AuthContext = {
+  user_id: 3n,
+  tenant_id: 1n,
+  roles: ['manager'],
+  permissions: ['casefile.read.all'],
+  branch_ids: [],
+};
+
+const USER: AdminUser = {
+  id: 9,
+  username: 'aa_new',
+  full_name: 'New Adjuster',
+  email: 'new@aasb.local',
+  phone: null,
+  position: null,
+  employee_id: null,
+  user_code: null,
+  is_active: true,
+  mfa_enabled: false,
+  last_seen_at: null,
+  roles: ['adjuster'],
+  branches: [{ id: 2, code: 'KL', name: 'HQ Kuala Lumpur' }],
+  departments: [],
+  nric_on_file: false,
+  created_at: '2026-11-26T00:00:00.000Z',
+  updated_at: '2026-11-26T00:00:00.000Z',
+};
+
+/** Every model the overview touches, returning zero, plus a fake service for the user routes. */
+const prisma = {
+  user: { count: async () => 0 },
+  branch: { count: async () => 0 },
+  department: { count: async () => 0 },
+  insurer: { count: async () => 0 },
+  casefile: { count: async () => 0 },
+  integrationRow: { count: async () => 0 },
+  jobRun: { count: async () => 0, findFirst: async () => null },
+  document: { count: async () => 0 },
+} as unknown as PrismaClient;
+
+function makeUsers(): AdminUserService {
+  return {
+    list: vi.fn(async () => ({ data: [USER], meta: { page: 1, page_size: 25, total: 1 } })),
+    get: vi.fn(async () => USER),
+    reference: vi.fn(async () => ({
+      branches: [{ id: 2, code: 'KL', name: 'HQ Kuala Lumpur', is_active: true }],
+      departments: [],
+    })),
+    roles: vi.fn(async () => []),
+    create: vi.fn(async () => ({ data: USER, meta: { invitation_sent: true } })),
+    update: vi.fn(async () => USER),
+    setStatus: vi.fn(async () => ({ ...USER, is_active: false })),
+    sendReset: vi.fn(async () => true),
+    resetMfa: vi.fn(async () => undefined),
+  };
+}
+
+function appWith(auth: AuthContext | null, users: AdminUserService = makeUsers()): Express {
+  const app = express();
+  app.use(requestId);
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    if (auth) req.auth = auth;
+    next();
+  });
+  app.use('/admin', adminRouter({ prisma, users }));
+  app.use(errorHandler);
+  return app;
+}
+
+describe('admin routes', () => {
+  it('refuses a user with no admin permission', async () => {
+    const response = await request(appWith(reader)).get('/admin/overview');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('lets an audit-only administrator open the overview but not user management', async () => {
+    const app = appWith(auditor);
+
+    const overview = await request(app).get('/admin/overview');
+    expect(overview.status).toBe(200);
+    expect(overview.body.data.users).toEqual({ total: 0, active: 0 });
+
+    const users = await request(app).get('/admin/users');
+    expect(users.status).toBe(403);
+  });
+
+  it('lists users for an account manager', async () => {
+    const users = makeUsers();
+    const response = await request(appWith(superAdmin, users)).get('/admin/users?role=adjuster&active=true');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({ id: 9, username: 'aa_new' });
+    expect(users.list).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 1n }),
+      expect.objectContaining({ role: 'adjuster', active: 'true' }),
+    );
+  });
+
+  it('rejects an unknown list filter instead of ignoring it', async () => {
+    const response = await request(appWith(superAdmin)).get('/admin/users?password=secret');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('creates a user and reports whether the invitation went out', async () => {
+    const users = makeUsers();
+    const response = await request(appWith(superAdmin, users))
+      .post('/admin/users')
+      .send({
+        username: 'aa_new',
+        full_name: 'New Adjuster',
+        email: 'new@aasb.local',
+        role_codes: ['adjuster'],
+        branch_ids: [2],
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.meta).toEqual({ invitation_sent: true });
+    expect(users.create).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a create without a role', async () => {
+    const response = await request(appWith(superAdmin))
+      .post('/admin/users')
+      .send({ username: 'aa_new', full_name: 'New Adjuster', email: 'new@aasb.local' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('passes status changes through the same service', async () => {
+    const users = makeUsers();
+    const response = await request(appWith(superAdmin, users))
+      .patch('/admin/users/9/status')
+      .send({ is_active: false });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.is_active).toBe(false);
+    expect(users.setStatus).toHaveBeenCalledWith(expect.anything(), 9n, false, expect.anything());
+  });
+
+  it('requires an authenticated caller', async () => {
+    const response = await request(appWith(null)).get('/admin/overview');
+    expect(response.status).toBe(401);
+  });
+});

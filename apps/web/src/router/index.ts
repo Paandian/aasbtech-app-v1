@@ -1,3 +1,4 @@
+import { ADMIN_AREA_PERMISSIONS, type PermissionCode } from '@aasb/contracts';
 import { createRouter, createWebHistory } from 'vue-router';
 
 import { useAuthStore } from '../stores/auth';
@@ -9,12 +10,255 @@ import ResetPasswordView from '../views/ResetPasswordView.vue';
 
 import type { RouterHistory } from 'vue-router';
 
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresAuth?: boolean;
+    guestOnly?: boolean;
+    /** A single module permission. Absent means "the page itself decides". */
+    permission?: PermissionCode;
+    /** True on the admin branch: any admin permission opens the area, not just the module. */
+    adminArea?: boolean;
+    /** Labels for the planned-module page. */
+    title?: string;
+    description?: string;
+  }
+}
+
+const planned = () => import('../views/admin/AdminPlannedView.vue');
+
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
       { path: '/', name: 'casefiles', component: CasefileListView, meta: { requiresAuth: true } },
       { path: '/casefiles/:id(\\d+)', name: 'casefile', component: CasefileDetailView, meta: { requiresAuth: true } },
+      {
+        path: '/admin',
+        component: () => import('../views/admin/AdminLayout.vue'),
+        meta: { requiresAuth: true, adminArea: true },
+        children: [
+          { path: '', name: 'admin', redirect: { name: 'admin-overview' } },
+          {
+            path: 'overview',
+            name: 'admin-overview',
+            component: () => import('../views/admin/AdminOverviewView.vue'),
+          },
+          {
+            path: 'users',
+            name: 'admin-users',
+            component: () => import('../views/admin/AdminUsersView.vue'),
+            meta: { permission: 'admin.users' },
+          },
+          {
+            path: 'roles',
+            name: 'admin-roles',
+            component: () => import('../views/admin/AdminRolesView.vue'),
+            meta: { permission: 'admin.users' },
+          },
+          {
+            path: 'bulletins',
+            name: 'admin-bulletins',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Bulletins',
+              description:
+                'Announcements shown on the sign-in page and in the workspace once the bulletin model lands.',
+            },
+          },
+          {
+            path: 'organisation/branches',
+            name: 'admin-branches',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Branches',
+              description: 'Create and deactivate the firm’s branches and see how many users and files each one holds.',
+            },
+          },
+          {
+            path: 'organisation/departments',
+            name: 'admin-departments',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Departments',
+              description: 'The departments behind classifications, handlers and user postings.',
+            },
+          },
+          {
+            path: 'organisation/classifications',
+            name: 'admin-classifications',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'File classifications',
+              description: 'Classification codes inside a department, used by casefiles and TAT thresholds.',
+            },
+          },
+          {
+            path: 'organisation/states',
+            name: 'admin-states',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'States',
+              description: 'State master data and the parent of each district.',
+            },
+          },
+          {
+            path: 'organisation/districts',
+            name: 'admin-districts',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Districts',
+              description: 'District codes within a state, used for the place of loss.',
+            },
+          },
+          {
+            path: 'insurance/insurers',
+            name: 'admin-insurers',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Insurers',
+              description: 'Insurer records, their handlers and effective-dated TAT rules.',
+            },
+          },
+          {
+            path: 'insurance/handlers',
+            name: 'admin-handlers',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Handlers',
+              description: 'Claim handlers attached to an insurer and, optionally, a department.',
+            },
+          },
+          {
+            path: 'insurance/tat',
+            name: 'admin-tat',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'TAT thresholds',
+              description: 'Effective-dated alert and maximum days per insurer and file classification.',
+            },
+          },
+          {
+            path: 'documents/types',
+            name: 'admin-document-types',
+            component: planned,
+            meta: {
+              permission: 'admin.masterdata',
+              title: 'Document types',
+              description: 'The bilingual type list behind the upload dialog.',
+            },
+          },
+          {
+            path: 'audit',
+            name: 'admin-audit',
+            component: planned,
+            meta: {
+              permission: 'admin.audit',
+              title: 'Global audit',
+              description:
+                'Security, administration and casefile events across the tenant, with filters and redaction.',
+            },
+          },
+          {
+            path: 'integrations',
+            name: 'admin-integrations',
+            component: planned,
+            meta: {
+              permission: 'integration.view',
+              title: 'Integrations',
+              description: 'Merimen batches and the rows waiting for an approve or reject decision.',
+            },
+          },
+          {
+            path: 'system/settings',
+            name: 'admin-settings',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Settings',
+              description: 'Typed system settings with validation and an audit row for every change.',
+            },
+          },
+          {
+            path: 'system/email',
+            name: 'admin-email',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Email',
+              description: 'The active mail transport, the sender identity and a test-email action.',
+            },
+          },
+          {
+            path: 'system/claim-settings',
+            name: 'admin-claim-settings',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Claim settings',
+              description: 'The timing and behaviour parameters behind the monthly claim workflow.',
+            },
+          },
+          {
+            path: 'system/maintenance',
+            name: 'admin-maintenance',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Maintenance',
+              description: 'Toggle maintenance mode, set the message and the window, and keep sign-in available.',
+            },
+          },
+          {
+            path: 'system/jobs',
+            name: 'admin-jobs',
+            component: planned,
+            meta: {
+              permission: 'admin.jobs',
+              title: 'Jobs & outbox',
+              description: 'Job runs, their stats and errors, and retry for failed outbox work.',
+            },
+          },
+          {
+            path: 'system/sessions',
+            name: 'admin-sessions',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Active sessions',
+              description: 'Refresh-token families by user, device and address, with revoke.',
+            },
+          },
+          {
+            path: 'system/storage',
+            name: 'admin-storage',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'Storage health',
+              description: 'Document counts, total size, missing bytes and duplicate hashes; read-only.',
+            },
+          },
+          {
+            path: 'system/status',
+            name: 'admin-status',
+            component: planned,
+            meta: {
+              permission: 'admin.settings',
+              title: 'System status',
+              description: 'Health checks, database, worker last run, outbox backlog and release.',
+            },
+          },
+        ],
+      },
       { path: '/login', name: 'login', component: LoginView, meta: { guestOnly: true } },
       { path: '/forgot', name: 'forgot', component: ForgotPasswordView, meta: { guestOnly: true } },
       { path: '/reset', name: 'reset', component: ResetPasswordView, meta: { guestOnly: true } },
@@ -35,6 +279,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     }
 
     if (to.meta.guestOnly === true && auth.isAuthenticated) {
+      return { name: 'casefiles' };
+    }
+
+    /**
+     * The permission is a convenience, not the security boundary: the API checks the same permission on every request.
+     * A hidden route is still protected server-side.
+     */
+    if (to.meta.permission && !auth.hasPermission(to.meta.permission)) {
+      return { name: 'casefiles' };
+    }
+
+    if (to.meta.adminArea === true && !ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
       return { name: 'casefiles' };
     }
 

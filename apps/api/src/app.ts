@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
+import { adminRouter } from './admin/routes.js';
+import { createAdminUserService } from './admin/users.js';
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
@@ -82,6 +84,19 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Pickers for the assignment dialogs (branches, eligible people).
   app.use('/api/v1/reference', referenceRouter(prisma));
+
+  // Administration. The router checks any admin permission; each module adds its own. No second guard chain.
+  app.use(
+    '/api/v1/admin',
+    adminRouter({
+      prisma,
+      users: createAdminUserService(prisma, {
+        logger,
+        encryptionKey: auth.settings.appEncryptionKey,
+        auth: auth.service,
+      }),
+    }),
+  );
 
   // Document metadata and downloads. The storage provider is the only thing that knows where bytes live.
   // DOCS_ROOT is written relative to the repository root (e.g. `data/docs`), not to this package's working directory.

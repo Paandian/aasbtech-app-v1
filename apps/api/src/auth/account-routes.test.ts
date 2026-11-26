@@ -44,6 +44,7 @@ function makeService() {
   const logout = vi.fn(async () => undefined);
   const changePassword = vi.fn(async () => undefined);
   const requestPasswordReset = vi.fn(async () => undefined);
+  const sendPasswordResetLink = vi.fn(async () => true);
   const resetPassword = vi.fn(async () => undefined);
   const startMfaEnrolment = vi.fn(async () => ({
     secret: 'JBSWY3DPEHPK3PXP',
@@ -65,6 +66,7 @@ function makeService() {
     logout,
     changePassword,
     requestPasswordReset,
+    sendPasswordResetLink,
     resetPassword,
     startMfaEnrolment,
     confirmMfaEnrolment,

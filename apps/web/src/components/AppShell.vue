@@ -51,6 +51,9 @@ import AppHeader from './AppHeader.vue';
 .shell-nav {
   position: sticky;
   top: 88px;
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .page {
@@ -64,6 +67,8 @@ import AppHeader from './AppHeader.vue';
 
   .shell-nav {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
 

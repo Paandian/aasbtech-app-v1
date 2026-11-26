@@ -9,6 +9,7 @@ import { useAuthStore } from './stores/auth';
 
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/admin.css';
 
 const app = createApp(App);
 const pinia = createPinia();

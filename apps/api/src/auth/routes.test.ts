@@ -53,6 +53,7 @@ function makeService() {
     async (_userId: bigint, _input: unknown, _token: string | null, _context: RequestContext) => undefined,
   );
   const requestPasswordReset = vi.fn(async (_email: string, _context: RequestContext) => undefined);
+  const sendPasswordResetLink = vi.fn(async (_userId: bigint) => true);
   const resetPassword = vi.fn(async (_input: unknown, _context: RequestContext) => undefined);
   const startMfaEnrolment = vi.fn(async (_userId: bigint) => ({
     secret: 'JBSWY3DPEHPK3PXP',
@@ -76,6 +77,7 @@ function makeService() {
     logout,
     changePassword,
     requestPasswordReset,
+    sendPasswordResetLink,
     resetPassword,
     startMfaEnrolment,
     confirmMfaEnrolment,

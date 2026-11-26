@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ADMIN_AREA_PERMISSIONS } from '@aasb/contracts';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
@@ -6,6 +7,8 @@ import { primaryRole, roleLabel, sortRoles } from '../lib/roles';
 import { useAuthStore } from '../stores/auth';
 
 import ProductBrand from './ProductBrand.vue';
+
+import type { RouteLocationRaw } from 'vue-router';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -15,20 +18,26 @@ const signingOut = ref(false);
 const roles = computed(() => sortRoles(auth.user?.roles ?? []));
 const badgeRole = computed(() => primaryRole(roles.value));
 
-/**
- * Top-level destinations. Reports and the admin dashboard will be added here; the admin dashboard's own sections
- * (users, reference data, …) belong in a SideNav passed to AppShell, not in this global menu.
- */
-const navItems = [
-  {
-    label: 'Casefiles',
-    to: { name: 'casefiles' },
-    matches: ['casefiles', 'casefile'],
-  },
-];
+type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix?: string };
 
-function isCurrent(matches: string[]): boolean {
-  return matches.includes(String(route.name));
+/**
+ * Top-level destinations. Admin appears for anyone holding an admin permission; its own sections (users, reference
+ * data, system) belong in the SideNav inside the section, not in this global menu.
+ */
+const navItems = computed<NavItem[]>(() => {
+  const items: NavItem[] = [{ label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] }];
+
+  if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
+    items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
+  }
+
+  return items;
+});
+
+function isCurrent(item: NavItem): boolean {
+  if (item.matches?.includes(String(route.name))) return true;
+  if (!item.prefix) return false;
+  return route.path === item.prefix || route.path.startsWith(`${item.prefix}/`);
 }
 
 async function signOut(): Promise<void> {
@@ -51,7 +60,7 @@ async function signOut(): Promise<void> {
           v-for="item in navItems"
           :key="item.label"
           class="nav-link"
-          :class="{ 'is-current': isCurrent(item.matches) }"
+          :class="{ 'is-current': isCurrent(item) }"
           :to="item.to"
         >
           {{ item.label }}

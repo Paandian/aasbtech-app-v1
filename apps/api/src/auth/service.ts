@@ -56,6 +56,11 @@ export type AuthService = {
     context: RequestContext,
   ): Promise<void>;
   requestPasswordReset(email: string, context: RequestContext): Promise<void>;
+  /**
+   * Issues the same single-use link for an account an administrator chose. Returns false when the account has no email
+   * or the mailer failed. The link is never returned to the caller.
+   */
+  sendPasswordResetLink(userId: bigint): Promise<boolean>;
   resetPassword(input: ResetPasswordRequest, context: RequestContext): Promise<void>;
   startMfaEnrolment(userId: bigint): Promise<MfaEnrolResult>;
   confirmMfaEnrolment(userId: bigint, code: string, context: RequestContext): Promise<{ recovery_codes: string[] }>;
@@ -197,6 +202,43 @@ export function createAuthService({
 
     await prisma.mfaRecoveryCode.update({ where: { id: match.id }, data: { used_at: at } });
     return true;
+  }
+
+  /**
+   * Creates a single-use reset/invite token and mails the link. A new link invalidates any older unused one, so only
+   * the latest email works. The token never leaves this function.
+   */
+  async function issueResetLink(user: { id: bigint; email: string | null }): Promise<boolean> {
+    const address = user.email;
+    if (!address) {
+      logger.warn({ user_id: String(user.id) }, 'password reset requested for an account without an email');
+      return false;
+    }
+
+    const at = now();
+    const token = generatePasswordResetToken();
+
+    await prisma.passwordResetToken.updateMany({
+      where: { user_id: user.id, used_at: null },
+      data: { used_at: at },
+    });
+
+    await prisma.passwordResetToken.create({
+      data: {
+        user_id: user.id,
+        token_hash: hashPasswordResetToken(token),
+        expires_at: addMinutes(at, settings.passwordResetTtlMinutes),
+      },
+    });
+
+    const link = `${settings.webUrl.replace(/\/+$/, '')}/reset?token=${encodeURIComponent(token)}`;
+    try {
+      await mailer.sendPasswordReset(address, link);
+      return true;
+    } catch (error) {
+      logger.error({ err: error, user_id: String(user.id) }, 'password reset mail failed');
+      return false;
+    }
   }
 
   return {
@@ -495,7 +537,6 @@ export function createAuthService({
     },
 
     async requestPasswordReset(email, context) {
-      const at = now();
       const user = await prisma.user.findFirst({
         where: { email, deleted_at: null, is_active: true },
         select: { id: true, email: true },
@@ -507,28 +548,17 @@ export function createAuthService({
         return;
       }
 
-      const token = generatePasswordResetToken();
+      await issueResetLink(user);
+    },
 
-      // A new link invalidates any older unused one, so only the latest email works.
-      await prisma.passwordResetToken.updateMany({
-        where: { user_id: user.id, used_at: null },
-        data: { used_at: at },
+    async sendPasswordResetLink(userId) {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, deleted_at: null, is_active: true },
+        select: { id: true, email: true },
       });
 
-      await prisma.passwordResetToken.create({
-        data: {
-          user_id: user.id,
-          token_hash: hashPasswordResetToken(token),
-          expires_at: addMinutes(at, settings.passwordResetTtlMinutes),
-        },
-      });
-
-      const link = `${settings.webUrl.replace(/\/+$/, '')}/reset?token=${encodeURIComponent(token)}`;
-      try {
-        await mailer.sendPasswordReset(user.email ?? email, link);
-      } catch (error) {
-        logger.error({ err: error, user_id: String(user.id) }, 'password reset mail failed');
-      }
+      if (!user) return false;
+      return issueResetLink(user);
     },
 
     async resetPassword(input, context) {

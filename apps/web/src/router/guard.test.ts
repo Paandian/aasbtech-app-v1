@@ -16,6 +16,22 @@ const USER: SessionUser = {
   permissions: ['casefile.create'],
 };
 
+const ADMIN: SessionUser = {
+  id: 8,
+  username: 'office_admin',
+  full_name: 'Office Administrator',
+  roles: ['admin'],
+  permissions: ['admin.users', 'admin.audit'],
+};
+
+const AUDITOR: SessionUser = {
+  id: 9,
+  username: 'auditor',
+  full_name: 'Audit Reader',
+  roles: ['admin'],
+  permissions: ['admin.audit'],
+};
+
 beforeEach(() => {
   setActivePinia(createPinia());
 });
@@ -52,6 +68,44 @@ describe('route guard', () => {
     await router.push('/');
     await router.isReady();
 
+    expect(router.currentRoute.value.name).toBe('casefiles');
+  });
+
+  it('keeps a user without an admin permission out of /admin', async () => {
+    const auth = useAuthStore();
+    auth.user = USER;
+    auth.status = 'authenticated';
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/admin/users');
+    await router.isReady();
+
+    expect(router.currentRoute.value.name).toBe('casefiles');
+  });
+
+  it('sends /admin to the overview for an administrator', async () => {
+    const auth = useAuthStore();
+    auth.user = ADMIN;
+    auth.status = 'authenticated';
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/admin');
+    await router.isReady();
+
+    expect(router.currentRoute.value.name).toBe('admin-overview');
+  });
+
+  it('lets an audit-only administrator open the overview but not user management', async () => {
+    const auth = useAuthStore();
+    auth.user = AUDITOR;
+    auth.status = 'authenticated';
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/admin/overview');
+    await router.isReady();
+    expect(router.currentRoute.value.name).toBe('admin-overview');
+
+    await router.push('/admin/users');
     expect(router.currentRoute.value.name).toBe('casefiles');
   });
 });

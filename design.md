@@ -221,11 +221,36 @@ strictly per casefile; the global audit page is a later admin slice.
 The V3-style Detail-Search/Advanced Search page is where **Export** lives. Do not add Export to Casefiles Home. It will
 reuse the table, pills, filters and export action from this system.
 
-### 4.4 Admin (pending)
+### 4.4 Admin
 
-The admin dashboard uses `SideNav` for Users, Reference data, Settings and Jobs. The top nav only carries the section;
-the side nav carries sub-pages. The admin and super-admin dashboards are deferred V4 owner requests. The global audit
-page (`admin.audit`) lands with this admin surface; the per-file feed is already live.
+`/admin` is a section inside the normal `AppShell`: `AdminLayout` passes a grouped `SideNav` to the shell and renders a
+nested `RouterView`. The top nav carries only **Admin**; the side nav carries the sub-pages.
+
+- **Access.** The Admin link and the area guard require **any** admin permission (`admin.users`, `admin.masterdata`,
+  `admin.settings`, `admin.jobs`, `admin.audit`, `integration.view`, `integration.approve`). Each page adds its own
+  permission. A user without an admin permission is redirected to Casefiles, and the API refuses the same route.
+- **Tiers.** The System group (Settings, Email, Claim settings, Maintenance, Jobs, Sessions, Storage, Status) is
+  super-admin only: it is hidden from `admin` users by permission and marked **Super** in the side nav. A **Super admin**
+  pill sits in the page head when the caller holds that role.
+- **Groups.** Overview; Users & access (Users, Roles); Organisation (Branches, Departments, Classifications, States,
+  Districts); Insurance (Insurers, Handlers, TAT thresholds); Documents (Document types); Oversight (Audit,
+  Integrations, Bulletins); System.
+- **Page head.** `AdminPageHeader` is the one admin head: an “Administration” pill, the optional Super pill, title and
+  one-sentence lede, with the page action on the right.
+- **Tables.** The admin table uses the casefile vocabulary: hairline table, server-side sort, search, filters, pager and
+  one card per row below 820px. Static columns are not used for admin lists.
+- **Overview.** One aggregate call, real counts only (users, branches, departments, insurers, casefiles, integration
+  rows, failed jobs, documents missing bytes) plus the worker’s last run. It is not the directors dashboard and does not
+  carry the queue cards.
+- **Users & access (ADM-1).** Search, role/status filters and server sort; create and edit in the wide `AppDialog`.
+  Create takes **no password**: it sends the existing single-use invite/reset link. Edit covers roles, branches,
+  departments and a write-only NRIC; scope or status changes revoke the user’s sessions. Deactivate and MFA reset use
+  inline danger confirmations. The super-admin role is hidden from non-super callers, and the last active super
+  administrator cannot be removed or deactivated.
+- **Planned modules.** Every other entry has its route, guard and nav item and opens `AdminPlannedView`, which says the
+  module is pending. No invented rows, counts or actions.
+- **Audit.** The global audit page (`admin.audit`) is ADM-3; the per-file feed is already live. Bulletins (including the
+  sign-in board) are ADM-7 and are in scope by the 2026-11-26 decision.
 
 ### 4.5 Audit / Recent Activity
 
@@ -427,6 +452,7 @@ for firm-wide trends and different KPIs.
 | `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)           |
 | `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
 | `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)   |
+| `AdminPageHeader.vue`    | `apps/web/src/components`          | Admin page head + super-admin pill          |
 | `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)    |
 | `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide) |
 | `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus          |
@@ -457,21 +483,23 @@ cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions vi
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
+**Admin ADM-0/ADM-1:** grouped permission-filtered `SideNav`, super-only System tier, overview with real counts, user
+list/create/edit/deactivate/invite/MFA-reset, read-only roles, guarded planned-module routes.
 
 **Pending, in the order the existing plan expects:**
 
-| Phase / task       | Work                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                            |
-| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export** |
-| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
-| P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
-| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Phase 6            | User management, admin and super-admin dashboards; global audit page; `SideNav` becomes the admin sub-menu                                                   |
-| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
-| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
-| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
+| Phase / task       | Work                                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                                     |
+| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export**          |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                              |
+| P5-08              | Monthly claims and claim-group workflow                                                                                                                               |
+| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                               |
+| Admin ADM-2..8     | Master data, global audit, system/operations, integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0/ADM-1 are live (see `docs/admin-dashboard-plan.md`) |
+| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                              |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                                  |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                            |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. The queue/TAT cards remain deferred as requested. The next decision is P5-05 Detail-Search/Export,
-queue stats/TAT, or Phase 6 users/admin; the per-file audit is no longer blocking.
+dialog are live. **Admin ADM-0/ADM-1 are complete:** the admin area, overview and users/roles are usable; ADM-2 master
+data is next, and the queue/TAT cards remain deferred as requested.

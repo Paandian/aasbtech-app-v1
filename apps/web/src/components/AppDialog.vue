@@ -3,16 +3,20 @@ import { onBeforeUnmount, onMounted } from 'vue';
 
 /**
  * The one dialog shell. Every action uses it so the header, body and footer never drift:
- *   tone  — the header wash: info, warning, success or danger
- *   wide  — the two-column Edit casefile form
+ *   tone     — the header wash: info, warning, success or danger
+ *   subtitle — one quiet line under the title, for the rule or scope of the action
+ *   wide     — the two-column Edit casefile form
  *
  * Teleported to `body` so a popover or an overflow context can never clip it; closes on Escape or a click on the
  * backdrop, but never on a click inside.
  */
-withDefaults(defineProps<{ title: string; tone?: 'info' | 'warning' | 'success' | 'danger'; wide?: boolean }>(), {
-  tone: 'info',
-  wide: false,
-});
+withDefaults(
+  defineProps<{ title: string; subtitle?: string; tone?: 'info' | 'warning' | 'success' | 'danger'; wide?: boolean }>(),
+  {
+    tone: 'info',
+    wide: false,
+  },
+);
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -35,9 +39,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         :aria-label="title"
       >
         <header class="head">
-          <div class="head-title">
-            <span class="head-dot" aria-hidden="true"></span>
-            <h2>{{ title }}</h2>
+          <div class="head-copy">
+            <div class="head-title">
+              <span class="head-dot" aria-hidden="true"></span>
+              <h2>{{ title }}</h2>
+            </div>
+            <p v-if="subtitle" class="head-sub">{{ subtitle }}</p>
           </div>
           <button class="close" type="button" aria-label="Close" @click="emit('close')">×</button>
         </header>
@@ -92,11 +99,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: var(--color-info-wash);
 }
 
+.head-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  color: var(--color-primary);
+}
+
 .head-title {
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
+}
+
+.head-sub {
+  overflow: hidden;
+  padding-left: 16px;
+  color: currentColor;
+  font-size: var(--text-date);
+  line-height: 1.4;
+  opacity: 0.76;
+  text-overflow: ellipsis;
 }
 
 .head-dot {
@@ -119,6 +143,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: var(--color-warning-wash);
 }
 
+.panel--warning .head-copy {
+  color: var(--color-warning-strong);
+}
+
 .panel--warning .head h2 {
   color: var(--color-warning-strong);
 }
@@ -132,6 +160,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   background: var(--color-success-wash);
 }
 
+.panel--success .head-copy {
+  color: var(--color-success);
+}
+
 .panel--success .head h2 {
   color: var(--color-success);
 }
@@ -143,6 +175,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .panel--danger .head {
   border-bottom-color: #f2b8ae;
   background: var(--color-danger-wash);
+}
+
+.panel--danger .head-copy {
+  color: var(--color-danger-strong);
 }
 
 .panel--danger .head h2 {

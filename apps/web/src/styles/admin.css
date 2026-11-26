@@ -1,5 +1,63 @@
 /* Admin surface. Same paper, hairline and type vocabulary as the casefile screens; only the composition is new. */
 
+/* Tone vocabulary. Each group card, panel header, stat tile and dialog section picks one. The values stay close to
+   the muted washes in `design.md`; the stronger ink is used for the icon and title only, never for body copy. */
+.tone-blue {
+  --tone: #0d4e95;
+  --tone-ink: #0d4e95;
+  --tone-wash: #eaf1fa;
+  --tone-border: #d6e6f5;
+}
+
+.tone-green {
+  --tone: #069349;
+  --tone-ink: #057a3c;
+  --tone-wash: #e8f6ee;
+  --tone-border: #cfe9da;
+}
+
+.tone-amber {
+  --tone: #b45309;
+  --tone-ink: #92400e;
+  --tone-wash: #fff8ed;
+  --tone-border: #f3dfbe;
+}
+
+.tone-violet {
+  --tone: #7c5cff;
+  --tone-ink: #5b3bd6;
+  --tone-wash: #f3efff;
+  --tone-border: #e2d9ff;
+}
+
+.tone-teal {
+  --tone: #0f766e;
+  --tone-ink: #0f5f59;
+  --tone-wash: #e8f7f5;
+  --tone-border: #c8ece8;
+}
+
+.tone-rose {
+  --tone: #b42318;
+  --tone-ink: #912018;
+  --tone-wash: #fdf1ee;
+  --tone-border: #f2c5bd;
+}
+
+.tone-slate {
+  --tone: #475569;
+  --tone-ink: #334155;
+  --tone-wash: #f1f5f9;
+  --tone-border: #dbe3ec;
+}
+
+.tone-neutral {
+  --tone: #6b6b6b;
+  --tone-ink: #646464;
+  --tone-wash: #f9f9f9;
+  --tone-border: #f0f0f0;
+}
+
 .admin-stack {
   display: grid;
   gap: var(--space-24);
@@ -37,25 +95,61 @@
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-12);
 }
 
 .metric {
-  display: grid;
-  gap: 2px;
-  padding: 14px var(--space-16);
-  border: 1px solid var(--color-hairline);
+  --metric-tone: var(--tone, var(--color-primary));
+  --metric-ink: var(--tone-ink, var(--color-primary));
+  --metric-wash: var(--tone-wash, var(--color-info-wash));
+  --metric-border: var(--tone-border, #d6e6f5);
+
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--metric-border);
   border-radius: var(--radius-card);
   background: var(--color-paper);
 }
 
+.metric-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--metric-border);
+  background: var(--metric-wash);
+}
+
+.metric-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--color-paper);
+  box-shadow: inset 0 0 0 1px var(--metric-border);
+  color: var(--metric-tone);
+}
+
+.metric-body {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px 12px;
+}
+
 .metric-label {
-  color: var(--color-ash-gray);
+  overflow: hidden;
+  color: var(--metric-ink);
   font-size: 10px;
   font-weight: var(--weight-medium);
   letter-spacing: 0.45px;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .metric-value {
@@ -80,6 +174,14 @@
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-card);
   background: var(--color-mist-panel);
+}
+
+/* Inside a panel body the toolbar is a sub-bar, not a second floating card. */
+.admin-toolbar.is-inset {
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline);
+  border-radius: 0;
 }
 
 .admin-toolbar .input,
@@ -306,12 +408,11 @@
 
 .admin-footer {
   display: flex;
+  width: 100%;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  padding: 10px var(--space-16);
-  border-top: 1px solid var(--color-hairline);
   color: var(--color-ash-gray);
   font-size: var(--text-date);
 }
@@ -357,6 +458,40 @@
 
 .admin-form-grid .span-2 {
   grid-column: 1 / -1;
+}
+
+/* Dialog sections. They take the tone of the dialog so the body has the same rhythm as the tinted header. */
+.admin-form-section {
+  border: 1px solid var(--tone-border, var(--color-hairline));
+  border-radius: var(--radius-inner);
+}
+
+.admin-form-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--tone-border, var(--color-hairline));
+  border-radius: calc(var(--radius-inner) - 1px) calc(var(--radius-inner) - 1px) 0 0;
+  background: var(--tone-wash, var(--color-mist-panel));
+}
+
+.admin-form-section-head h3 {
+  color: var(--tone-ink, var(--color-graphite));
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.admin-form-section-body {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border-radius: 0 0 calc(var(--radius-inner) - 1px) calc(var(--radius-inner) - 1px);
+  background: var(--color-paper);
 }
 
 .admin-fieldset {

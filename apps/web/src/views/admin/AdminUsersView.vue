@@ -14,6 +14,7 @@ import {
 } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import AdminPageHeader from '../../components/AdminPageHeader.vue';
+import AdminPanel from '../../components/AdminPanel.vue';
 import AppDialog from '../../components/AppDialog.vue';
 import { formatQuantity, formatTimestamp } from '../../lib/format';
 import { roleLabel, sortRoles } from '../../lib/roles';
@@ -455,7 +456,18 @@ async function resetMfa(): Promise<void> {
       </div>
     </div>
 
-    <section v-else class="admin-panel">
+    <AdminPanel
+      v-else
+      title="Directory"
+      subtitle="Select a row to edit the account, its roles and its scope."
+      icon="users"
+      tone="violet"
+      flush
+    >
+      <template #badge>
+        <span class="admin-chip">{{ isPending ? 'Loading…' : formatQuantity(total) + ' accounts' }}</span>
+      </template>
+
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table">
           <caption class="visually-hidden">
@@ -586,147 +598,170 @@ async function resetMfa(): Promise<void> {
         </table>
       </div>
 
-      <footer class="admin-footer">
-        <span>{{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}</span>
-        <div class="admin-pager">
-          <label class="page-size">
-            <span>Rows</span>
-            <select v-model.number="pageSize" class="input input-size">
-              <option :value="25">25</option>
-              <option :value="50">50</option>
-              <option :value="100">100</option>
-            </select>
-          </label>
-          <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(1)">
-            « First
-          </button>
-          <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">
-            Previous
-          </button>
-          <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
-          <button
-            class="btn btn-secondary btn-xs"
-            type="button"
-            :disabled="page >= totalPages"
-            @click="goToPage(page + 1)"
-          >
-            Next
-          </button>
-          <button
-            class="btn btn-secondary btn-xs"
-            type="button"
-            :disabled="page >= totalPages"
-            @click="goToPage(totalPages)"
-          >
-            Last »
-          </button>
+      <template #footer>
+        <div class="admin-footer">
+          <span>{{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}</span>
+          <div class="admin-pager">
+            <label class="page-size">
+              <span>Rows</span>
+              <select v-model.number="pageSize" class="input input-size">
+                <option :value="25">25</option>
+                <option :value="50">50</option>
+                <option :value="100">100</option>
+              </select>
+            </label>
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(1)">
+              « First
+            </button>
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">
+              Previous
+            </button>
+            <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
+            <button
+              class="btn btn-secondary btn-xs"
+              type="button"
+              :disabled="page >= totalPages"
+              @click="goToPage(page + 1)"
+            >
+              Next
+            </button>
+            <button
+              class="btn btn-secondary btn-xs"
+              type="button"
+              :disabled="page >= totalPages"
+              @click="goToPage(totalPages)"
+            >
+              Last »
+            </button>
+          </div>
         </div>
-      </footer>
-    </section>
+      </template>
+    </AdminPanel>
   </div>
 
   <AppDialog
     v-if="formOpen"
     :title="isEditing ? 'Edit user' : 'Create user'"
+    :subtitle="
+      isEditing
+        ? 'Role, scope or status changes revoke the user’s sessions.'
+        : 'The account is invited by email; no password is set here.'
+    "
     :tone="isEditing ? 'warning' : 'info'"
     wide
     @close="closeForm"
   >
-    <div class="admin-form-grid">
-      <label class="field">
-        <span class="field-label">Username</span>
-        <input v-model="form.username" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">Full name</span>
-        <input v-model="form.full_name" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">Email</span>
-        <input v-model="form.email" class="input" type="email" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">Phone</span>
-        <input v-model="form.phone" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">Position</span>
-        <input v-model="form.position" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">Employee ID</span>
-        <input v-model="form.employee_id" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">User code</span>
-        <input v-model="form.user_code" class="input" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        <span class="field-label">{{ isEditing ? 'Replace NRIC' : 'NRIC' }}</span>
-        <input v-model="form.nric" class="input" type="text" autocomplete="off" />
-        <span class="field-hint">
-          Write-only and sealed at rest.
-          {{ isEditing && editingSnapshot?.nric_on_file ? 'A value is on file.' : 'Never displayed.' }}
-        </span>
-      </label>
-      <label v-if="isEditing && editingSnapshot?.nric_on_file" class="admin-pick span-2">
-        <input v-model="removeNric" type="checkbox" />
-        <span>Remove the stored NRIC{{ removeNric ? ' when this form is saved' : '' }}</span>
-      </label>
-    </div>
-
-    <fieldset class="admin-fieldset">
-      <legend>Roles</legend>
-      <div class="admin-pick-list">
-        <label v-for="role in roleOptions" :key="role.code" class="admin-pick">
-          <input v-model="form.role_codes" type="checkbox" :value="role.code" />
-          <span>{{ role.name_en }}</span>
-        </label>
-        <p v-if="roleOptions.length === 0" class="form-note">No roles available.</p>
+    <section class="admin-form-section" :class="isEditing ? 'tone-amber' : 'tone-blue'">
+      <header class="admin-form-section-head">
+        <h3>Account details</h3>
+        <span class="form-note">NRIC is write-only</span>
+      </header>
+      <div class="admin-form-section-body">
+        <div class="admin-form-grid">
+          <label class="field">
+            <span class="field-label">Username</span>
+            <input v-model="form.username" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Full name</span>
+            <input v-model="form.full_name" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Email</span>
+            <input v-model="form.email" class="input" type="email" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Phone</span>
+            <input v-model="form.phone" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Position</span>
+            <input v-model="form.position" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">Employee ID</span>
+            <input v-model="form.employee_id" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">User code</span>
+            <input v-model="form.user_code" class="input" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">{{ isEditing ? 'Replace NRIC' : 'NRIC' }}</span>
+            <input v-model="form.nric" class="input" type="text" autocomplete="off" />
+            <span class="field-hint">
+              Write-only and sealed at rest.
+              {{ isEditing && editingSnapshot?.nric_on_file ? 'A value is on file.' : 'Never displayed.' }}
+            </span>
+          </label>
+          <label v-if="isEditing && editingSnapshot?.nric_on_file" class="admin-pick span-2">
+            <input v-model="removeNric" type="checkbox" />
+            <span>Remove the stored NRIC{{ removeNric ? ' when this form is saved' : '' }}</span>
+          </label>
+        </div>
       </div>
-    </fieldset>
+    </section>
 
-    <div class="admin-form-grid">
-      <fieldset class="admin-fieldset">
-        <legend>Branches</legend>
-        <div class="admin-pick-list">
-          <label
-            v-for="branch in branches"
-            :key="branch.id"
-            class="admin-pick"
-            :class="{ 'is-disabled': !branch.is_active && !form.branch_ids.includes(branch.id) }"
-          >
-            <input
-              v-model="form.branch_ids"
-              type="checkbox"
-              :value="branch.id"
-              :disabled="!branch.is_active && !form.branch_ids.includes(branch.id)"
-            />
-            <span>{{ branch.name }} <span v-if="!branch.is_active" class="cell-sub">(inactive)</span></span>
-          </label>
-        </div>
-      </fieldset>
+    <section class="admin-form-section" :class="isEditing ? 'tone-amber' : 'tone-blue'">
+      <header class="admin-form-section-head">
+        <h3>Roles &amp; scope</h3>
+        <span class="form-note">Branch-scoped roles need a branch</span>
+      </header>
+      <div class="admin-form-section-body">
+        <fieldset class="admin-fieldset">
+          <legend>Roles</legend>
+          <div class="admin-pick-list">
+            <label v-for="role in roleOptions" :key="role.code" class="admin-pick">
+              <input v-model="form.role_codes" type="checkbox" :value="role.code" />
+              <span>{{ role.name_en }}</span>
+            </label>
+            <p v-if="roleOptions.length === 0" class="form-note">No roles available.</p>
+          </div>
+        </fieldset>
 
-      <fieldset class="admin-fieldset">
-        <legend>Departments</legend>
-        <div class="admin-pick-list">
-          <label
-            v-for="department in departments"
-            :key="department.id"
-            class="admin-pick"
-            :class="{ 'is-disabled': !department.is_active && !form.department_ids.includes(department.id) }"
-          >
-            <input
-              v-model="form.department_ids"
-              type="checkbox"
-              :value="department.id"
-              :disabled="!department.is_active && !form.department_ids.includes(department.id)"
-            />
-            <span>{{ department.name }} <span v-if="!department.is_active" class="cell-sub">(inactive)</span></span>
-          </label>
+        <div class="admin-form-grid">
+          <fieldset class="admin-fieldset">
+            <legend>Branches</legend>
+            <div class="admin-pick-list">
+              <label
+                v-for="branch in branches"
+                :key="branch.id"
+                class="admin-pick"
+                :class="{ 'is-disabled': !branch.is_active && !form.branch_ids.includes(branch.id) }"
+              >
+                <input
+                  v-model="form.branch_ids"
+                  type="checkbox"
+                  :value="branch.id"
+                  :disabled="!branch.is_active && !form.branch_ids.includes(branch.id)"
+                />
+                <span>{{ branch.name }} <span v-if="!branch.is_active" class="cell-sub">(inactive)</span></span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="admin-fieldset">
+            <legend>Departments</legend>
+            <div class="admin-pick-list">
+              <label
+                v-for="department in departments"
+                :key="department.id"
+                class="admin-pick"
+                :class="{ 'is-disabled': !department.is_active && !form.department_ids.includes(department.id) }"
+              >
+                <input
+                  v-model="form.department_ids"
+                  type="checkbox"
+                  :value="department.id"
+                  :disabled="!department.is_active && !form.department_ids.includes(department.id)"
+                />
+                <span>{{ department.name }} <span v-if="!department.is_active" class="cell-sub">(inactive)</span></span>
+              </label>
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
-    </div>
+      </div>
+    </section>
 
     <p v-if="!isEditing" class="form-note">
       The account is created without a password. The invitation email contains a single-use link that lets the user set

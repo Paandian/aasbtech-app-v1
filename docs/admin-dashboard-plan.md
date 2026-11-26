@@ -510,6 +510,9 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - Below 900px the nav is a closed **Admin menu** disclosure, so twenty-four links do not push the page down; on desktop
   the tree scrolls inside the sticky rail.
 - `design.md` §4.4 and §11 record the shell, the guard rule and the super-admin tier.
+- **Layout pass (2026-11-26):** the desktop rail folds to a 72px icon rail and lands folded on the overview; every group
+  starts closed and is a collapsible, tone-coded card. `AdminPanel` now gives every admin card the same tinted header as
+  `AppDialog`; the user dialog carries a subtitle and tone-matched form sections.
 
 ### ADM-1 — users & access (done 2026-11-26)
 

@@ -226,6 +226,18 @@ reuse the table, pills, filters and export action from this system.
 `/admin` is a section inside the normal `AppShell`: `AdminLayout` passes a grouped `SideNav` to the shell and renders a
 nested `RouterView`. The top nav carries only **Admin**; the side nav carries the sub-pages.
 
+- **Foldable rail.** The desktop side nav lands folded to a 72px icon rail with the overview active; every group starts
+  closed. The header toggle unfolds it to 236px. In the rail, each group is a tone-coloured icon button: clicking one
+  unfolds the menu and opens that group. A deep link opens only the group that owns the current route, so `/admin` always
+  lands clean on the overview. Below 900px the same nav is a closed **Admin menu** disclosure.
+- **Group cards.** Each titled group is a collapsible card with its own tone — Users & access violet, Organisation green,
+  Insurance amber, Documents teal, Oversight rose, System slate. The card header carries the group icon, label, Super
+  marker and chevron; the items inside carry matching icons and share the group wash on hover and current state. Overview
+  is a standalone blue card above the groups, not a heading.
+- **Admin cards.** `AdminPanel` is the one card shell: tinted header with an icon tile, title, optional subtitle, badge
+  and actions; paper body; optional mist footer. It follows the same header rhythm as `AppDialog`, so overview metrics,
+  quick links, the directory table, role bundles and planned pages no longer invent a second card language.
+
 - **Access.** The Admin link and the area guard require **any** admin permission (`admin.users`, `admin.masterdata`,
   `admin.settings`, `admin.jobs`, `admin.audit`, `integration.view`, `integration.approve`). Each page adds its own
   permission. A user without an admin permission is redirected to Casefiles, and the API refuses the same route.
@@ -307,6 +319,10 @@ Paper. Cards do not float on shadows.
 caret points down open, right closed. Actions inside a summary must call `@click.stop.prevent` so they do not toggle
 the card. Cards are expanded by default unless a page explicitly decides otherwise.
 
+**Admin cards** use `AdminPanel`: the same white/hairline card body, with a tinted header carrying an icon tile, title,
+optional subtitle, badge and actions, and an optional mist footer. The tint comes from the admin tone vocabulary
+(`blue`, `green`, `amber`, `violet`, `teal`, `rose`, `slate`, `neutral`), never from arbitrary colours.
+
 ### Facts
 
 Two-column label/value rows on desktop; one column at 720px. Label Ash, value Ink, hairline between rows. Long values
@@ -332,7 +348,9 @@ show a quiet red line instead of the track.
   - `warning` — amber wash (Edit casefile).
   - `success` — green wash (Upload document).
   - `danger` — red wash (Cancel, Delete).
-- Body: Paper, 20px padding, 14px gap, scrolls inside the panel.
+  - The optional `subtitle` carries one quiet line of scope or rule under the title; it inherits the header tone.
+- Body: Paper, 20px padding, 14px gap, scrolls inside the panel. Long admin forms are split into tone-matched
+  `.admin-form-section` blocks (header + paper body), so the dialog reads as sections rather than one field wall.
 - Footer: Mist strip, hairline top, right-aligned Cancel + confirm.
 - Width: 520px default; `wide` 700px for the two-column Edit form.
 - Destructive confirms use `btn-danger`, never primary.

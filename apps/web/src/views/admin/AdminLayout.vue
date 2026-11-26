@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouterView } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { RouterView, useRoute } from 'vue-router';
 
 import AppShell from '../../components/AppShell.vue';
 import SideNav, { type SideNavGroup, type SideNavItem } from '../../components/SideNav.vue';
@@ -12,58 +12,87 @@ type AdminNavItem = SideNavItem & { permission?: PermissionCode };
 type AdminNavGroup = Omit<SideNavGroup, 'items'> & { items: AdminNavItem[] };
 
 const auth = useAuthStore();
+const route = useRoute();
 
 const GROUPS: readonly AdminNavGroup[] = [
-  { items: [{ label: 'Overview', to: { name: 'admin-overview' } }] },
   {
+    tone: 'blue',
+    items: [{ label: 'Overview', icon: 'overview', to: { name: 'admin-overview' } }],
+  },
+  {
+    id: 'users',
     title: 'Users & access',
+    icon: 'users',
+    tone: 'violet',
     items: [
-      { label: 'Users', to: { name: 'admin-users' }, permission: 'admin.users' },
-      { label: 'Roles', to: { name: 'admin-roles' }, permission: 'admin.users' },
+      { label: 'Users', icon: 'users', to: { name: 'admin-users' }, permission: 'admin.users' },
+      { label: 'Roles', icon: 'shield', to: { name: 'admin-roles' }, permission: 'admin.users' },
     ],
   },
   {
+    id: 'organisation',
     title: 'Organisation',
+    icon: 'building',
+    tone: 'green',
     items: [
-      { label: 'Branches', to: { name: 'admin-branches' }, permission: 'admin.masterdata' },
-      { label: 'Departments', to: { name: 'admin-departments' }, permission: 'admin.masterdata' },
-      { label: 'Classifications', to: { name: 'admin-classifications' }, permission: 'admin.masterdata' },
-      { label: 'States', to: { name: 'admin-states' }, permission: 'admin.masterdata' },
-      { label: 'Districts', to: { name: 'admin-districts' }, permission: 'admin.masterdata' },
+      { label: 'Branches', icon: 'building', to: { name: 'admin-branches' }, permission: 'admin.masterdata' },
+      { label: 'Departments', icon: 'network', to: { name: 'admin-departments' }, permission: 'admin.masterdata' },
+      { label: 'Classifications', icon: 'tags', to: { name: 'admin-classifications' }, permission: 'admin.masterdata' },
+      { label: 'States', icon: 'map', to: { name: 'admin-states' }, permission: 'admin.masterdata' },
+      { label: 'Districts', icon: 'pin', to: { name: 'admin-districts' }, permission: 'admin.masterdata' },
     ],
   },
   {
+    id: 'insurance',
     title: 'Insurance',
+    icon: 'briefcase',
+    tone: 'amber',
     items: [
-      { label: 'Insurers', to: { name: 'admin-insurers' }, permission: 'admin.masterdata' },
-      { label: 'Handlers', to: { name: 'admin-handlers' }, permission: 'admin.masterdata' },
-      { label: 'TAT thresholds', to: { name: 'admin-tat' }, permission: 'admin.masterdata' },
+      { label: 'Insurers', icon: 'briefcase', to: { name: 'admin-insurers' }, permission: 'admin.masterdata' },
+      { label: 'Handlers', icon: 'headset', to: { name: 'admin-handlers' }, permission: 'admin.masterdata' },
+      { label: 'TAT thresholds', icon: 'clock', to: { name: 'admin-tat' }, permission: 'admin.masterdata' },
     ],
   },
   {
+    id: 'documents',
     title: 'Documents',
-    items: [{ label: 'Document types', to: { name: 'admin-document-types' }, permission: 'admin.masterdata' }],
-  },
-  {
-    title: 'Oversight',
+    icon: 'file',
+    tone: 'teal',
     items: [
-      { label: 'Audit', to: { name: 'admin-audit' }, permission: 'admin.audit' },
-      { label: 'Integrations', to: { name: 'admin-integrations' }, permission: 'integration.view' },
-      { label: 'Bulletins', to: { name: 'admin-bulletins' }, permission: 'admin.masterdata' },
+      {
+        label: 'Document types',
+        icon: 'file',
+        to: { name: 'admin-document-types' },
+        permission: 'admin.masterdata',
+      },
     ],
   },
   {
+    id: 'oversight',
+    title: 'Oversight',
+    icon: 'clipboard',
+    tone: 'rose',
+    items: [
+      { label: 'Audit', icon: 'clipboard', to: { name: 'admin-audit' }, permission: 'admin.audit' },
+      { label: 'Integrations', icon: 'plug', to: { name: 'admin-integrations' }, permission: 'integration.view' },
+      { label: 'Bulletins', icon: 'megaphone', to: { name: 'admin-bulletins' }, permission: 'admin.masterdata' },
+    ],
+  },
+  {
+    id: 'system',
     title: 'System',
+    icon: 'settings',
+    tone: 'slate',
     locked: true,
     items: [
-      { label: 'Settings', to: { name: 'admin-settings' }, permission: 'admin.settings' },
-      { label: 'Email', to: { name: 'admin-email' }, permission: 'admin.settings' },
-      { label: 'Claim settings', to: { name: 'admin-claim-settings' }, permission: 'admin.settings' },
-      { label: 'Maintenance', to: { name: 'admin-maintenance' }, permission: 'admin.settings' },
-      { label: 'Jobs & outbox', to: { name: 'admin-jobs' }, permission: 'admin.jobs' },
-      { label: 'Active sessions', to: { name: 'admin-sessions' }, permission: 'admin.settings' },
-      { label: 'Storage health', to: { name: 'admin-storage' }, permission: 'admin.settings' },
-      { label: 'System status', to: { name: 'admin-status' }, permission: 'admin.settings' },
+      { label: 'Settings', icon: 'settings', to: { name: 'admin-settings' }, permission: 'admin.settings' },
+      { label: 'Email', icon: 'mail', to: { name: 'admin-email' }, permission: 'admin.settings' },
+      { label: 'Claim settings', icon: 'receipt', to: { name: 'admin-claim-settings' }, permission: 'admin.settings' },
+      { label: 'Maintenance', icon: 'wrench', to: { name: 'admin-maintenance' }, permission: 'admin.settings' },
+      { label: 'Jobs & outbox', icon: 'refresh', to: { name: 'admin-jobs' }, permission: 'admin.jobs' },
+      { label: 'Active sessions', icon: 'monitor', to: { name: 'admin-sessions' }, permission: 'admin.settings' },
+      { label: 'Storage health', icon: 'database', to: { name: 'admin-storage' }, permission: 'admin.settings' },
+      { label: 'System status', icon: 'activity', to: { name: 'admin-status' }, permission: 'admin.settings' },
     ],
   },
 ];
@@ -76,10 +105,17 @@ const groups = computed<SideNavGroup[]>(() =>
 );
 
 /**
- * Twenty-four links are too much to sit above the page on a phone. Below 900px the same nav is a disclosure that starts
- * closed; the desktop tree is unchanged.
+ * The rail lands folded so the overview gets the full page, and the groups inside it start closed. Clicking a group
+ * icon in the rail unfolds the menu and opens that group; a deep link opens only the group that owns the current page.
  */
-const isNarrow = ref(false);
+const railCollapsed = ref(true);
+
+/**
+ * Twenty-four links are too much to sit above the page on a phone. Below 900px the same nav is a disclosure that starts
+ * closed; the desktop rail is unchanged.
+ */
+const isNarrow = ref(window.matchMedia('(max-width: 900px)').matches);
+const mobileNav = ref<HTMLDetailsElement | null>(null);
 let media: MediaQueryList | null = null;
 
 function syncWidth(event: MediaQueryList | MediaQueryListEvent): void {
@@ -95,16 +131,35 @@ onMounted(() => {
 onBeforeUnmount(() => {
   media?.removeEventListener('change', syncWidth);
 });
+
+/** Picking a destination on a phone closes the menu so the page is visible immediately. */
+watch(
+  () => route.fullPath,
+  () => {
+    if (mobileNav.value) mobileNav.value.open = false;
+  },
+);
 </script>
 
 <template>
-  <AppShell>
+  <AppShell :nav-collapsed="railCollapsed && !isNarrow">
     <template #sidenav>
-      <details v-if="isNarrow" class="admin-nav-disclosure">
-        <summary>Admin menu</summary>
+      <details v-if="isNarrow" ref="mobileNav" class="admin-nav-disclosure">
+        <summary>
+          <span>Admin menu</span>
+          <span class="admin-nav-hint">Jump to a module</span>
+        </summary>
         <SideNav title="Admin" :groups="groups" />
       </details>
-      <SideNav v-else title="Admin" :groups="groups" />
+
+      <SideNav
+        v-else
+        title="Admin"
+        :groups="groups"
+        collapsible
+        :collapsed="railCollapsed"
+        @toggle-collapse="railCollapsed = !railCollapsed"
+      />
     </template>
 
     <RouterView />
@@ -113,13 +168,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .admin-nav-disclosure {
+  overflow: hidden;
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-card);
   background: var(--color-paper);
 }
 
 .admin-nav-disclosure summary {
-  padding: 11px var(--space-12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 10px var(--space-12);
   color: var(--color-ink);
   font-size: var(--text-ui);
   font-weight: var(--weight-medium);
@@ -131,14 +191,21 @@ onBeforeUnmount(() => {
   display: none;
 }
 
+.admin-nav-hint {
+  margin-left: auto;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+  font-weight: var(--weight-regular);
+}
+
 .admin-nav-disclosure summary::after {
-  float: right;
   color: var(--color-ash-gray);
   content: '▾';
 }
 
 .admin-nav-disclosure[open] summary {
   border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-mist-panel);
 }
 
 .admin-nav-disclosure[open] summary::after {
@@ -148,5 +215,10 @@ onBeforeUnmount(() => {
 .admin-nav-disclosure :deep(.side-nav) {
   border: 0;
   border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+/* The summary already names the menu; the rail header would only repeat it on a phone. */
+.admin-nav-disclosure :deep(.side-head) {
+  display: none;
 }
 </style>

@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { getAdminRoles } from '../../api/admin';
 import { ApiError } from '../../api/client';
 import AdminPageHeader from '../../components/AdminPageHeader.vue';
+import AdminPanel from '../../components/AdminPanel.vue';
 import { useAuthStore } from '../../stores/auth';
 
 const auth = useAuthStore();
@@ -41,29 +42,30 @@ const errorMessage = computed(() => {
     </div>
 
     <section v-else-if="isPending" class="role-grid" aria-hidden="true">
-      <article v-for="index in 4" :key="index" class="admin-panel role-card">
-        <div class="admin-panel-body">
-          <span class="admin-skeleton" style="width: 40%"></span>
-          <span class="admin-skeleton" style="width: 80%; margin-top: 10px"></span>
-        </div>
-      </article>
+      <AdminPanel v-for="index in 4" :key="index" tone="violet">
+        <span class="admin-skeleton" style="width: 40%"></span>
+        <span class="admin-skeleton" style="width: 80%; margin-top: 10px"></span>
+      </AdminPanel>
     </section>
 
     <section v-else class="role-grid" aria-label="Role bundles">
-      <article v-for="role in roles" :key="role.code" class="admin-panel role-card">
-        <header class="admin-panel-head">
-          <div>
-            <h2>{{ role.name_en }}</h2>
-            <p class="mono role-code">{{ role.code }}</p>
-          </div>
-          <span class="admin-chip">{{ role.permissions.length }} permissions</span>
-        </header>
-        <div class="admin-panel-body">
-          <div class="perm-wrap">
-            <span v-for="permission in role.permissions" :key="permission" class="admin-chip">{{ permission }}</span>
-          </div>
+      <AdminPanel
+        v-for="role in roles"
+        :key="role.code"
+        :title="role.name_en"
+        :subtitle="role.code"
+        icon="shield"
+        tone="violet"
+      >
+        <template #badge>
+          <span class="admin-chip">
+            {{ role.permissions.length }} {{ role.permissions.length === 1 ? 'permission' : 'permissions' }}
+          </span>
+        </template>
+        <div class="perm-wrap">
+          <span v-for="permission in role.permissions" :key="permission" class="admin-chip">{{ permission }}</span>
         </div>
-      </article>
+      </AdminPanel>
     </section>
 
     <p class="form-note">
@@ -80,14 +82,8 @@ const errorMessage = computed(() => {
   gap: var(--space-12);
 }
 
-.role-card {
+.role-grid > :deep(.admin-panel) {
   align-self: start;
-}
-
-.role-code {
-  margin-top: 1px;
-  color: var(--color-ash-gray);
-  font-size: 11px;
 }
 
 .perm-wrap {

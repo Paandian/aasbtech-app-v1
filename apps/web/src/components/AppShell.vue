@@ -4,16 +4,20 @@ import AppHeader from './AppHeader.vue';
 
 /**
  * The application frame. Header and footer are shared components; pages pass their content in the default slot.
- * A section with sub-pages (the future admin dashboard) passes a SideNav in the `sidenav` slot and gets a
- * two-column layout without changing its own page markup.
+ * A section with sub-pages passes a SideNav in the `sidenav` slot and gets a two-column layout without changing its
+ * own page markup. `navCollapsed` narrows that column to an icon rail without moving the page content.
  */
+withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false });
 </script>
 
 <template>
   <div class="shell">
     <AppHeader />
 
-    <div class="shell-body" :class="{ 'has-sidenav': $slots['sidenav'] }">
+    <div
+      class="shell-body"
+      :class="{ 'has-sidenav': $slots['sidenav'], 'nav-collapsed': $slots['sidenav'] && navCollapsed }"
+    >
       <aside v-if="$slots['sidenav']" class="shell-nav" aria-label="Section navigation">
         <slot name="sidenav" />
       </aside>
@@ -43,9 +47,14 @@ import AppHeader from './AppHeader.vue';
 
 .shell-body.has-sidenav {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
   align-items: start;
   gap: var(--space-24);
+  transition: grid-template-columns 180ms var(--ease-out);
+}
+
+.shell-body.has-sidenav.nav-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
 }
 
 .shell-nav {
@@ -61,7 +70,8 @@ import AppHeader from './AppHeader.vue';
 }
 
 @media (max-width: 900px) {
-  .shell-body.has-sidenav {
+  .shell-body.has-sidenav,
+  .shell-body.has-sidenav.nav-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
 

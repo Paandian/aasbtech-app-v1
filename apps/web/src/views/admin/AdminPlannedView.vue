@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 
 import AdminPageHeader from '../../components/AdminPageHeader.vue';
+import AdminPanel from '../../components/AdminPanel.vue';
 
 /**
  * The route, permission guard and side-nav entry exist before the module does. This page says so plainly instead of
@@ -20,28 +21,53 @@ const description = computed(() =>
   <AdminPageHeader :title="title" :lede="description" />
 
   <div class="admin-stack">
-    <section class="admin-planned">
-      <span class="planned-pill">Planned</span>
-      <h2>{{ title }} is not built yet</h2>
-      <p>
-        The route, permission guard and navigation entry are in place so the admin surface can be tested end to end. No
-        data is shown and no action is offered until the module slice lands.
-      </p>
-    </section>
+    <AdminPanel
+      :title="title"
+      subtitle="Route, guard and navigation are ready; the module is not."
+      icon="clipboard"
+      tone="amber"
+    >
+      <template #badge>
+        <span class="planned-pill">Planned</span>
+      </template>
+      <div class="planned-body">
+        <h2>{{ title }} is not built yet</h2>
+        <p>
+          The route, permission guard and navigation entry are in place so the admin surface can be tested end to end.
+          No data is shown and no action is offered until the module slice lands.
+        </p>
+      </div>
+    </AdminPanel>
   </div>
 </template>
 
 <style scoped>
 .planned-pill {
-  justify-self: center;
   display: inline-flex;
   align-items: center;
   height: 22px;
   padding: 0 9px;
   border-radius: var(--radius-pill);
-  background: var(--color-warning-wash);
-  color: var(--color-warning-strong);
+  background: var(--color-paper);
+  box-shadow: inset 0 0 0 1px var(--tone-border, #f3dfbe);
+  color: var(--tone-ink, var(--color-warning-strong));
   font-size: 11px;
   font-weight: var(--weight-medium);
+}
+
+.planned-body {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 74ch;
+  padding: var(--space-8) var(--space-4);
+}
+
+.planned-body h2 {
+  font-size: var(--text-card-title);
+}
+
+.planned-body p {
+  color: var(--color-graphite);
+  font-size: var(--text-ui);
 }
 </style>

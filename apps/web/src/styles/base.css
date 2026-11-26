@@ -154,8 +154,8 @@ svg {
 }
 
 .input:focus {
-  border-color: rgba(32, 32, 32, 0.45);
-  box-shadow: 0 0 0 3px rgba(32, 32, 32, 0.08);
+  border-color: rgba(13, 78, 149, 0.55);
+  box-shadow: 0 0 0 3px rgba(13, 78, 149, 0.12);
   outline: none;
 }
 
@@ -199,12 +199,12 @@ svg {
 }
 
 .btn-primary {
-  background: var(--color-carbon-black);
+  background: var(--color-primary);
   color: var(--color-paper);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1a1a1a;
+  background: var(--color-primary-hover);
 }
 
 .btn-primary:active:not(:disabled) {

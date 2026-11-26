@@ -7,14 +7,8 @@ import { RouterLink, useRouter } from 'vue-router';
 import { listCasefiles, type CasefileFilters } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import AppShell from '../components/AppShell.vue';
-import {
-  formatBusinessDate,
-  formatQuantity,
-  formatTimestamp,
-  stageLabel,
-  stageShortLabel,
-  stageTone,
-} from '../lib/format';
+import StagePill from '../components/StagePill.vue';
+import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -25,6 +19,35 @@ const search = ref('');
 const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
+const sort = ref('-updated');
+
+type SortKey =
+  | 'reference'
+  | 'department'
+  | 'insured'
+  | 'vehicle'
+  | 'insurer'
+  | 'branch'
+  | 'stage'
+  | 'adjuster'
+  | 'received'
+  | 'updated';
+
+const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDesc?: boolean }> = [
+  { key: 'updated', label: 'Updated', defaultDesc: true },
+  { key: 'received', label: 'Received', defaultDesc: true },
+  { key: 'reference', label: 'Reference' },
+  { key: 'department', label: 'Department' },
+  { key: 'insured', label: 'Insured' },
+  { key: 'vehicle', label: 'Vehicle' },
+  { key: 'insurer', label: 'Insurer' },
+  { key: 'branch', label: 'Branch' },
+  { key: 'stage', label: 'Stage' },
+  { key: 'adjuster', label: 'Adjuster' },
+];
+
+const filterMenu = ref<HTMLDetailsElement | null>(null);
+const sortMenu = ref<HTMLDetailsElement | null>(null);
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
 watch(searchInput, (value) => {
@@ -39,7 +62,11 @@ watch(stages, () => {
   page.value = 1;
 });
 
-/** The Archive toggle is a shortcut for the two archived stages; the stage menu remains the precise control. */
+watch(pageSize, () => {
+  page.value = 1;
+});
+
+/** Active and Archive are shortcuts over the existing stage filter; custom stages leave both tabs unselected. */
 const archiveOnly = computed({
   get: () => stages.value.length === 2 && stages.value.includes('CLO') && stages.value.includes('CANC'),
   set: (on: boolean) => {
@@ -47,7 +74,8 @@ const archiveOnly = computed({
   },
 });
 
-/** Filter names use the client's vocabulary: the 18 V3 stages, not the internal phases. */
+const activeOnly = computed(() => stages.value.length === 0);
+
 const stageFilterLabel = computed(() => {
   if (stages.value.length === 0) return 'All stages';
   if (stages.value.length === 1) {
@@ -57,10 +85,56 @@ const stageFilterLabel = computed(() => {
   return `${String(stages.value.length)} stages`;
 });
 
-/** Opening the popover should show the selection, even when the checked item is far down the list. */
-const menu = ref<HTMLDetailsElement | null>(null);
+const currentSort = computed(() => {
+  const raw = sort.value;
+  const descending = raw.startsWith('-');
+  return { key: (descending ? raw.slice(1) : raw) as SortKey, descending };
+});
+
+const currentSortLabel = computed(
+  () => SORT_OPTIONS.find((option) => option.key === currentSort.value.key)?.label ?? 'Updated',
+);
+
+function isSorted(key: SortKey): boolean {
+  return currentSort.value.key === key;
+}
+
+function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+  if (!isSorted(key)) return 'none';
+  return currentSort.value.descending ? 'descending' : 'ascending';
+}
+
+function thAriaSort(keys: SortKey[]): 'ascending' | 'descending' | 'none' {
+  const active = keys.find((key) => isSorted(key));
+  return active ? ariaSort(active) : 'none';
+}
+
+function sortClass(key: SortKey): Record<string, boolean> {
+  return {
+    'is-active': isSorted(key),
+    'is-asc': isSorted(key) && !currentSort.value.descending,
+  };
+}
+
+function sortBy(key: SortKey): void {
+  if (isSorted(key)) {
+    sort.value = currentSort.value.descending ? key : `-${key}`;
+  } else {
+    const option = SORT_OPTIONS.find((row) => row.key === key);
+    sort.value = option?.defaultDesc ? `-${key}` : key;
+  }
+  page.value = 1;
+  if (sortMenu.value) sortMenu.value.open = false;
+}
+
+function selectScope(scope: 'active' | 'archive'): void {
+  archiveOnly.value = scope === 'archive';
+  page.value = 1;
+}
+
+/** Opening the stage popover should show the checked item, even when it is far down the list. */
 function revealChecked(): void {
-  const element = menu.value;
+  const element = filterMenu.value;
   if (!element?.open) return;
   requestAnimationFrame(() => {
     element.querySelector<HTMLInputElement>('.menu-item input:checked')?.scrollIntoView({ block: 'nearest' });
@@ -68,7 +142,7 @@ function revealChecked(): void {
 }
 
 const filters = computed<CasefileFilters>(() => {
-  const value: CasefileFilters = { page: page.value, page_size: pageSize.value };
+  const value: CasefileFilters = { page: page.value, page_size: pageSize.value, sort: sort.value };
   if (search.value) value.q = search.value;
   if (stages.value.length > 0) value.stage = [...stages.value];
   return value;
@@ -88,10 +162,6 @@ const showingTo = computed(() => Math.min(page.value * pageSize.value, total.val
 const hasPrevious = computed(() => page.value > 1);
 const hasNext = computed(() => page.value < totalPages.value);
 
-watch(pageSize, () => {
-  page.value = 1;
-});
-
 function goToPage(target: number): void {
   page.value = Math.min(Math.max(1, target), totalPages.value);
 }
@@ -109,102 +179,305 @@ function open(id: number): void {
 }
 
 const canCreate = computed(() => auth.hasPermission('casefile.create'));
+
+const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 10);
 </script>
 
 <template>
   <AppShell>
-    <div class="page-head">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <span>Casefiles</span><span class="sep">/</span><span>Working queue</span>
+    </nav>
+
+    <header class="list-head">
       <div>
-        <p class="eyebrow mono">Casefiles</p>
-        <h1>Working queue</h1>
+        <div class="stage-line">
+          <span class="pill pill-info"><span class="dot"></span>{{ archiveOnly ? 'Archive' : 'Working queue' }}</span>
+          <span class="reference">{{ formatQuantity(total) }} files in scope</span>
+        </div>
+        <h1>Casefiles</h1>
         <p class="lede">
-          {{ formatQuantity(total) }}
-          {{ stages.length > 0 ? 'files for the selected stages' : 'active files' }} in your scope. Closed and cancelled
-          files appear when you choose those stages.
+          Every working file, the current holder and the next action. Active files first; closed and cancelled files
+          appear in the archive.
         </p>
       </div>
       <button
-        class="btn btn-secondary"
+        class="btn btn-primary"
         type="button"
         disabled
         :title="canCreate ? 'Casefile creation arrives with the lifecycle slice' : 'Your role cannot create casefiles'"
       >
         New casefile
       </button>
+    </header>
+
+    <div class="list-toolbar">
+      <div class="list-tabs" role="tablist" aria-label="File scope">
+        <button
+          class="list-tab"
+          :class="{ 'is-active': activeOnly }"
+          type="button"
+          role="tab"
+          :aria-selected="activeOnly"
+          @click="selectScope('active')"
+        >
+          Active
+        </button>
+        <button
+          class="list-tab"
+          :class="{ 'is-active': archiveOnly }"
+          type="button"
+          role="tab"
+          :aria-selected="archiveOnly"
+          @click="selectScope('archive')"
+        >
+          Archive
+        </button>
+      </div>
+
+      <div class="list-tools">
+        <label class="input-wrap list-search">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6" />
+            <path d="m16 16 5 5" />
+          </svg>
+          <span class="visually-hidden">Search claim no, vehicle, insured or reference</span>
+          <input
+            v-model="searchInput"
+            class="input"
+            type="search"
+            placeholder="Reference, insured or vehicle"
+            autocomplete="off"
+          />
+        </label>
+
+        <details ref="filterMenu" class="menu" @toggle="revealChecked">
+          <summary class="btn btn-secondary tool-btn">
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
+            {{ stageFilterLabel }}
+            <span
+              v-if="stages.length > 0"
+              class="clear-x"
+              role="button"
+              aria-label="Clear stages"
+              @click.prevent.stop="stages = []"
+              >×</span
+            >
+            <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="menu-panel">
+            <p class="menu-label">Stage</p>
+            <label v-for="code in LEGACY_STAGES" :key="code" class="menu-item">
+              <input v-model="stages" type="checkbox" :value="code" />
+              <span>{{ stageLabel(code) }}</span>
+            </label>
+            <button v-if="stages.length > 0" class="menu-clear" type="button" @click="stages = []">Clear stages</button>
+          </div>
+        </details>
+
+        <details ref="sortMenu" class="menu sort-menu">
+          <summary class="btn btn-secondary tool-btn">
+            Sort: {{ currentSortLabel }}
+            <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="menu-panel">
+            <p class="menu-label">Sort by</p>
+            <button
+              v-for="option in SORT_OPTIONS"
+              :key="option.key"
+              class="menu-item"
+              :class="{ 'is-selected': isSorted(option.key) }"
+              type="button"
+              @click="sortBy(option.key)"
+            >
+              <span>{{ option.label }}</span>
+              <span v-if="isSorted(option.key)" class="sort-dir">{{ currentSort.descending ? '↓' : '↑' }}</span>
+            </button>
+          </div>
+        </details>
+      </div>
     </div>
 
-    <div class="queue">
-      <section class="window" aria-labelledby="queue-title">
-        <header class="window-head">
-          <h2 id="queue-title">All casefiles</h2>
-          <div class="filters">
-            <label class="search">
-              <span class="visually-hidden">Search claim no, vehicle or insured</span>
-              <input
-                v-model="searchInput"
-                class="input input-search"
-                type="search"
-                placeholder="Claim no, vehicle, insured, ref…"
-                autocomplete="off"
-              />
-            </label>
+    <div class="table-card">
+      <div v-if="isError" class="state state-error" role="alert">
+        <p>{{ errorMessage }}</p>
+        <button class="btn btn-secondary btn-sm" type="button" @click="refetch()">Try again</button>
+      </div>
 
-            <label class="select">
-              <span class="visually-hidden">Stage</span>
-              <details ref="menu" class="menu" @toggle="revealChecked">
-                <summary class="input menu-summary">
-                  {{ stageFilterLabel }}
-                  <button
-                    v-if="stages.length > 0"
-                    class="menu-clear-x"
-                    type="button"
-                    title="Clear stages"
-                    aria-label="Clear stages"
-                    @click.prevent.stop="stages = []"
-                  >
-                    ×
-                  </button>
-                  <span class="caret" aria-hidden="true">▾</span>
-                </summary>
-                <div class="menu-panel">
-                  <label v-for="code in LEGACY_STAGES" :key="code" class="menu-item">
-                    <input v-model="stages" type="checkbox" :value="code" />
-                    <span>{{ stageLabel(code) }}</span>
-                  </label>
-                </div>
-              </details>
-            </label>
-
-            <label class="toggle">
-              <input v-model="archiveOnly" type="checkbox" />
-              <span>Archive</span>
-            </label>
-          </div>
-        </header>
-
-        <div v-if="isError" class="state state-error" role="alert">
-          <p>{{ errorMessage }}</p>
-          <button class="btn btn-secondary btn-sm" type="button" @click="refetch()">Try again</button>
-        </div>
-
-        <div v-else class="table-wrap" :class="{ 'is-busy': isFetching }">
-          <table class="table">
+      <template v-else>
+        <div class="table-wrap" :class="{ 'is-busy': isFetching }">
+          <table class="case-table">
+            <caption class="visually-hidden">
+              Casefiles. Every column is sortable; the current sort is
+              {{
+                currentSortLabel
+              }},
+              {{
+                currentSort.descending ? 'descending' : 'ascending'
+              }}.
+            </caption>
+            <colgroup>
+              <col class="col-ref" />
+              <col class="col-insured" />
+              <col class="col-insurer" />
+              <col class="col-stage" />
+              <col class="col-adjuster" />
+              <col class="col-received" />
+              <col class="col-updated" />
+            </colgroup>
             <thead>
               <tr>
-                <th scope="col" class="col-num">#</th>
-                <th scope="col">Ref</th>
-                <th scope="col">Insured</th>
-                <th scope="col">Insurer / branch</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Adjuster</th>
-                <th scope="col">Received</th>
-                <th scope="col">Updated</th>
+                <th scope="col" :aria-sort="thAriaSort(['reference', 'department'])">
+                  <div class="th-keys">
+                    <button
+                      class="sort-key"
+                      :class="sortClass('reference')"
+                      type="button"
+                      aria-label="Sort by reference"
+                      @click="sortBy('reference')"
+                    >
+                      Reference
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      class="sort-key"
+                      :class="sortClass('department')"
+                      type="button"
+                      aria-label="Sort by department"
+                      @click="sortBy('department')"
+                    >
+                      Department
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                </th>
+                <th scope="col" :aria-sort="thAriaSort(['insured', 'vehicle'])">
+                  <div class="th-keys">
+                    <button
+                      class="sort-key"
+                      :class="sortClass('insured')"
+                      type="button"
+                      aria-label="Sort by insured"
+                      @click="sortBy('insured')"
+                    >
+                      Insured
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      class="sort-key"
+                      :class="sortClass('vehicle')"
+                      type="button"
+                      aria-label="Sort by vehicle"
+                      @click="sortBy('vehicle')"
+                    >
+                      Vehicle
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                </th>
+                <th scope="col" :aria-sort="thAriaSort(['insurer', 'branch'])">
+                  <div class="th-keys">
+                    <button
+                      class="sort-key"
+                      :class="sortClass('insurer')"
+                      type="button"
+                      aria-label="Sort by insurer"
+                      @click="sortBy('insurer')"
+                    >
+                      Insurer
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      class="sort-key"
+                      :class="sortClass('branch')"
+                      type="button"
+                      aria-label="Sort by branch"
+                      @click="sortBy('branch')"
+                    >
+                      Branch
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('stage')">
+                  <button
+                    class="sort-key"
+                    :class="sortClass('stage')"
+                    type="button"
+                    aria-label="Sort by stage"
+                    @click="sortBy('stage')"
+                  >
+                    Stage
+                    <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('adjuster')">
+                  <button
+                    class="sort-key"
+                    :class="sortClass('adjuster')"
+                    type="button"
+                    aria-label="Sort by adjuster"
+                    @click="sortBy('adjuster')"
+                  >
+                    Adjuster
+                    <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('received')">
+                  <button
+                    class="sort-key"
+                    :class="sortClass('received')"
+                    type="button"
+                    aria-label="Sort by date received"
+                    @click="sortBy('received')"
+                  >
+                    Received
+                    <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" :aria-sort="ariaSort('updated')">
+                  <button
+                    class="sort-key"
+                    :class="sortClass('updated')"
+                    type="button"
+                    aria-label="Sort by last updated"
+                    @click="sortBy('updated')"
+                  >
+                    Updated
+                    <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </th>
               </tr>
             </thead>
 
             <tbody v-if="isPending">
               <tr v-for="row in 8" :key="row" class="skeleton">
-                <td><span class="bar w-40"></span></td>
                 <td><span class="bar w-40"></span></td>
                 <td><span class="bar w-80"></span></td>
                 <td><span class="bar w-70"></span></td>
@@ -217,7 +490,7 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
 
             <tbody v-else-if="rows.length === 0">
               <tr>
-                <td colspan="8" class="empty">
+                <td colspan="7" class="empty">
                   No casefiles match these filters.
                   <button
                     v-if="search || stages.length > 0"
@@ -236,155 +509,189 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
             </tbody>
 
             <tbody v-else>
-              <tr v-for="(row, index) in rows" :key="row.id" class="row" @click="open(row.id)">
-                <td class="col-num quiet mono">{{ (page - 1) * pageSize + index + 1 }}</td>
-                <td class="cell-ref">
+              <tr
+                v-for="row in rows"
+                :key="row.id"
+                class="row"
+                :class="{ 'is-closed': row.legacy_stage === 'CLO' || row.legacy_stage === 'CANC' }"
+                @click="open(row.id)"
+              >
+                <td class="case-ref">
                   <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
                     {{ row.reference }}
                   </RouterLink>
                   <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
                 </td>
                 <td>
-                  <span class="primary truncate" :title="row.insured_name ?? ''">{{ row.insured_name ?? '—' }}</span>
-                  <span v-if="row.vehicle_no" class="secondary mono truncate" :title="row.vehicle_no.toUpperCase()">
+                  <div class="case-name" :title="row.insured_name ?? ''">{{ row.insured_name ?? '—' }}</div>
+                  <div v-if="row.vehicle_no" class="case-sub mono" :title="row.vehicle_no.toUpperCase()">
                     {{ row.vehicle_no.toUpperCase() }}
-                  </span>
+                  </div>
                 </td>
                 <td>
-                  <span class="primary truncate" :title="row.insurer_name ?? ''">{{ row.insurer_name ?? '—' }}</span>
-                  <span class="secondary truncate" :title="row.branch_name ?? ''">{{ row.branch_name ?? '—' }}</span>
+                  <div class="case-name" :title="row.insurer_name ?? ''">{{ row.insurer_name ?? '—' }}</div>
+                  <div class="case-branch" :title="row.branch_name ?? ''">{{ row.branch_name ?? '—' }}</div>
                 </td>
+                <td><StagePill :code="row.legacy_stage" short /></td>
                 <td>
-                  <span
-                    class="stage"
-                    :class="`is-${stageTone(row.legacy_stage)}`"
-                    :title="stageLabel(row.legacy_stage)"
-                  >
-                    {{ stageShortLabel(row.legacy_stage) }}
-                  </span>
+                  <span class="case-owner" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
                 </td>
-                <td>
-                  <span class="truncate" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
-                </td>
-                <td class="nowrap">{{ formatBusinessDate(row.received_at) }}</td>
-                <td class="nowrap quiet">{{ formatTimestamp(row.updated_at) }}</td>
+                <td class="col-date">{{ formatBusinessDate(row.received_at) }}</td>
+                <td class="col-date" :title="formatTimestamp(row.updated_at)">{{ updatedDate(row.updated_at) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <footer class="window-foot">
+        <footer class="table-foot">
           <div class="foot-left">
-            <span class="quiet mono">
+            <span class="foot-count">
               {{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}
             </span>
             <label class="page-size">
-              <span class="visually-hidden">Rows per page</span>
+              <span>Rows</span>
               <select v-model.number="pageSize" class="input input-size">
                 <option :value="25">25</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>
               </select>
-              <span class="quiet">per page</span>
+              <span>per page</span>
             </label>
           </div>
-          <div class="pager">
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="goToPage(1)">
+          <div class="pager" aria-label="Pagination">
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="!hasPrevious" @click="goToPage(1)">
               « First
             </button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasPrevious" @click="goToPage(page - 1)">
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="!hasPrevious" @click="goToPage(page - 1)">
               Previous
             </button>
-            <span class="quiet page-label mono">Page {{ page }} of {{ totalPages }}</span>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="goToPage(page + 1)">
+            <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="!hasNext" @click="goToPage(page + 1)">
               Next
             </button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="!hasNext" @click="goToPage(totalPages)">
+            <button class="btn btn-secondary btn-xs" type="button" :disabled="!hasNext" @click="goToPage(totalPages)">
               Last »
             </button>
           </div>
         </footer>
-      </section>
+      </template>
     </div>
   </AppShell>
 </template>
 
 <style scoped>
-.page-head {
-  position: relative;
-  z-index: 2;
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.breadcrumb .sep {
+  color: var(--color-fog-gray);
+}
+
+.list-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-24);
+  margin-top: var(--space-12);
 }
 
-.eyebrow {
+.stage-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.pill-info {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.reference {
   color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-size: var(--text-date);
 }
 
-.page-head h1 {
+.list-head h1 {
   margin-top: var(--space-6);
   font-size: var(--text-heading);
 }
 
 .lede {
+  max-width: 68ch;
   margin-top: var(--space-6);
   color: var(--color-graphite);
   font-size: var(--text-ui);
 }
 
-.queue {
-  position: relative;
-  margin-top: var(--space-32);
-}
-
-/* A soft wash that fades out before the table; no rectangle edges, no blur band over content. */
-.queue::before {
-  position: absolute;
-  z-index: 0;
-  inset: -120px 4% auto 4%;
-  height: 260px;
-  border-radius: var(--radius-pill);
-  background: var(--gradient-aurora);
-  filter: blur(64px);
-  opacity: 0.16;
-  pointer-events: none;
-  content: '';
-  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 35%, transparent 100%);
-}
-
-.window {
-  position: relative;
-  z-index: 1;
-  /* Not `hidden`: the phase popover must be able to escape a short window (e.g. zero results). */
-  overflow: visible;
-  border-radius: var(--radius-card);
-  background: var(--color-paper);
-  box-shadow: var(--shadow-product-window);
-}
-
-.window-head {
+.list-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-16);
-  padding: var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--color-hairline);
+  gap: var(--space-12);
+  margin-top: var(--space-24);
+  padding: var(--space-8);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-mist-panel);
 }
 
-.window-head h2 {
-  font-size: var(--text-body);
+.list-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-nav);
+  background: var(--color-chip-gray);
+}
+
+.list-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
   font-weight: var(--weight-medium);
-  letter-spacing: 0;
-  white-space: nowrap;
+  cursor: pointer;
 }
 
-.filters {
+.list-tab:hover {
+  color: var(--color-ink);
+}
+
+.list-tab.is-active {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.list-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -392,63 +699,116 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   margin-left: auto;
 }
 
-.input-search {
-  width: 260px;
+.input-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
-.select .input {
+.search-icon {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--color-fog-gray);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.list-search .input {
+  width: 300px;
   height: 32px;
-  padding-right: var(--space-8);
+  padding-left: 30px;
+  border-color: var(--color-hairline);
+  background: var(--color-paper);
+  font-size: 12px;
+}
+
+.tool-btn {
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  box-shadow: var(--shadow-hairline-lift);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tool-btn::-webkit-details-marker {
+  display: none;
+}
+
+.tool-icon {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.clear-x {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+  font-size: 12px;
+  line-height: 1;
 }
 
 .menu {
   position: relative;
 }
 
-.menu-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: 32px;
-  padding: 0 var(--space-10);
-  cursor: pointer;
-  list-style: none;
-  white-space: nowrap;
-}
-
-.menu-summary::-webkit-details-marker {
-  display: none;
-}
-
-.caret {
-  color: var(--color-ash-gray);
-  font-size: 10px;
-}
-
 .menu-panel {
   position: absolute;
   z-index: 20;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   width: 240px;
   max-height: min(60vh, 360px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--space-8);
+  padding: var(--space-6);
+  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-inner);
   background: var(--color-paper);
   box-shadow: var(--shadow-product-window);
 }
 
+.menu-label {
+  padding: 4px 8px 6px;
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+
 .menu-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-8);
-  padding: 6px 8px;
-  border-radius: var(--radius-nav);
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--color-graphite);
-  font-size: var(--text-nav);
+  font-size: var(--text-date);
+  text-align: left;
   cursor: pointer;
+}
+
+label.menu-item {
+  justify-content: flex-start;
+  gap: var(--space-8);
 }
 
 .menu-item:hover {
@@ -456,318 +816,501 @@ const canCreate = computed(() => auth.hasPermission('casefile.create'));
   color: var(--color-ink);
 }
 
-.menu-clear {
-  margin-top: var(--space-6);
-  padding: 6px 8px;
-  font-size: var(--text-date);
+.menu-item.is-selected {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+  font-weight: var(--weight-medium);
 }
 
-.menu-clear-x {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
+.menu-item input {
+  accent-color: var(--color-primary);
+}
+
+.sort-dir {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.menu-clear {
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 8px;
   border: 0;
-  border-radius: 50%;
-  background: var(--color-chip-gray);
+  border-top: 1px solid var(--color-hairline);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-graphite);
-  font-size: 12px;
-  line-height: 1;
+  font-size: var(--text-date);
+  text-align: left;
   cursor: pointer;
 }
 
-.menu-clear-x:hover {
-  background: var(--color-pressed-gray);
+.menu-clear:hover {
   color: var(--color-ink);
 }
 
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  height: 32px;
-  padding: 0 var(--space-10);
-  border-radius: var(--radius-button);
-  color: var(--color-graphite);
-  font-size: var(--text-nav);
-  cursor: pointer;
-  box-shadow: var(--shadow-hairline-lift);
+.table-card {
+  overflow: hidden;
+  margin-top: var(--space-12);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
 }
 
-/* One scrollbar: the page scrolls, not the table. Horizontal scrolling only where the table cannot fit. */
 .table-wrap {
-  overflow: visible;
-  transition: opacity 0.15s var(--ease-out);
-}
-
-@media (max-width: 1080px) {
-  .table-wrap {
-    overflow-x: auto;
-  }
+  overflow-x: auto;
 }
 
 .table-wrap.is-busy {
-  opacity: 0.6;
+  opacity: 0.65;
+  transition: opacity 120ms ease;
 }
 
-.table {
-  /* Fixed layout: the table takes the window's width and cells truncate, instead of widening to fit long names. */
+.case-table {
   width: 100%;
-  min-width: 900px;
+  min-width: 1040px;
   border-collapse: collapse;
   table-layout: fixed;
-}
-
-.table th:nth-child(1),
-.table td:nth-child(1) {
-  width: 44px;
-}
-
-.table th:nth-child(2) {
-  width: 190px;
-}
-
-.table th:nth-child(5) {
-  width: 130px;
-}
-
-.table th:nth-child(7),
-.table th:nth-child(8) {
-  width: 128px;
-}
-
-.table th {
-  padding: var(--space-10) var(--space-16);
-  border-bottom: 1px solid var(--color-hairline);
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.5px;
   text-align: left;
+}
+
+.col-ref {
+  width: 19%;
+}
+
+.col-insured {
+  width: 19%;
+}
+
+.col-insurer {
+  width: 20%;
+}
+
+.col-stage {
+  width: 12%;
+}
+
+.col-adjuster {
+  width: 12%;
+}
+
+.col-received,
+.col-updated {
+  width: 9%;
+}
+
+.case-table th {
+  padding: 0;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-mist-panel);
+  color: var(--color-ash-gray);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.4px;
   text-transform: uppercase;
+  vertical-align: bottom;
   white-space: nowrap;
 }
 
-.table td {
-  padding: var(--space-10) var(--space-16);
-  border-bottom: 1px solid var(--color-hairline);
+.case-table th:hover {
+  background: #f5f9fd;
+}
+
+.th-keys {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.th-keys .sort-key + .sort-key {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid #d9d9d9;
+}
+
+.sort-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--color-ash-gray);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms var(--ease-out);
+}
+
+.th-keys .sort-key {
+  padding: 0;
+}
+
+.sort-key:hover {
   color: var(--color-ink);
-  font-size: var(--text-ui);
+}
+
+.sort-key:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sort-caret {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.32;
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+.sort-key.is-active {
+  color: var(--color-primary);
+}
+
+.sort-key.is-active .sort-caret {
+  opacity: 1;
+}
+
+.sort-key.is-active.is-asc .sort-caret {
+  transform: rotate(180deg);
+}
+
+.case-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
   vertical-align: middle;
 }
 
-.row {
+.case-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.case-table tbody tr {
+  position: relative;
   cursor: pointer;
-  transition: background 0.15s var(--ease-out);
 }
 
-.row:hover {
-  background: var(--color-mist-panel);
+.case-table tbody tr:hover {
+  background: #fbfdff;
 }
 
-.row:hover .ref-link {
-  color: var(--color-signal-blue);
+.case-table tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
-.cell-ref {
+.case-table tbody tr.is-closed {
+  background: #fbfdfc;
+}
+
+.case-table tbody tr:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.case-ref {
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-date);
   white-space: nowrap;
 }
 
 .ref-link {
-  color: var(--color-ink);
+  color: var(--color-primary);
   text-decoration: none;
 }
 
+.ref-link:hover {
+  text-decoration: underline;
+}
+
+.ref-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+
 .ref-link:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-kbd);
+  outline: none;
 }
 
-.flag {
-  margin-left: var(--space-6);
-  color: var(--color-regression-tomato);
-  font-size: 9px;
-  vertical-align: middle;
-}
-
-.primary,
-.secondary {
-  display: block;
-}
-
-/* Long names truncate; the full value is in the cell's title attribute. */
-.truncate {
-  display: block;
-  max-width: 100%;
+.case-name {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.col-num {
-  width: 44px;
-  text-align: right;
-}
-
-.foot-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-}
-
-.page-size {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  color: var(--color-graphite);
-  font-size: var(--text-date);
-}
-
-.input-size {
-  width: 70px;
-  height: 30px;
-  padding: 0 var(--space-6);
-}
-
-.page-label {
-  padding: 0 var(--space-6);
-  white-space: nowrap;
-}
-
-.secondary {
-  margin-top: 2px;
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.quiet {
-  color: var(--color-ash-gray);
-}
-
-.nowrap {
-  white-space: nowrap;
-}
-
-.stage {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  height: 22px;
-  padding: 0 8px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
+  color: var(--color-ink);
   font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.is-open {
-  background: var(--color-signal-wash);
-  color: var(--color-signal-blue);
+.case-sub {
+  margin-top: 2px;
+  color: var(--color-ash-gray);
+  font-size: 11px;
 }
 
-.is-hold {
-  background: var(--color-regression-wash);
-  color: var(--color-regression-tomato);
+.case-branch {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--color-ash-gray);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.is-done {
-  background: var(--color-patch-wash);
-  color: var(--color-patch-green);
+.case-owner {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.is-cancel {
-  background: var(--color-chip-gray);
+.col-date {
   color: var(--color-graphite);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.flag {
+  margin-left: 5px;
+  color: var(--color-danger);
+  font-size: 10px;
+}
+
+.table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: 10px var(--space-16);
+  border-top: 1px solid var(--color-hairline);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.foot-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.foot-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-size {
+  width: 66px;
+  height: 26px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.page-label {
+  padding: 0 6px;
+  white-space: nowrap;
 }
 
 .empty {
-  padding: var(--space-40) var(--space-24);
+  padding: var(--space-32) var(--space-16);
   color: var(--color-graphite);
   text-align: center;
 }
 
+.empty .btn-link {
+  margin-left: var(--space-6);
+}
+
+.state {
+  padding: var(--space-24);
+}
+
+.state-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--color-danger);
+}
+
 .skeleton .bar {
   display: block;
-  width: 60%;
-  height: 8px;
-  border-radius: var(--radius-pill);
+  height: 10px;
+  border-radius: 4px;
   background: var(--color-chip-gray);
 }
 
 .w-40 {
   width: 40%;
 }
+
 .w-50 {
   width: 50%;
 }
+
 .w-60 {
   width: 60%;
 }
+
 .w-70 {
   width: 70%;
 }
+
 .w-80 {
   width: 80%;
 }
 
-.state {
-  padding: var(--space-40) var(--space-24);
-  text-align: center;
-}
-
-.state-error {
-  color: var(--color-regression-tomato);
-}
-
-.state-error p {
-  margin-bottom: var(--space-12);
-}
-
-.window-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-16);
-  padding: var(--space-12) var(--space-24);
-  border-top: 1px solid var(--color-hairline);
-}
-
-.pager {
-  display: flex;
-  gap: var(--space-8);
-}
-
-.btn-sm {
-  height: 30px;
-  padding: 0 var(--space-12);
-}
-
-.btn-link {
-  border: 0;
-  background: none;
-  color: var(--color-signal-blue);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
 @media (max-width: 720px) {
-  .page-head {
+  .list-head {
     flex-direction: column;
     align-items: flex-start;
   }
 
-  .filters {
+  .list-toolbar {
+    padding: var(--space-8);
+  }
+
+  .list-tools {
     width: 100%;
     margin-left: 0;
   }
 
-  .input-search {
+  .list-search {
     width: 100%;
+  }
+
+  .list-search .input {
+    width: 100%;
+  }
+
+  .sort-menu .menu-panel {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 6px);
+    left: auto;
+  }
+
+  .table-card {
+    border: 0;
+    background: transparent;
+  }
+
+  .table-wrap {
+    overflow: visible;
+  }
+
+  .case-table {
+    display: block;
+    min-width: 0;
+    table-layout: auto;
+  }
+
+  .case-table colgroup {
+    display: none;
+  }
+
+  .case-table thead {
+    display: none;
+  }
+
+  .case-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .case-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px;
+    border: 1px solid var(--color-hairline);
+    border-radius: 10px;
+    background: var(--color-paper);
+  }
+
+  .case-table tbody tr.is-closed {
+    background: #f7fbf8;
+  }
+
+  .case-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .case-table td:nth-child(1),
+  .case-table td:nth-child(2),
+  .case-table td:nth-child(3),
+  .case-table td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .case-table td:nth-child(5),
+  .case-table td:nth-child(6),
+  .case-table td:nth-child(7) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .case-table td:nth-child(5)::before,
+  .case-table td:nth-child(6)::before,
+  .case-table td:nth-child(7)::before {
+    color: var(--color-ash-gray);
+    font-size: 11px;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+
+  .case-table td:nth-child(5)::before {
+    content: 'Adjuster';
+  }
+
+  .case-table td:nth-child(6)::before {
+    content: 'Received';
+  }
+
+  .case-table td:nth-child(7)::before {
+    content: 'Updated';
+  }
+
+  .case-name {
+    white-space: normal;
+  }
+
+  .table-foot {
+    margin-top: var(--space-12);
+    padding-inline: 0;
+    border-top: 0;
   }
 }
 </style>

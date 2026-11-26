@@ -109,7 +109,7 @@ function startOver(): void {
 </script>
 
 <template>
-  <AuthLayout title="Sign in" subtitle="Use your AASB email address. Access is recorded in the audit log.">
+  <AuthLayout title="Sign in" subtitle="Use your ADJors account. Access is recorded in the audit log.">
     <form class="form" novalidate @submit.prevent="submit">
       <template v-if="step === 'credentials'">
         <div class="field">

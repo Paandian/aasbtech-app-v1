@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertCanReadCasefiles, buildCasefileWhere, buildOrderBy } from './store.js';
+import { assertCanReadCasefiles, buildCasefileWhere, buildOrderBy, parseSort } from './store.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PermissionCode, RoleCode } from '@aasb/contracts';
@@ -150,5 +150,39 @@ describe('buildOrderBy', () => {
 
   it('refuses a field outside the whitelist', () => {
     expect(() => buildOrderBy('password_hash')).toThrowError(/Cannot sort by/);
+  });
+
+  it('maps the queue labels to columns and relations', () => {
+    expect(buildOrderBy('insured')).toEqual({ insured_name: 'asc' });
+    expect(buildOrderBy('-vehicle')).toEqual({ vehicle_no: 'desc' });
+    expect(buildOrderBy('department')).toEqual({ department: { name: 'asc' } });
+    expect(buildOrderBy('-insurer')).toEqual({ insurer: { name: 'desc' } });
+    expect(buildOrderBy('branch')).toEqual({ branch: { name: 'asc' } });
+    expect(buildOrderBy('-received')).toEqual({ received_at: 'desc' });
+    expect(buildOrderBy('updated')).toEqual({ updated_at: 'asc' });
+  });
+
+  it('builds the reference sort from its stored parts', () => {
+    expect(buildOrderBy('reference')).toEqual([
+      { department: { name: 'asc' } },
+      { file_classification: { code: 'asc' } },
+      { id: 'asc' },
+    ]);
+  });
+
+  it('leaves the computed stage and adjuster keys to the store', () => {
+    expect(() => buildOrderBy('stage')).toThrowError(/sorted by the casefile store/);
+    expect(() => buildOrderBy('adjuster')).toThrowError(/sorted by the casefile store/);
+  });
+});
+
+describe('parseSort', () => {
+  it('defaults to updated, newest first', () => {
+    expect(parseSort(undefined)).toEqual({ field: 'updated', descending: true });
+  });
+
+  it('extracts the direction', () => {
+    expect(parseSort('-branch')).toEqual({ field: 'branch', descending: true });
+    expect(parseSort('reference')).toEqual({ field: 'reference', descending: false });
   });
 });

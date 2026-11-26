@@ -1,10 +1,10 @@
-import { LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
+import { LEGACY_STAGES, LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
 
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
 import type { AuthContext } from '../auth/context.js';
-import type { PrismaClient } from '../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import type { CasefileListQuery, CasefileDetail, CasefileSummary, CasefileAssignment } from '@aasb/contracts';
 
 /**
@@ -26,10 +26,47 @@ const dateOnly = (value: Date | null): string | null => (value ? value.toISOStri
 /** `TIME` comes back as a Date on 1970-01-01; the UI wants `HH:MM`. */
 const timeOnly = (value: Date | null): string | null => (value ? value.toISOString().slice(11, 16) : null);
 
-const SORTABLE = new Set(['id', 'received_at', 'invoiced_at', 'closed_at', 'updated_at', 'phase']);
+/**
+ * Sort keys the client uses for the queue. The visible columns plus the DB-shaped names kept for other callers.
+ * `stage` and `adjuster` are computed, so they are handled by the store rather than a Prisma orderBy.
+ */
+const STAGE_RANK = new Map<string, number>(LEGACY_STAGES.map((code, index) => [code, index]));
+const PHASE_RANK = new Map<string, number>(PHASES.map((phase, index) => [phase.code, index]));
 
 const ACTIVE_PHASES = PHASES.filter((phase) => !phase.is_archived).map((phase) => phase.code);
 const ARCHIVED_PHASES = PHASES.filter((phase) => phase.is_archived).map((phase) => phase.code);
+
+/** The row shape every list path shares, so the direct and computed sorts return the same DTO. */
+const SUMMARY_SELECT = {
+  id: true,
+  created_at: true,
+  phase: true,
+  work_state: true,
+  branch_id: true,
+  department_id: true,
+  file_classification_id: true,
+  insurer_id: true,
+  claim_no: true,
+  vehicle_no: true,
+  insured_name: true,
+  received_at: true,
+  invoiced_at: true,
+  closed_at: true,
+  is_flagged: true,
+  row_version: true,
+  updated_at: true,
+  branch: { select: { name: true, code: true } },
+  department: { select: { name: true } },
+  file_classification: { select: { code: true } },
+  insurer: { select: { name: true } },
+  assignments: {
+    where: { role_type: 'ADJUSTER', ended_at: null },
+    select: { user_id: true },
+    take: 1,
+  },
+} as const;
+
+type SummaryRow = Prisma.CasefileGetPayload<{ select: typeof SUMMARY_SELECT }>;
 
 /**
  * The client-facing reference, exactly as V3 formatted it (`CaseDetail.vue`: `AA/{deptName}/{subRefCode}/{id}/{year}/{brCode}`).
@@ -105,16 +142,158 @@ export function buildCasefileWhere(auth: AuthContext, query: CasefileListQuery):
   return where;
 }
 
-export function buildOrderBy(sort: string | undefined): CasefileOrderBy {
-  const raw = sort ?? '-updated_at';
+export function parseSort(sort: string | undefined): { field: string; descending: boolean } {
+  const raw = sort ?? '-updated';
   const descending = raw.startsWith('-');
-  const field = descending ? raw.slice(1) : raw;
+  return { field: descending ? raw.slice(1) : raw, descending };
+}
 
-  if (!SORTABLE.has(field)) {
-    throw new AppError('INVALID_REQUEST', `Cannot sort by ${field}`);
+/**
+ * Direct sorts map to a column or a to-one relation. `reference` is the client's composite string: the stored parts
+ * that make it are department name, classification code and the numeric id, in that order.
+ *
+ * `stage` and `adjuster` are computed values (the legacy stage comes from phase + work_state; the adjuster comes from
+ * the active assignment), so the store handles them by sorting ids first.
+ */
+export function buildOrderBy(sort: string | undefined): CasefileOrderBy {
+  const { field, descending } = parseSort(sort);
+  const dir = descending ? ('desc' as const) : ('asc' as const);
+
+  switch (field) {
+    case 'id':
+    case 'phase':
+    case 'invoiced_at':
+    case 'closed_at':
+      return { [field]: dir } as CasefileOrderBy;
+    case 'received':
+    case 'received_at':
+      return { received_at: dir };
+    case 'updated':
+    case 'updated_at':
+      return { updated_at: dir };
+    case 'insured':
+      return { insured_name: dir };
+    case 'vehicle':
+      return { vehicle_no: dir };
+    case 'department':
+      return { department: { name: dir } };
+    case 'insurer':
+      return { insurer: { name: dir } };
+    case 'branch':
+      return { branch: { name: dir } };
+    case 'reference':
+      return [{ department: { name: dir } }, { file_classification: { code: dir } }, { id: dir }];
+    case 'stage':
+    case 'adjuster':
+      throw new AppError('INVALID_REQUEST', `${field} is sorted by the casefile store`);
+    default:
+      throw new AppError('INVALID_REQUEST', `Cannot sort by ${field}`);
   }
+}
 
-  return { [field]: descending ? 'desc' : 'asc' } as CasefileOrderBy;
+/** The V3 stage order, then phase order for positions the legacy map does not cover. */
+function stageRank(phase: string, workState: string): number {
+  const legacy = legacyStageFor(phase, workState);
+  if (legacy !== null) return STAGE_RANK.get(legacy) ?? LEGACY_STAGES.length;
+  return LEGACY_STAGES.length + (PHASE_RANK.get(phase) ?? 0) * 10;
+}
+
+function compareIds(left: bigint, right: bigint): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+type SortCandidate = { id: bigint; phase: string; work_state: string };
+
+function sortCandidates(
+  rows: SortCandidate[],
+  field: 'stage' | 'adjuster',
+  descending: boolean,
+  adjusters: Map<string, string>,
+): SortCandidate[] {
+  const direction = descending ? -1 : 1;
+
+  return rows
+    .map((row) => ({ ...row, assignee: field === 'adjuster' ? (adjusters.get(String(row.id)) ?? '') : '' }))
+    .sort((left, right) => {
+      if (field === 'stage') {
+        const diff = stageRank(left.phase, left.work_state) - stageRank(right.phase, right.work_state);
+        if (diff !== 0) return diff * direction;
+      } else {
+        // Files without an adjuster stay at the end in both directions.
+        if (!left.assignee && right.assignee) return 1;
+        if (left.assignee && !right.assignee) return -1;
+        const diff = left.assignee.localeCompare(right.assignee);
+        if (diff !== 0) return diff * direction;
+      }
+      return compareIds(left.id, right.id) * direction;
+    });
+}
+
+function toSummary(row: SummaryRow, adjusterName: Map<string, string>): CasefileSummary {
+  return {
+    id: Number(row.id),
+    reference: buildReference({
+      id: row.id,
+      created_at: row.created_at,
+      departmentName: row.department?.name ?? null,
+      classificationCode: row.file_classification?.code ?? null,
+      branchCode: row.branch?.code ?? null,
+    }),
+    phase: row.phase as CasefileSummary['phase'],
+    work_state: row.work_state as CasefileSummary['work_state'],
+    legacy_stage: legacyStageFor(row.phase, row.work_state),
+    branch_id: row.branch_id === null ? null : Number(row.branch_id),
+    branch_name: row.branch?.name ?? null,
+    department_id: row.department_id === null ? null : Number(row.department_id),
+    file_classification_id: row.file_classification_id === null ? null : Number(row.file_classification_id),
+    insurer_id: row.insurer_id === null ? null : Number(row.insurer_id),
+    insurer_name: row.insurer?.name ?? null,
+    adjuster_name: adjusterName.get(String(row.assignments[0]?.user_id ?? '')) ?? null,
+    claim_no: row.claim_no,
+    vehicle_no: row.vehicle_no,
+    insured_name: row.insured_name,
+    received_at: dateOnly(row.received_at),
+    invoiced_at: dateOnly(row.invoiced_at),
+    closed_at: dateOnly(row.closed_at),
+    is_flagged: row.is_flagged,
+    row_version: row.row_version,
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+/** Resolve the active adjuster names for the rows already carrying their assignment (the page path). */
+async function adjusterNamesForRows(prisma: PrismaClient, rows: SummaryRow[]): Promise<Map<string, string>> {
+  const userIds = [...new Set(rows.flatMap((row) => row.assignments.map((assignment) => assignment.user_id)))];
+  if (userIds.length === 0) return new Map();
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, username: true, full_name: true },
+  });
+
+  return new Map(users.map((user) => [String(user.id), user.username?.trim() || user.full_name]));
+}
+
+/** Resolve adjuster names for a candidate set (the computed-sort path, before pagination). */
+async function adjusterNamesForIds(prisma: PrismaClient, ids: bigint[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+
+  const assignments = await prisma.casefileAssignment.findMany({
+    where: { casefile_id: { in: ids }, role_type: 'ADJUSTER', ended_at: null },
+    select: { casefile_id: true, user_id: true },
+  });
+  if (assignments.length === 0) return new Map();
+
+  const userIds = [...new Set(assignments.map((assignment) => assignment.user_id))];
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, username: true, full_name: true },
+  });
+  const names = new Map(users.map((user) => [String(user.id), user.username?.trim() || user.full_name]));
+
+  return new Map(
+    assignments.map((assignment) => [String(assignment.casefile_id), names.get(String(assignment.user_id)) ?? '']),
+  );
 }
 
 export type CasefileStore = {
@@ -134,89 +313,65 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       assertCanReadCasefiles(auth);
 
       const where = buildCasefileWhere(auth, query);
-      const orderBy = buildOrderBy(query.sort);
+      const { field, descending } = parseSort(query.sort);
       const skip = (query.page - 1) * query.page_size;
+      const take = query.page_size;
 
+      if (field === 'stage' || field === 'adjuster') {
+        /**
+         * Both keys are derived: the stage from phase + work_state, the adjuster from the active assignment. Prisma
+         * cannot order a page by either, so rank the in-scope ids first and fetch only the requested page. The active
+         * queue is small; if this ever spans the full archive, denormalise the key instead.
+         */
+        const [total, candidates] = await Promise.all([
+          prisma.casefile.count({ where }),
+          prisma.casefile.findMany({
+            where,
+            select: { id: true, phase: true, work_state: true },
+          }),
+        ]);
+
+        const adjusters =
+          field === 'adjuster'
+            ? await adjusterNamesForIds(
+                prisma,
+                candidates.map((candidate) => candidate.id),
+              )
+            : new Map<string, string>();
+
+        const pageIds = sortCandidates(candidates, field, descending, adjusters)
+          .slice(skip, skip + take)
+          .map((candidate) => candidate.id);
+
+        if (pageIds.length === 0) return { data: [], meta: { page: query.page, page_size: take, total } };
+
+        const rows = await prisma.casefile.findMany({
+          where: { ...where, id: { in: pageIds } },
+          select: SUMMARY_SELECT,
+        });
+        const byId = new Map(rows.map((row) => [String(row.id), row]));
+        const ordered = pageIds.flatMap((id) => {
+          const row = byId.get(String(id));
+          return row ? [row] : [];
+        });
+        const names = await adjusterNamesForRows(prisma, ordered);
+
+        return {
+          data: ordered.map((row) => toSummary(row, names)),
+          meta: { page: query.page, page_size: take, total },
+        };
+      }
+
+      const orderBy = buildOrderBy(query.sort);
       const [rows, total] = await Promise.all([
-        prisma.casefile.findMany({
-          where,
-          orderBy,
-          skip,
-          take: query.page_size,
-          select: {
-            id: true,
-            created_at: true,
-            phase: true,
-            work_state: true,
-            branch_id: true,
-            department_id: true,
-            file_classification_id: true,
-            insurer_id: true,
-            claim_no: true,
-            vehicle_no: true,
-            insured_name: true,
-            received_at: true,
-            invoiced_at: true,
-            closed_at: true,
-            is_flagged: true,
-            row_version: true,
-            updated_at: true,
-            branch: { select: { name: true, code: true } },
-            department: { select: { name: true } },
-            file_classification: { select: { code: true } },
-            insurer: { select: { name: true } },
-            assignments: {
-              where: { role_type: 'ADJUSTER', ended_at: null },
-              select: { user_id: true },
-              take: 1,
-            },
-          },
-        }),
+        prisma.casefile.findMany({ where, orderBy, skip, take, select: SUMMARY_SELECT }),
         prisma.casefile.count({ where }),
       ]);
-
-      const adjusterIds = rows.flatMap((row) => row.assignments.map((assignment) => assignment.user_id));
-      const adjusters =
-        adjusterIds.length > 0
-          ? await prisma.user.findMany({
-              where: { id: { in: adjusterIds } },
-              select: { id: true, username: true, full_name: true },
-            })
-          : [];
-      // V3 lists the adjuster's username; fall back to the full name when a username is missing.
-      const adjusterName = new Map(adjusters.map((user) => [String(user.id), user.username?.trim() || user.full_name]));
+      const names = await adjusterNamesForRows(prisma, rows);
 
       return {
-        data: rows.map((row) => ({
-          id: Number(row.id),
-          reference: buildReference({
-            id: row.id,
-            created_at: row.created_at,
-            departmentName: row.department?.name ?? null,
-            classificationCode: row.file_classification?.code ?? null,
-            branchCode: row.branch?.code ?? null,
-          }),
-          phase: row.phase as CasefileSummary['phase'],
-          work_state: row.work_state as CasefileSummary['work_state'],
-          legacy_stage: legacyStageFor(row.phase, row.work_state),
-          branch_id: row.branch_id === null ? null : Number(row.branch_id),
-          branch_name: row.branch?.name ?? null,
-          department_id: row.department_id === null ? null : Number(row.department_id),
-          file_classification_id: row.file_classification_id === null ? null : Number(row.file_classification_id),
-          insurer_id: row.insurer_id === null ? null : Number(row.insurer_id),
-          insurer_name: row.insurer?.name ?? null,
-          adjuster_name: adjusterName.get(String(row.assignments[0]?.user_id ?? '')) ?? null,
-          claim_no: row.claim_no,
-          vehicle_no: row.vehicle_no,
-          insured_name: row.insured_name,
-          received_at: dateOnly(row.received_at),
-          invoiced_at: dateOnly(row.invoiced_at),
-          closed_at: dateOnly(row.closed_at),
-          is_flagged: row.is_flagged,
-          row_version: row.row_version,
-          updated_at: row.updated_at.toISOString(),
-        })),
-        meta: { page: query.page, page_size: query.page_size, total },
+        data: rows.map((row) => toSummary(row, names)),
+        meta: { page: query.page, page_size: take, total },
       };
     },
 

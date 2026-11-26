@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PHASES } from '@aasb/contracts';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
@@ -19,17 +20,10 @@ import { applyTransition, availableTransitions } from '../api/transitions';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
+import StagePill from '../components/StagePill.vue';
 import { actionLabel } from '../lib/actions';
 import { useAuthStore } from '../stores/auth';
-import {
-  formatBusinessDate,
-  formatBytes,
-  formatMoment,
-  formatMoney,
-  formatTimestamp,
-  stageLabel,
-  stageTone,
-} from '../lib/format';
+import { formatBusinessDate, formatBytes, formatMoment, formatMoney, formatTimestamp, stageLabel } from '../lib/format';
 
 const route = useRoute();
 
@@ -239,6 +233,121 @@ const assignments = computed(() =>
   }),
 );
 
+const documentCount = computed(() =>
+  Object.values(detail.value?.document_counts ?? {}).reduce((total, count) => total + count, 0),
+);
+
+/** The eight live phases, with the current position and the V3 "New" label for intake. */
+const stageSteps = computed(() => {
+  const current = detail.value?.phase;
+  const steps = PHASES.filter((phase) => phase.code !== 'CANCELLED');
+  const currentIndex = steps.findIndex((phase) => phase.code === current);
+
+  return steps.map((phase, index) => ({
+    code: phase.code,
+    label: phase.code === 'INTAKE' ? 'New' : phase.name_en,
+    tone: phase.code === 'INTAKE' ? 'new' : phase.code.toLowerCase(),
+    state: currentIndex < 0 ? 'todo' : index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'todo',
+  }));
+});
+
+const workflowCopy = computed(() => {
+  switch (detail.value?.phase) {
+    case 'INTAKE':
+      return 'The file is new or waiting for branch acceptance.';
+    case 'INVESTIGATION':
+      return 'The adjuster is investigating. Complete the investigation to capture the claim.';
+    case 'EDITING':
+      return 'The report is with the editor. Complete editing to send it for approval.';
+    case 'APPROVAL':
+      return 'The edited report is waiting for approval.';
+    case 'FORMATTING':
+      return 'Approved and ready for a formatting clerk.';
+    case 'INVOICING':
+      return 'Finalised and ready to invoice.';
+    case 'DISPATCH':
+      return 'Invoiced. Dispatch the report and confirm receipt.';
+    case 'CLOSED':
+      return 'The file is closed. Its history stays in the archive.';
+    case 'CANCELLED':
+      return 'The file is cancelled. Its history stays in the archive.';
+    default:
+      return 'The file is in the workflow.';
+  }
+});
+
+const coverLabel = computed(() => {
+  const record = detail.value;
+  if (!record || (!record.cover_from && !record.cover_to)) return '—';
+  return `${formatBusinessDate(record.cover_from)} – ${formatBusinessDate(record.cover_to)}`;
+});
+
+const stateDistrict = computed(() => {
+  const state = detail.value?.state?.name;
+  const district = detail.value?.district?.name;
+  if (state && district) return `${state} · ${district}`;
+  return state ?? district ?? '—';
+});
+
+const handlerInitials = computed(() => {
+  const name = detail.value?.handler?.name ?? '';
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || '—'
+  );
+});
+
+const ROLE_LABELS: Record<string, string> = {
+  BRANCH: 'Branch',
+  ADJUSTER: 'Adjuster',
+  EDITOR: 'Editor',
+  CLERK: 'Clerk',
+};
+
+function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+/** Fields the four core cards do not carry (third party, representation, invoice/closure). */
+const additionalFacts = computed(() => {
+  const record = detail.value;
+  if (!record) return [];
+
+  const rows: Array<{ label: string; value: string }> = [];
+  const add = (label: string, value: string | null | undefined): void => {
+    if (value) rows.push({ label, value });
+  };
+
+  add('Third party', record.third_party_name);
+  add('Third-party phone', record.third_party_phone);
+  add('Third-party email', record.third_party_email);
+  const vehicle = [record.third_party_vehicle_no?.toUpperCase(), record.third_party_vehicle_model]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
+  add('Third-party vehicle', vehicle);
+  add('Third-party solicitor', record.third_party_solicitor);
+  add('Solicitor', record.solicitor_name);
+  add('Solicitor phone', record.solicitor_phone);
+  add('Solicitor email', record.solicitor_email);
+  add('Counsel', record.counsel_name);
+  add('Counsel phone', record.counsel_phone);
+  add('Counsel email', record.counsel_email);
+  add('Invoice no', record.invoice_no);
+  add('Invoice total', record.invoice_total ? formatMoney(record.invoice_total) : null);
+  add('Invoiced', record.invoiced_at ? formatBusinessDate(record.invoiced_at) : null);
+  add('Dispatched', record.dispatched_at ? formatBusinessDate(record.dispatched_at) : null);
+  add('Closed', record.closed_at ? formatBusinessDate(record.closed_at) : null);
+  add('Cancelled', record.cancelled_at ? formatBusinessDate(record.cancelled_at) : null);
+  add('Cancel reason', record.cancel_reason);
+  add('Invoice note', record.invoice_fee_note);
+
+  return rows;
+});
+
 /* ------------------------------------------------------------------------------------------------ actions */
 
 const queryClient = useQueryClient();
@@ -267,6 +376,16 @@ const { data: transitions } = useQuery({
   queryFn: () => availableTransitions(id.value),
   enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
 });
+
+/** The workflow card carries the forward actions; cancelling lives in the danger zone at the bottom. */
+const workflowTransitions = computed(() =>
+  (transitions.value ?? []).filter((transition) => transition.action !== 'CANCEL'),
+);
+const primaryTransition = computed(() => workflowTransitions.value[0] ?? null);
+const moreTransitions = computed(() => workflowTransitions.value.slice(1));
+const cancelTransition = computed(
+  () => (transitions.value ?? []).find((transition) => transition.action === 'CANCEL') ?? null,
+);
 
 const chosen = ref<AvailableTransition | null>(null);
 const comment = ref('');
@@ -427,7 +546,10 @@ async function submitAction(): Promise<void> {
 
 <template>
   <AppShell>
-    <RouterLink class="back" :to="{ name: 'casefiles' }">← Casefiles</RouterLink>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink><span class="sep">/</span
+      ><span class="mono">{{ detail?.reference ?? '…' }}</span>
+    </nav>
 
     <div v-if="isPending" class="state">Loading casefile…</div>
 
@@ -437,242 +559,447 @@ async function submitAction(): Promise<void> {
     </div>
 
     <template v-else-if="detail">
-      <header class="head">
+      <header class="page-head">
         <div>
-          <p class="eyebrow mono">AASB Ref · {{ detail.reference }}</p>
-          <h1>{{ detail.insured_name ?? 'Unnamed file' }}</h1>
-          <p class="meta">
-            <span class="stage" :class="`is-${stageTone(detail.legacy_stage)}`">{{
-              stageLabel(detail.legacy_stage)
-            }}</span>
-            <span>{{ detail.branch?.name ?? 'No branch' }}</span>
-            <span aria-hidden="true">·</span>
-            <span>{{ detail.insurer?.name ?? 'No insurer' }}</span>
-            <span aria-hidden="true">·</span>
-            <span>Received {{ formatBusinessDate(detail.received_at) }}</span>
-            <span v-if="detail.is_flagged" class="flag"
-              >Flagged{{ detail.flag_reason ? `: ${detail.flag_reason}` : '' }}</span
+          <div class="stage-line">
+            <StagePill :code="detail.legacy_stage" />
+            <span v-if="detail.is_flagged" class="pill pill-warning" :title="detail.flag_reason ?? undefined"
+              >Flagged</span
             >
+            <span class="reference">{{ detail.reference }}</span>
+          </div>
+          <h1 class="page-title">
+            {{ detail.insured_name ?? 'Unnamed file' }}
+            <span v-if="detail.vehicle_no" class="quiet">· {{ detail.vehicle_no.toUpperCase() }}</span>
+          </h1>
+          <p class="page-subtitle">
+            {{ detail.department?.name ?? 'No department' }} /
+            {{ detail.file_classification?.name ?? 'No classification' }} ·
+            {{ detail.insurer?.name ?? 'No insurer' }}
           </p>
         </div>
-        <p class="quiet mono">Updated {{ formatTimestamp(detail.updated_at) }}</p>
+
+        <details class="menu head-menu">
+          <summary class="icon-btn" aria-label="More file actions">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.2" />
+              <circle cx="12" cy="12" r="1.2" />
+              <circle cx="19" cy="12" r="1.2" />
+            </svg>
+          </summary>
+          <div class="menu-panel">
+            <button v-if="canEdit" class="menu-item" type="button" @click="editing = true">Edit details</button>
+            <button
+              v-if="cancelTransition"
+              class="menu-item danger"
+              type="button"
+              @click="openAction(cancelTransition)"
+            >
+              Cancel casefile
+            </button>
+          </div>
+        </details>
       </header>
 
-      <div v-if="canEdit || (transitions && transitions.length > 0)" class="actions" aria-label="Workflow actions">
-        <button v-if="canEdit" class="btn btn-secondary btn-sm" type="button" @click="editing = true">
-          Edit casefile
-        </button>
-        <button
-          v-for="transition in transitions"
-          :key="transition.action"
-          class="btn btn-secondary btn-sm"
-          :class="{ 'is-danger': transition.action === 'CANCEL' }"
-          type="button"
-          @click="openAction(transition)"
-        >
-          {{ actionLabel(transition.action) }}
-        </button>
-      </div>
+      <section class="case-ribbon" aria-label="Case summary">
+        <div class="ribbon-items">
+          <div class="ribbon-item">
+            <span class="ribbon-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 21V5l8-2v18M12 8h8v13M8 8h.01M8 12h.01M8 16h.01M16 12h.01M16 16h.01" />
+              </svg>
+            </span>
+            <span class="ribbon-copy"
+              ><span class="ribbon-label">Branch</span
+              ><span class="ribbon-value">{{ detail.branch?.name ?? '—' }}</span></span
+            >
+          </div>
+          <div class="ribbon-item">
+            <span class="ribbon-avatar">{{ handlerInitials }}</span>
+            <span class="ribbon-copy"
+              ><span class="ribbon-label">Handler</span
+              ><span class="ribbon-value">{{ detail.handler?.name ?? '—' }}</span></span
+            >
+          </div>
+          <div class="ribbon-item">
+            <span class="ribbon-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="15" rx="2" />
+                <path d="M8 3v4m8-4v4M4 10h16" />
+              </svg>
+            </span>
+            <span class="ribbon-copy"
+              ><span class="ribbon-label">Received</span
+              ><span class="ribbon-value">{{ formatBusinessDate(detail.received_at) }}</span></span
+            >
+          </div>
+          <div class="ribbon-item">
+            <span class="ribbon-icon green">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z" />
+                <circle cx="12" cy="10" r="2" />
+              </svg>
+            </span>
+            <span class="ribbon-copy"
+              ><span class="ribbon-label">Loss</span
+              ><span class="ribbon-value"
+                >{{ formatBusinessDate(detail.date_of_loss) }} · {{ detail.place_of_loss ?? '—' }}</span
+              ></span
+            >
+          </div>
+          <div class="ribbon-item">
+            <span class="ribbon-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 3h8l4 4v14H6z" />
+                <path d="M14 3v5h5" />
+              </svg>
+            </span>
+            <span class="ribbon-copy"
+              ><span class="ribbon-label">Documents</span
+              ><span class="ribbon-value">{{ documentCount }} file{{ documentCount === 1 ? '' : 's' }}</span></span
+            >
+          </div>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="#documents">Open documents</a>
+      </section>
+
+      <section class="stage-panel" aria-label="Case progression">
+        <div class="stage-panel-head">
+          <span class="label">Case progression</span>
+          <StagePill :code="detail.legacy_stage" />
+        </div>
+        <ol v-if="detail.phase !== 'CANCELLED'" class="stage-track">
+          <li
+            v-for="step in stageSteps"
+            :key="step.code"
+            class="stage-step"
+            :class="{
+              'is-done': step.state === 'done',
+              'is-current': step.state === 'current',
+              'is-closed': step.code === 'CLOSED',
+            }"
+            :data-stage="step.tone"
+          >
+            <span class="stage-dot"></span><span class="stage-name">{{ step.label }}</span>
+          </li>
+        </ol>
+        <p v-else class="stage-cancelled">
+          This file was cancelled{{ detail.cancel_reason ? `: ${detail.cancel_reason}` : '' }}.
+        </p>
+      </section>
 
       <div class="layout">
         <div class="main">
-          <section class="card">
-            <h2>Loss and vehicle</h2>
-            <dl class="facts">
+          <section class="workflow" aria-labelledby="workflow-title">
+            <div class="workflow-top">
               <div>
-                <dt>Claim no</dt>
-                <dd class="mono">{{ detail.claim_no ?? '—' }}</dd>
+                <span class="label">Workflow</span>
+                <h2 id="workflow-title">{{ stageLabel(detail.legacy_stage) }}</h2>
+                <p class="workflow-copy">{{ workflowCopy }}</p>
               </div>
-              <div>
-                <dt>Vehicle</dt>
-                <dd>
-                  {{ detail.vehicle_no?.toUpperCase() ?? '—'
-                  }}<span v-if="detail.vehicle_model" class="quiet"> · {{ detail.vehicle_model }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Date of loss</dt>
-                <dd>
-                  {{ formatBusinessDate(detail.date_of_loss)
-                  }}<span v-if="detail.time_of_loss" class="quiet"> · {{ detail.time_of_loss }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Place of loss</dt>
-                <dd>
-                  {{ detail.place_of_loss ?? '—'
-                  }}<span v-if="detail.postcode" class="quiet"> · {{ detail.postcode }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>State / district</dt>
-                <dd>
-                  {{ detail.state?.name ?? '—' }}<span class="quiet"> · {{ detail.district?.name ?? '—' }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Department</dt>
-                <dd>
-                  {{ detail.department?.name ?? '—'
-                  }}<span class="quiet"> · {{ detail.file_classification?.name ?? '—' }}</span>
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="card">
-            <h2>Parties</h2>
-            <dl class="facts">
-              <div>
-                <dt>Insured</dt>
-                <dd>
-                  {{ detail.insured_name ?? '—'
-                  }}<span v-if="detail.insured_nric_on_file" class="quiet"> · NRIC on file</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Insured contact</dt>
-                <dd>
-                  {{ detail.insured_phone ?? '—' }}<span class="quiet"> · {{ detail.insured_email ?? '—' }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Driver</dt>
-                <dd>
-                  {{ detail.driver_name ?? '—'
-                  }}<span v-if="detail.driver_nric_on_file" class="quiet"> · NRIC on file</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Driver contact</dt>
-                <dd>
-                  {{ detail.driver_phone ?? '—' }}<span class="quiet"> · {{ detail.driver_email ?? '—' }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Third party</dt>
-                <dd>
-                  {{ detail.third_party_name ?? '—' }}
-                  <span v-if="detail.third_party_nric_on_file" class="quiet"> · NRIC on file</span>
-                  <span v-if="detail.third_party_vehicle_no" class="quiet">
-                    · {{ detail.third_party_vehicle_no?.toUpperCase() }}</span
+              <StagePill :code="detail.legacy_stage" />
+            </div>
+            <div v-if="primaryTransition || moreTransitions.length" class="workflow-actions">
+              <button
+                v-if="primaryTransition"
+                class="btn btn-primary"
+                type="button"
+                @click="openAction(primaryTransition)"
+              >
+                {{ actionLabel(primaryTransition.action) }}
+              </button>
+              <details v-if="moreTransitions.length" class="menu">
+                <summary class="btn btn-secondary">
+                  More actions
+                  <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="menu-panel">
+                  <button
+                    v-for="transition in moreTransitions"
+                    :key="transition.action"
+                    class="menu-item"
+                    type="button"
+                    @click="openAction(transition)"
                   >
-                </dd>
-              </div>
-              <div>
-                <dt>Handler</dt>
-                <dd>{{ detail.handler?.name ?? '—' }}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="card">
-            <h2>Policy and police</h2>
-            <dl class="facts">
-              <div>
-                <dt>Policy no</dt>
-                <dd class="mono">{{ detail.policy_no ?? '—' }}</dd>
-              </div>
-              <div>
-                <dt>Cover</dt>
-                <dd>{{ formatBusinessDate(detail.cover_from) }} – {{ formatBusinessDate(detail.cover_to) }}</dd>
-              </div>
-              <div>
-                <dt>Police report</dt>
-                <dd class="mono">{{ detail.police_report_no ?? '—' }}</dd>
-              </div>
-              <div>
-                <dt>Report date</dt>
-                <dd>{{ formatBusinessDate(detail.police_report_date) }}</dd>
-              </div>
-              <div>
-                <dt>Solicitor</dt>
-                <dd>
-                  {{ detail.solicitor_name ?? '—' }}<span class="quiet"> · {{ detail.solicitor_phone ?? '—' }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Counsel</dt>
-                <dd>
-                  {{ detail.counsel_name ?? '—' }}<span class="quiet"> · {{ detail.counsel_phone ?? '—' }}</span>
-                </dd>
-              </div>
-            </dl>
-            <p v-if="detail.insurer_comment" class="note">{{ detail.insurer_comment }}</p>
-          </section>
-
-          <section class="card">
-            <h2>Invoice and closure</h2>
-            <dl class="facts">
-              <div>
-                <dt>Invoice no</dt>
-                <dd class="mono">{{ detail.invoice_no ?? '—' }}</dd>
-              </div>
-              <div>
-                <dt>Invoice total</dt>
-                <dd class="money">{{ formatMoney(detail.invoice_total) }}</dd>
-              </div>
-              <div>
-                <dt>Invoiced</dt>
-                <dd>{{ formatBusinessDate(detail.invoiced_at) }}</dd>
-              </div>
-              <div>
-                <dt>Dispatched</dt>
-                <dd>{{ formatBusinessDate(detail.dispatched_at) }}</dd>
-              </div>
-              <div>
-                <dt>Closed</dt>
-                <dd>{{ formatBusinessDate(detail.closed_at) }}</dd>
-              </div>
-              <div v-if="detail.cancelled_at">
-                <dt>Cancelled</dt>
-                <dd>
-                  {{ formatBusinessDate(detail.cancelled_at)
-                  }}<span v-if="detail.cancel_reason" class="quiet"> · {{ detail.cancel_reason }}</span>
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </div>
-
-        <aside class="rail">
-          <section class="card">
-            <h2>Assignments</h2>
-            <ol v-if="assignments.length > 0" class="timeline">
-              <li v-for="assignment in assignments" :key="assignment.id">
-                <span class="role">{{ assignment.role_type.toLowerCase() }}</span>
-                <span class="who">{{ assignment.user_name }}</span>
-                <span class="when mono">
-                  {{ formatMoment(assignment.assigned_at) }}
-                  <template v-if="assignment.ended_at">
-                    → ended {{ assignment.end_reason?.toLowerCase() ?? '' }}</template
-                  >
-                  <template v-else> · active</template>
-                </span>
-              </li>
-            </ol>
-            <p v-else class="quiet">No assignments recorded.</p>
-          </section>
-
-          <section class="card">
-            <h2>Investigation claim</h2>
-            <template v-if="detail.claim">
-              <dl class="facts tight">
-                <div v-for="row in claimRows" :key="row.label">
-                  <dt>{{ row.label }}</dt>
-                  <dd class="money">{{ formatMoney(row.value) }}</dd>
+                    {{ actionLabel(transition.action) }}
+                  </button>
                 </div>
-              </dl>
-              <p class="total">
-                <span>Total</span><span>{{ formatMoney(detail.claim.total) }}</span>
-              </p>
-            </template>
-            <p v-else class="quiet">No claim captured yet.</p>
+              </details>
+              <span class="workflow-note">Updated {{ formatTimestamp(detail.updated_at) }}</span>
+            </div>
+            <div class="workflow-foot">
+              <span
+                >{{ assignments.length }} assignment{{ assignments.length === 1 ? '' : 's' }} ·
+                {{ detail.claim ? 'Claim captured' : 'No claim captured' }}</span
+              >
+              <a href="#documents">View documents</a>
+            </div>
           </section>
 
-          <section class="card">
-            <h2>Documents</h2>
-            <p v-if="filesPending" class="quiet">Loading documents…</p>
+          <div class="case-details">
+            <details class="card card--tinted card--collapsible" open>
+              <summary class="card-head">
+                <span class="card-head-title">
+                  <span class="card-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="3" y="7" width="18" height="13" rx="2" />
+                      <path d="M9 7V5h6v2M3 12h18" />
+                    </svg>
+                  </span>
+                  <h2>Case Information</h2>
+                </span>
+                <span class="card-head-right">
+                  <button v-if="canEdit" class="btn btn-edit btn-sm" type="button" @click.stop.prevent="editing = true">
+                    <svg class="edit-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+                      <path d="m14.5 5.5 3 3" />
+                    </svg>
+                    Edit details
+                  </button>
+                  <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="facts">
+                <div class="fact">
+                  <dt>File reference</dt>
+                  <dd class="mono">{{ detail.reference }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Department</dt>
+                  <dd>{{ detail.department?.name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Classification</dt>
+                  <dd>{{ detail.file_classification?.name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Claim number</dt>
+                  <dd>{{ detail.claim_no ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Branch</dt>
+                  <dd>{{ detail.branch?.name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Received</dt>
+                  <dd>{{ formatBusinessDate(detail.received_at) }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Date of loss</dt>
+                  <dd>{{ formatBusinessDate(detail.date_of_loss) }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Time of loss</dt>
+                  <dd>{{ detail.time_of_loss ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Place of loss</dt>
+                  <dd>{{ detail.place_of_loss ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Postcode</dt>
+                  <dd>{{ detail.postcode ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>State / district</dt>
+                  <dd>{{ stateDistrict }}</dd>
+                </div>
+                <div v-if="detail.reference_no" class="fact">
+                  <dt>Legacy reference</dt>
+                  <dd class="mono">{{ detail.reference_no }}</dd>
+                </div>
+                <div v-if="detail.is_flagged && detail.flag_reason" class="fact fact--wide">
+                  <dt>Flag reason</dt>
+                  <dd>{{ detail.flag_reason }}</dd>
+                </div>
+              </div>
+            </details>
+
+            <details class="card card--tinted card--collapsible" open>
+              <summary class="card-head">
+                <span class="card-head-title">
+                  <span class="card-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="8" r="3.5" />
+                      <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+                    </svg>
+                  </span>
+                  <h2>Insured Details</h2>
+                </span>
+                <span class="card-head-right">
+                  <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="facts">
+                <div class="fact">
+                  <dt>Insured</dt>
+                  <dd>{{ detail.insured_name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>NRIC</dt>
+                  <dd>{{ detail.insured_nric_on_file ? 'On file' : 'Not on file' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Phone</dt>
+                  <dd>{{ detail.insured_phone ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Email</dt>
+                  <dd>{{ detail.insured_email ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Vehicle</dt>
+                  <dd class="mono">{{ detail.vehicle_no?.toUpperCase() ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Vehicle model</dt>
+                  <dd>{{ detail.vehicle_model ?? '—' }}</dd>
+                </div>
+              </div>
+            </details>
+
+            <details class="card card--tinted card--collapsible" open>
+              <summary class="card-head">
+                <span class="card-head-title">
+                  <span class="card-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 16h14M6.5 16 8 10.5h8L17.5 16" />
+                      <circle cx="8" cy="18" r="1.6" />
+                      <circle cx="16" cy="18" r="1.6" />
+                    </svg>
+                  </span>
+                  <h2>Insured Driver Details</h2>
+                </span>
+                <span class="card-head-right">
+                  <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="facts">
+                <div class="fact">
+                  <dt>Driver</dt>
+                  <dd>{{ detail.driver_name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>NRIC</dt>
+                  <dd>{{ detail.driver_nric_on_file ? 'On file' : 'Not on file' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Phone</dt>
+                  <dd>{{ detail.driver_phone ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Email</dt>
+                  <dd>{{ detail.driver_email ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Police report no.</dt>
+                  <dd class="mono">{{ detail.police_report_no ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Report date</dt>
+                  <dd>{{ formatBusinessDate(detail.police_report_date) }}</dd>
+                </div>
+              </div>
+            </details>
+
+            <details class="card card--tinted card--collapsible" open>
+              <summary class="card-head">
+                <span class="card-head-title">
+                  <span class="card-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6l7-3Z" />
+                    </svg>
+                  </span>
+                  <h2>Insurer Details</h2>
+                </span>
+                <span class="card-head-right">
+                  <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <div class="facts">
+                <div class="fact">
+                  <dt>Insurer</dt>
+                  <dd>{{ detail.insurer?.name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Claim handler</dt>
+                  <dd>{{ detail.handler?.name ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Policy number</dt>
+                  <dd class="mono">{{ detail.policy_no ?? '—' }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Assigned by insurer</dt>
+                  <dd>{{ formatBusinessDate(detail.insurer_assigned_at) }}</dd>
+                </div>
+                <div class="fact">
+                  <dt>Cover</dt>
+                  <dd>{{ coverLabel }}</dd>
+                </div>
+                <div v-if="detail.insurer_comment" class="fact fact--wide">
+                  <dt>Insurer comment</dt>
+                  <dd>{{ detail.insurer_comment }}</dd>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <details v-if="additionalFacts.length > 0" class="card card--tinted card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title">
+                <span class="card-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 3h8l4 4v14H6z" />
+                    <path d="M14 3v5h5" />
+                  </svg>
+                </span>
+                <h2>Additional details</h2>
+              </span>
+              <span class="card-head-right">
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+            <div class="facts">
+              <div v-for="row in additionalFacts" :key="row.label" class="fact">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            </div>
+          </details>
+
+          <details id="documents" class="card card--tinted card--green card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title">
+                <span class="card-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 3h8l4 4v14H6z" />
+                    <path d="M14 3v5h5" />
+                  </svg>
+                </span>
+                <h2>Documents</h2>
+              </span>
+              <span class="card-head-right">
+                <span class="pill pill-success">{{ documentCount }} file{{ documentCount === 1 ? '' : 's' }}</span>
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+
+            <p v-if="filesPending" class="doc-empty">Loading documents…</p>
             <div v-else class="doc-groups">
               <section v-for="group in documentGroups" :key="group.code" class="doc-group">
                 <div class="doc-group-head">
@@ -683,46 +1010,167 @@ async function submitAction(): Promise<void> {
                     type="button"
                     @click="openUpload(group.code)"
                   >
+                    <svg class="doc-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" />
+                    </svg>
                     Upload
                   </button>
                 </div>
-                <p v-if="group.files.length === 0" class="quiet doc-empty">—</p>
-                <ul v-else class="doc-list">
-                  <li v-for="file in group.files" :key="file.id">
-                    <span class="doc-name" :title="file.original_name">
-                      {{ file.document_type_name ?? file.original_name }}
-                    </span>
+                <p v-if="group.files.length === 0" class="doc-empty">No document uploaded.</p>
+                <div v-for="file in group.files" :key="file.id" class="doc-row">
+                  <span class="doc-icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 3h8l4 4v14H6z" />
+                      <path d="M14 3v5h5" />
+                    </svg>
+                  </span>
+                  <span class="doc-copy">
+                    <span class="doc-name" :title="file.original_name">{{
+                      file.document_type_name ?? file.original_name
+                    }}</span>
                     <span class="doc-meta">
                       <span class="mono">{{ formatBytes(file.size_bytes) }}</span>
-                      <span class="quiet">{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
-                      <button
-                        v-if="file.has_file"
-                        class="btn btn-secondary btn-xs"
-                        type="button"
-                        :disabled="downloading === file.id"
-                        @click="download(file)"
-                      >
-                        {{ downloading === file.id ? 'Downloading…' : 'Download' }}
-                      </button>
-                      <button v-if="canDelete" class="btn btn-secondary btn-xs" type="button" @click="askDelete(file)">
-                        Delete
-                      </button>
-                      <span
-                        v-else
-                        class="unavailable"
-                        title="The V3 volume never held this file (accepted broken link)"
-                      >
-                        file unavailable
-                      </span>
+                      <span>·</span>
+                      <span>{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
                     </span>
-                    <p v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</p>
-                  </li>
-                </ul>
+                    <span v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</span>
+                  </span>
+                  <span class="doc-actions">
+                    <button
+                      v-if="file.has_file"
+                      class="btn btn-secondary btn-xs"
+                      type="button"
+                      :disabled="downloading === file.id"
+                      @click="download(file)"
+                    >
+                      <svg class="doc-action-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" />
+                      </svg>
+                      {{ downloading === file.id ? 'Downloading…' : 'Download' }}
+                    </button>
+                    <button v-if="canDelete" class="link-danger" type="button" @click="askDelete(file)">Delete</button>
+                    <span v-else class="doc-unavailable" title="The V3 volume never held this file">
+                      File unavailable
+                    </span>
+                  </span>
+                </div>
               </section>
             </div>
-          </section>
+          </details>
+
+          <details class="card card--tinted card--amber card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title">
+                <span class="card-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 7h16v12H4zM8 7V5h8v2" />
+                    <path d="M8 12h8M8 15h5" />
+                  </svg>
+                </span>
+                <h2>Investigation claim</h2>
+              </span>
+              <span class="card-head-right">
+                <span class="pill" :class="detail.claim ? 'pill-warning' : 'pill-neutral'">{{
+                  detail.claim ? 'Captured' : 'Not captured'
+                }}</span>
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+            <template v-if="detail.claim">
+              <div class="claim-list">
+                <div v-for="row in claimRows" :key="row.label" class="claim-row">
+                  <span>{{ row.label }}</span><span class="mono">{{ formatMoney(row.value) }}</span>
+                </div>
+              </div>
+              <div class="claim-total">
+                <span>Total claim</span><span class="mono">{{ formatMoney(detail.claim.total) }}</span>
+              </div>
+            </template>
+            <p v-else class="doc-empty">No claim captured for this file yet.</p>
+          </details>
+        </div>
+
+        <aside class="rail">
+          <details class="card card--tinted card--violet card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title">
+                <span class="card-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3" />
+                    <path d="M3 20c0-3 2.7-5 6-5s6 2 6 5M16 4.4a3 3 0 0 1 0 5.2M18 15c2 0 3.5 1.6 3.5 4" />
+                  </svg>
+                </span>
+                <h2>Assignments</h2>
+              </span>
+              <span class="card-head-right">
+                <span class="pill pill-info">{{ assignments.length }} total</span>
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+            <ol v-if="assignments.length > 0" class="timeline">
+              <li v-for="assignment in assignments" :key="assignment.id">
+                <span class="timeline-dot" :class="{ 'is-active': assignment.ended_at === null }"></span>
+                <span class="timeline-copy">
+                  <span class="timeline-role">{{ roleLabel(assignment.role_type) }}</span>
+                  <span class="timeline-who">{{ assignment.user_name }}</span>
+                  <span class="timeline-when">
+                    {{ formatMoment(assignment.assigned_at) }}
+                    <template v-if="assignment.ended_at">
+                      · ended {{ assignment.end_reason?.toLowerCase() ?? '' }}
+                    </template>
+                    <template v-else> · <span class="timeline-active">active</span></template>
+                  </span>
+                </span>
+              </li>
+            </ol>
+            <p v-else class="doc-empty">No assignments recorded.</p>
+          </details>
+
+          <details class="card card--collapsible" open>
+            <summary class="card-head">
+              <span class="card-head-title"><h2>File</h2></span>
+              <span class="card-head-right">
+                <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </span>
+            </summary>
+            <div class="facts facts--single">
+              <div class="fact">
+                <dt>Created</dt>
+                <dd>{{ formatTimestamp(detail.created_at) }}</dd>
+              </div>
+              <div class="fact">
+                <dt>Last updated</dt>
+                <dd>{{ formatTimestamp(detail.updated_at) }}</dd>
+              </div>
+              <div class="fact">
+                <dt>Documents</dt>
+                <dd>{{ documentCount }}</dd>
+              </div>
+            </div>
+          </details>
         </aside>
       </div>
+
+      <section v-if="cancelTransition" class="danger-zone" aria-labelledby="danger-title">
+        <h2 id="danger-title">Cancel casefile</h2>
+        <p>
+          The file stays in the archive with its history. A reason is required and the action is recorded. This is
+          deliberately separated from the workflow actions above.
+        </p>
+        <button class="btn btn-danger btn-sm" type="button" @click="openAction(cancelTransition)">
+          <svg class="danger-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" />
+            <path d="m7 7 10 10" />
+          </svg>
+          Cancel casefile
+        </button>
+      </section>
 
       <CasefileEditDialog v-if="editing" :casefile="detail" @close="editing = false" @saved="onEdited" />
 
@@ -877,35 +1325,1043 @@ async function submitAction(): Promise<void> {
 </template>
 
 <style scoped>
-.back {
-  display: inline-block;
-  margin-bottom: var(--space-16);
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.breadcrumb a {
   color: var(--color-graphite);
-  font-size: var(--text-ui);
   text-decoration: none;
 }
 
-.back:hover {
+.breadcrumb a:hover {
   color: var(--color-ink);
 }
 
-.head {
+.sep {
+  color: var(--color-fog-gray);
+}
+
+.state {
+  padding: var(--space-24) 0;
+  color: var(--color-graphite);
+}
+
+.state-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--color-danger);
+}
+
+.page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-24);
+  margin-top: 14px;
 }
 
-.actions {
+.stage-line {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.reference {
+  color: var(--color-ash-gray);
+  font-family: var(--font-mono);
+  font-size: var(--text-date);
+}
+
+.page-title {
+  margin-top: var(--space-8);
+  font-size: var(--text-heading);
+  letter-spacing: -0.28px;
+}
+
+.page-title .quiet {
+  color: var(--color-ash-gray);
+  font-weight: var(--weight-regular);
+}
+
+.page-subtitle {
+  margin-top: var(--space-4);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.pill-info {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.pill-warning {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+}
+
+.pill-success {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.pill-neutral {
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+}
+
+/* Menus ------------------------------------------------------------------------------------------------------- */
+
+.menu {
+  position: relative;
+}
+
+.menu > summary {
+  list-style: none;
+}
+
+.menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 200px;
+  padding: var(--space-6);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-inner);
+  background: var(--color-paper);
+  box-shadow: var(--shadow-product-window);
+}
+
+.head-menu .menu-panel {
+  right: 0;
+  left: auto;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--color-mist-panel);
+  color: var(--color-ink);
+}
+
+.menu-item.danger {
+  color: var(--color-danger);
+}
+
+.menu-item.danger:hover {
+  background: var(--color-danger-wash);
+}
+
+.icon-btn {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-button);
+  background: var(--color-paper);
+  color: var(--color-graphite);
+  cursor: pointer;
+  list-style: none;
+}
+
+.icon-btn::-webkit-details-marker {
+  display: none;
+}
+
+.icon-btn:hover {
+  background: var(--color-mist-panel);
+  color: var(--color-ink);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Case ribbon ------------------------------------------------------------------------------------------------- */
+
+.case-ribbon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  overflow: hidden;
+  margin-top: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.case-ribbon::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
+  content: '';
+}
+
+.ribbon-items {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+}
+
+.ribbon-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 32px;
+  padding: 3px 20px 3px 0;
+  box-shadow: inset -1px 0 0 var(--color-hairline);
+}
+
+.ribbon-item:last-child {
+  padding-right: 0;
+  box-shadow: none;
+}
+
+.ribbon-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.ribbon-icon.green {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.ribbon-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ribbon-copy {
+  display: grid;
+  gap: 0;
+}
+
+.ribbon-label {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.4px;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.ribbon-value {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+}
+
+.ribbon-avatar {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+}
+
+/* Stage track ------------------------------------------------------------------------------------------------- */
+
+.stage-panel {
+  margin-top: var(--space-16);
+  padding: 16px 20px 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.stage-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+
+.label {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.stage-track {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-step {
+  --stage-color: var(--color-fog-gray);
+  position: relative;
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  gap: 6px;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+  text-align: center;
+}
+
+.stage-step::before,
+.stage-step::after {
+  position: absolute;
+  top: 6px;
+  height: 1px;
+  background: var(--color-hairline);
+  content: '';
+}
+
+.stage-step::before {
+  right: 50%;
+  left: 0;
+}
+
+.stage-step::after {
+  right: 0;
+  left: 50%;
+}
+
+.stage-step:first-child::before,
+.stage-step:last-child::after {
+  display: none;
+}
+
+.stage-step.is-done::before,
+.stage-step.is-done::after {
+  background: var(--stage-color);
+}
+
+.stage-step.is-current::before {
+  background: var(--stage-color);
+}
+
+.stage-dot {
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--color-hairline);
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+
+.stage-step.is-done .stage-dot,
+.stage-step.is-current .stage-dot {
+  border-color: var(--stage-color);
+  background: var(--stage-color);
+}
+
+.stage-step.is-current .stage-dot {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--stage-color) 16%, transparent);
+}
+
+.stage-step.is-current .stage-name {
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.stage-step:not(.is-done):not(.is-current) .stage-name {
+  color: var(--color-fog-gray);
+}
+
+.stage-step[data-stage='new'] {
+  --stage-color: #64748b;
+}
+
+.stage-step[data-stage='investigation'] {
+  --stage-color: #0d4e95;
+}
+
+.stage-step[data-stage='editing'] {
+  --stage-color: #4f46e5;
+}
+
+.stage-step[data-stage='approval'] {
+  --stage-color: #b45309;
+}
+
+.stage-step[data-stage='formatting'] {
+  --stage-color: #0f766e;
+}
+
+.stage-step[data-stage='invoicing'] {
+  --stage-color: #0369a1;
+}
+
+.stage-step[data-stage='dispatch'] {
+  --stage-color: #0d4e95;
+}
+
+.stage-step[data-stage='closed'] {
+  --stage-color: #057a3c;
+}
+
+.stage-step.is-closed .stage-dot {
+  border-color: var(--color-accent);
+}
+
+.stage-step.is-closed .stage-name {
+  color: var(--color-success);
+}
+
+.stage-step.is-closed.is-done .stage-dot,
+.stage-step.is-closed.is-current .stage-dot {
+  background: var(--color-accent);
+}
+
+.stage-cancelled {
+  color: var(--color-danger);
+  font-size: var(--text-date);
+}
+
+/* Layout ------------------------------------------------------------------------------------------------------ */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--space-24);
+  margin-top: var(--space-24);
+}
+
+.main,
+.rail,
+.case-details {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.rail {
+  position: sticky;
+  top: 88px;
+}
+
+/* Workflow ---------------------------------------------------------------------------------------------------- */
+
+.workflow {
+  padding: 20px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: linear-gradient(180deg, #fbfbfb 0%, var(--color-paper) 70%);
+}
+
+.workflow-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.workflow h2 {
+  margin-top: 2px;
+  font-size: 18px;
+  letter-spacing: -0.2px;
+}
+
+.workflow-copy {
+  max-width: 58ch;
+  margin-top: var(--space-6);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.workflow-actions {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-8);
   margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--color-hairline);
 }
 
-.actions .is-danger {
-  color: var(--color-regression-tomato);
+.workflow-actions .btn-primary {
+  min-width: 132px;
 }
+
+.workflow-note {
+  margin-left: auto;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.workflow-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.workflow-foot a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.workflow-foot a:hover {
+  text-decoration: underline;
+}
+
+/* Cards ------------------------------------------------------------------------------------------------------- */
+
+.card {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  padding: 20px;
+}
+
+.card--collapsible {
+  padding: 20px;
+}
+
+.card--collapsible > summary.card-head {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.card--collapsible > summary.card-head::marker {
+  content: '';
+}
+
+.card--collapsible > summary.card-head::-webkit-details-marker {
+  display: none;
+}
+
+.card--collapsible > summary.card-head:focus-visible {
+  border-radius: var(--radius-card);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.card--tinted .card-head {
+  margin: -20px -20px 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #d6e6f5;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-info-wash);
+}
+
+.card--green .card-head {
+  border-bottom-color: #cce8d9;
+  background: var(--color-success-wash);
+}
+
+.card--amber .card-head {
+  border-bottom-color: #f5dfb9;
+  background: var(--color-warning-wash);
+}
+
+.card--violet .card-head {
+  border-bottom-color: #e5def4;
+  background: #f6f3fc;
+}
+
+.card--collapsible:not([open]) {
+  padding-bottom: 0;
+}
+
+.card--collapsible:not([open]) > summary.card-head {
+  margin-bottom: 0;
+  border-radius: var(--radius-card);
+}
+
+.card--collapsible:not([open]) .collapse-caret {
+  transform: rotate(-90deg);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: 14px;
+}
+
+.card-head h2 {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.card-head-title h2 {
+  margin: 0;
+}
+
+.card-head-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.card-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(13, 78, 149, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--color-primary);
+}
+
+.card-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.collapse-caret {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--color-ash-gray);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 180ms var(--ease-out);
+}
+
+.btn-edit {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+  box-shadow: inset 0 0 0 1px #f2c078;
+}
+
+.btn-edit:hover:not(:disabled) {
+  background: #fff1d6;
+}
+
+.btn-sm {
+  height: 30px;
+  padding: 0 var(--space-12);
+}
+
+.edit-icon {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Facts ------------------------------------------------------------------------------------------------------- */
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-24);
+}
+
+.facts--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-hairline);
+  font-size: var(--text-date);
+}
+
+.fact:last-child {
+  border-bottom: 0;
+}
+
+.fact dt {
+  color: var(--color-ash-gray);
+  white-space: nowrap;
+}
+
+.fact dd {
+  margin: 0;
+  color: var(--color-ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.fact--wide {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  gap: var(--space-24);
+}
+
+.fact--wide dd {
+  text-align: left;
+}
+
+/* Documents --------------------------------------------------------------------------------------------------- */
+
+.doc-groups {
+  display: grid;
+  gap: 0;
+}
+
+.doc-group + .doc-group {
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.doc-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.doc-group h3 {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+}
+
+.doc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.doc-row:last-child {
+  border-bottom: 0;
+}
+
+.doc-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.doc-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.doc-copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.doc-name {
+  overflow: hidden;
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.doc-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+}
+
+.doc-action-icon {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.link-danger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font-size: 11px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link-danger:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.doc-unavailable {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.doc-error {
+  color: var(--color-danger);
+  font-size: 11px;
+}
+
+.doc-empty {
+  margin-top: var(--space-8);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+/* Claim ------------------------------------------------------------------------------------------------------- */
+
+.claim-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-24);
+}
+
+.claim-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-hairline);
+  font-size: var(--text-date);
+}
+
+.claim-row span:first-child {
+  color: var(--color-ash-gray);
+}
+
+.claim-row span:last-child {
+  color: var(--color-ink);
+}
+
+.claim-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-top: var(--space-10);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--color-hairline);
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+}
+
+.claim-total span:last-child {
+  font-size: var(--text-body);
+}
+
+/* Assignments ------------------------------------------------------------------------------------------------- */
+
+.timeline {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+}
+
+.timeline-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--color-fog-gray);
+}
+
+.timeline-dot.is-active {
+  background: var(--color-success);
+}
+
+.timeline-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.timeline-role {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+
+.timeline-who {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.timeline-when {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.timeline-active {
+  color: var(--color-success);
+}
+
+/* Danger zone ------------------------------------------------------------------------------------------------- */
+
+.danger-zone {
+  margin-top: var(--space-16);
+  padding: 16px 20px;
+  border: 1px solid #f2b8ae;
+  border-radius: var(--radius-card);
+  background: var(--color-danger-wash);
+}
+
+.danger-zone h2 {
+  color: var(--color-danger-strong);
+  font-size: 15px;
+}
+
+.danger-zone p {
+  max-width: 78ch;
+  margin-top: var(--space-4);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.danger-zone .btn {
+  margin-top: var(--space-12);
+}
+
+.btn-danger {
+  background: var(--color-danger);
+  color: var(--color-paper);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-strong);
+}
+
+.danger-icon {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Dialogs ----------------------------------------------------------------------------------------------------- */
 
 .dialog-note {
   margin: 0;
@@ -934,7 +2390,7 @@ async function submitAction(): Promise<void> {
 
 .dialog-error {
   margin: 0;
-  color: var(--color-regression-tomato);
+  color: var(--color-danger);
   font-size: var(--text-date);
 }
 
@@ -958,326 +2414,78 @@ async function submitAction(): Promise<void> {
 
 .claim-warning {
   margin: 0;
-  color: var(--color-regression-tomato);
+  color: var(--color-danger);
   font-size: var(--text-date);
 }
 
-.doc-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+/* Responsive -------------------------------------------------------------------------------------------------- */
+
+@media (max-width: 1050px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .page-head {
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+
+  .case-ribbon {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ribbon-items {
+    gap: var(--space-10);
+  }
+
+  .ribbon-item {
+    padding-right: var(--space-10);
+  }
+
+  .stage-panel {
+    overflow-x: auto;
+  }
+
+  .stage-track {
+    min-width: 640px;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fact dd {
+    text-align: left;
+  }
+
+  .claim-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-top {
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .workflow-note {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 560px) {
   .claim-grid {
     grid-template-columns: 1fr;
   }
-}
 
-.eyebrow {
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.head h1 {
-  margin-top: var(--space-6);
-  font-size: var(--text-heading);
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  margin-top: var(--space-10);
-  color: var(--color-graphite);
-  font-size: var(--text-ui);
-}
-
-.stage {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: var(--weight-medium);
-}
-
-.is-open {
-  background: var(--color-signal-wash);
-  color: var(--color-signal-blue);
-}
-
-.is-hold {
-  background: var(--color-regression-wash);
-  color: var(--color-regression-tomato);
-}
-
-.is-done {
-  background: var(--color-patch-wash);
-  color: var(--color-patch-green);
-}
-
-.is-cancel {
-  background: var(--color-chip-gray);
-  color: var(--color-graphite);
-}
-
-.flag {
-  color: var(--color-regression-tomato);
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  align-items: start;
-  gap: var(--space-16);
-  margin-top: var(--space-24);
-}
-
-.main,
-.rail {
-  display: grid;
-  gap: var(--space-16);
-}
-
-.card {
-  padding: var(--space-16) var(--space-24) var(--space-24);
-  border-radius: var(--radius-card);
-  background: var(--color-paper);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
-}
-
-.card h2 {
-  padding-bottom: var(--space-10);
-  border-bottom: 1px solid var(--color-hairline);
-  font-size: var(--text-ui);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-12) var(--space-24);
-  margin-top: var(--space-16);
-}
-
-.facts.tight {
-  grid-template-columns: 1fr;
-  gap: var(--space-8);
-}
-
-.facts div {
-  min-width: 0;
-}
-
-.facts dt {
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.facts dd {
-  margin: 3px 0 0;
-  color: var(--color-ink);
-  font-size: var(--text-ui);
-  overflow-wrap: anywhere;
-}
-
-.quiet {
-  color: var(--color-ash-gray);
-}
-
-.small {
-  font-size: 11px;
-}
-
-.money {
-  font-variant-numeric: tabular-nums;
-}
-
-.note {
-  margin-top: var(--space-16);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--color-hairline);
-  color: var(--color-graphite);
-  font-size: var(--text-ui);
-  white-space: pre-wrap;
-}
-
-.timeline {
-  display: grid;
-  gap: var(--space-12);
-  margin-top: var(--space-16);
-  padding: 0;
-  list-style: none;
-}
-
-.timeline li {
-  display: grid;
-  gap: 2px;
-  padding-bottom: var(--space-10);
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.timeline li:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.role {
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.who {
-  font-size: var(--text-ui);
-  font-weight: var(--weight-w450);
-}
-
-.when {
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.total {
-  display: flex;
-  justify-content: space-between;
-  margin-top: var(--space-12);
-  padding-top: var(--space-10);
-  border-top: 1px solid var(--color-hairline);
-  font-size: var(--text-ui);
-  font-weight: var(--weight-medium);
-}
-
-.sections {
-  display: grid;
-  gap: var(--space-8);
-  margin-top: var(--space-16);
-  padding: 0;
-  list-style: none;
-}
-
-.doc-groups {
-  display: grid;
-  gap: var(--space-12);
-  margin-top: var(--space-16);
-}
-
-.doc-group + .doc-group {
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--color-hairline);
-}
-
-.doc-group h3 {
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.doc-empty {
-  margin-top: var(--space-6);
-}
-
-.doc-list {
-  display: grid;
-  gap: var(--space-8);
-  margin: var(--space-8) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.doc-list li {
-  display: grid;
-  gap: 3px;
-}
-
-.doc-name {
-  display: block;
-  overflow: hidden;
-  color: var(--color-ink);
-  font-size: var(--text-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.doc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--color-graphite);
-  font-size: var(--text-date);
-}
-
-.sect {
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--color-chip-gray);
-  color: var(--color-graphite);
-  font-size: 10px;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-}
-
-.unavailable {
-  color: var(--color-regression-tomato);
-}
-
-.doc-error {
-  color: var(--color-regression-tomato);
-  font-size: var(--text-date);
-}
-
-.sections li {
-  display: flex;
-  justify-content: space-between;
-  color: var(--color-graphite);
-  font-size: var(--text-ui);
-}
-
-.state {
-  padding: var(--space-40) var(--space-24);
-  color: var(--color-graphite);
-  text-align: center;
-}
-
-.state-error {
-  color: var(--color-regression-tomato);
-}
-
-.state-error p {
-  margin-bottom: var(--space-12);
-}
-
-.btn-sm {
-  height: 30px;
-  padding: 0 var(--space-12);
-}
-
-@media (max-width: 980px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .facts {
-    grid-template-columns: 1fr;
-  }
-
-  .head {
-    flex-direction: column;
+  .card-head {
+    flex-wrap: wrap;
   }
 }
 </style>

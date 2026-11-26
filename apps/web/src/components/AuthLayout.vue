@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { PHASES } from '@aasb/contracts';
 
-import BrandMark from './BrandMark.vue';
+import AppFooter from './AppFooter.vue';
+import ProductBrand from './ProductBrand.vue';
 
 defineProps<{
   title: string;
@@ -18,7 +19,7 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
 
     <div class="frame">
       <section class="story">
-        <BrandMark />
+        <ProductBrand />
         <h1>Every file,<br /><span>in its right place.</span></h1>
         <p class="story-copy">
           Bodily-injury case management for Malaysian loss adjusters. One workflow, one audit trail, one place to look.
@@ -41,10 +42,7 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
       </section>
     </div>
 
-    <footer class="foot">
-      <span>AASB Online Reporting System</span>
-      <span class="mono">V4 · Phase 3</span>
-    </footer>
+    <AppFooter narrow />
   </main>
 </template>
 
@@ -160,20 +158,6 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
   line-height: 1.54;
 }
 
-.foot {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-16);
-  width: min(1080px, 100% - 64px);
-  margin: 0 auto;
-  padding: var(--space-22) 0 var(--space-24);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-  border-top: 1px solid var(--color-hairline);
-}
-
 @keyframes rise {
   from {
     opacity: 0;
@@ -210,10 +194,6 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
 
   .card {
     padding: var(--space-24);
-  }
-
-  .foot {
-    width: min(460px, 100% - 40px);
   }
 }
 </style>

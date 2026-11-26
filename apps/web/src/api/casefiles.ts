@@ -14,6 +14,7 @@ export type CasefileFilters = {
   archived?: boolean;
   page?: number;
   page_size?: number;
+  sort?: string;
 };
 
 /** The API rejects unknown filters, so only send keys that exist. Repeated `stage` becomes an array on the server. */
@@ -32,6 +33,7 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
   if (filters.archived !== undefined) params.set('archived', String(filters.archived));
   if (filters.page) params.set('page', String(filters.page));
   if (filters.page_size) params.set('page_size', String(filters.page_size));
+  if (filters.sort) params.set('sort', filters.sort);
 
   const query = params.toString();
   return apiFetch<CasefilePage>(`/casefiles${query ? `?${query}` : ''}`);

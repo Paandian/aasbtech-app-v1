@@ -5,21 +5,40 @@
   --color-paper: #ffffff;
   --color-ink: #202020;
   --color-graphite: #646464;
-  --color-ash-gray: #888888;
+  --color-ash-gray: #6b6b6b;
   --color-carbon-black: #0d0d0d;
   --color-mist-panel: #f9f9f9;
   --color-chip-gray: #f1f1f1;
   --color-hairline: #f0f0f0;
   --color-hairline-strong: rgba(0, 0, 0, 0.09);
-  --color-signal-blue: #0588f0;
+
+  /* ADJors corporate palette, from the AASB mark. */
+  --color-brand-blue: #0d4e95;
+  --color-brand-green: #069349;
+  --color-primary: var(--color-brand-blue);
+  --color-primary-hover: #0a3f7a;
+  --color-accent: var(--color-brand-green);
+
+  --color-signal-blue: var(--color-brand-blue);
   --color-code-crimson: #e93d82;
-  --color-regression-tomato: #e54d2e;
+  --color-regression-tomato: #b42318;
   --color-regression-wash: #fdf1ee;
-  --color-patch-green: #30a46c;
-  --color-patch-wash: #edf8f2;
-  --color-signal-wash: #e6f4fe;
-  --color-fog-gray: #bbbbbb;
+  --color-patch-green: var(--color-brand-green);
+  --color-patch-wash: #e8f6ee;
+  --color-signal-wash: #eaf1fa;
+  --color-fog-gray: #767676;
   --color-pressed-gray: #eaeaea;
+
+  --color-info: var(--color-brand-blue);
+  --color-info-wash: #eaf1fa;
+  --color-success: #057a3c;
+  --color-success-wash: #e8f6ee;
+  --color-warning: #b45309;
+  --color-warning-strong: #92400e;
+  --color-warning-wash: #fff8ed;
+  --color-danger: #b42318;
+  --color-danger-strong: #912018;
+  --color-danger-wash: #fdf1ee;
 
   --gradient-aurora: linear-gradient(
     90deg,
@@ -73,7 +92,7 @@
   --shadow-product-window:
     rgba(0, 0, 0, 0.07) 0 0 0 0.5px, rgba(0, 0, 0, 0.07) 0 24px 48px -12px, rgba(0, 0, 0, 0.05) 0 8px 16px -8px;
 
-  --focus-ring: rgba(32, 32, 32, 0.4);
+  --focus-ring: rgba(13, 78, 149, 0.35);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --page-max: 1244px;
 }

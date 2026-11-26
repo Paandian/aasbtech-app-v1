@@ -554,7 +554,8 @@ screens (branches, departments, classifications, states, districts, insurers, ha
 types) with usage counts, deactivation and audited edits, the global audit with its two tabs, filters, redacted detail
 and super-only CSV export, the super-only system/operations screens, the Merimen integration batch/row review with
 approve/reject and casefile matching, the tenant profile with session tenant context and a tenant-driven footer and
-sign-in workspace, and bulletins with role/branch audiences and the sign-in board.
+sign-in workspace, and bulletins with role/branch audiences and the sign-in board. **ADM-8 adds the committed Playwright
+admin flow in CI** (admin writes, notice board, audit record, super-only boundary).
 
 **Pending, in the order the existing plan expects:**
 
@@ -565,12 +566,12 @@ sign-in workspace, and bulletins with role/branch audiences and the sign-in boar
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Admin ADM-8        | E2E and final polish; ADM-0..7 are live (see `docs/admin-dashboard-plan.md`)                                                                                 |
 | Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6/ADM-7 are complete:** the admin area, overview,
-users/roles, master data, global audit, system operations, integrations, tenant profile and bulletins are usable; ADM-8
-is the E2E/polish pass. The queue/TAT cards remain deferred as requested.
+dialog are live. **Admin ADM-0 through ADM-8 are complete:** the admin area, overview, users/roles, master data, global
+audit, system operations, integrations, tenant profile and bulletins are usable, and the committed Playwright flow in CI
+proves the admin write path, notice board, audit record and super-only boundary. The queue/TAT cards remain deferred as
+requested.

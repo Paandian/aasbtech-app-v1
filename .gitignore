@@ -16,6 +16,12 @@ do-client-v3/
 # Local visual-check screenshots (apps/web/visual)
 visual-*.png
 
+# Playwright browser-test artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Runtime data
 uploads/
 docs-files/

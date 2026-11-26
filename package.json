@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.node.json",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json",
     "clean": "pnpm -r clean",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
@@ -28,12 +28,14 @@
     "migrate-v3": "pnpm --filter @aasb/contracts build && tsx scripts/migrate-v3/run.ts",
     "migrate-v3:reset": "tsx scripts/migrate-v3/reset-target.ts",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @aasb/contracts build && playwright test",
     "report:orphans": "tsx scripts/migrate-v3/report-orphans.ts",
     "decide:orphans": "tsx scripts/migrate-v3/decide-orphans.ts",
     "dev": "pnpm -r --parallel dev"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "dotenv": "^18.0.10",
     "eslint": "^10.15.0",

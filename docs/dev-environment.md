@@ -359,6 +359,8 @@ Steps:
    pnpm typecheck
    pnpm lint
    pnpm test
+   pnpm exec playwright install chromium
+   pnpm test:e2e                 # starts/reuses the API + web and creates disposable fixtures
    pnpm build
    pnpm db:check                 # must print "parity check passed"
    ```

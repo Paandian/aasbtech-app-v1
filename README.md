@@ -5,7 +5,7 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 4 stage 1 complete locally; Phase 5 in progress; admin ADM-0/ADM-1 live** — Phase 3 is complete as
+**Status: Phase 4 stage 1 complete locally; Phase 5 in progress; admin ADM-0 through ADM-8 complete** — Phase 3 is complete as
 scripts (P3-01 … P3-15; first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference
 data, 191 users, 45,626 casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file
 volume (193,569 size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen
@@ -14,10 +14,10 @@ capture at complete investigation, comments and the per-file audit feed. The fin
 shell (Design-05: Design-03 hero + Design-02 body), now ported into Vue with the shared header/footer, sortable queue,
 collapsible casefile cards and unified dialogs. **`design.md` is the canonical design system.**
 
-The admin dashboard has started: **ADM-0/ADM-1 are live** — a permission-filtered admin area, a real-count overview,
-user management with invitations, deactivation and super-admin guards, and read-only role bundles. Remaining admin
-slices (master data, global audit, system, integrations, bulletins) are specified in **`docs/admin-dashboard-plan.md`**,
-where **bulletins are in scope because the sign-in page will show them**. Also remaining: detail-search/export, queue
+The admin dashboard is complete: **ADM-0 through ADM-8** — a permission-filtered admin area, a real-count overview,
+user management with invitations, deactivation and super-admin guards, role bundles, master data, global audit,
+system operations, integrations, tenant branding and bulletins. A committed Playwright flow covers the admin write path,
+the notice board, audit records and the super-only boundary. The remaining product work is detail-search/export, queue
 stats/TAT, monthly claims and reports, P5-02 NRIC visibility, staging/UAT, feature parity and owner review of 2,015
 orphan files; the 45 missing files are accepted broken links. Deployment and cutover are documented in
 `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps: **`docs/progress.md`**.
@@ -58,7 +58,7 @@ docs/                  spec pointer, baseline pin, decisions, local environment 
 deploy/                PM2 ecosystem, Nginx site, staging env template
 scripts/deploy/        release script: CI artifact overlay, migrations, PM2 reload, health check
 docker-compose.dev.yml local MySQL 8 with production settings
-.github/workflows/     CI: MySQL 8, migrations, checks, both test suites, build artifact
+.github/workflows/     CI: MySQL 8, migrations, checks, both test suites, browser E2E, build artifact
 ```
 
 `aasbtech-v3/` may exist in the working directory as an untracked copy of the V3 trees. It is gitignored and is never
@@ -92,6 +92,8 @@ either server, but author them only on MySQL 8 (`pnpm db:migration` refuses on M
 pnpm install
 pnpm build          # pnpm -r build, topological
 pnpm typecheck      # pnpm -r typecheck
+pnpm test           # Vitest + Supertest
+pnpm test:e2e       # Playwright against the local API, web and database
 
 pnpm db:validate    # prisma validate
 pnpm db:generate    # generate the client into apps/api/src/generated/prisma
@@ -115,9 +117,9 @@ runs the API and worker (P3-15) and Nginx serves the built SPA.
 reference is `Resources/interfere-design-md-full.md`. The app uses custom CSS tokens, no UI framework.
 
 CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests: Node 22 via `.nvmrc`, pnpm via corepack,
-a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, format, both test suites, build, and
-`apps/api/dist`, `apps/web/dist` plus `packages/contracts/dist` as a seven-day artifact. It sets the MySQL session time
-zone explicitly because GitHub service containers cannot take extra `mysqld` flags.
+a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, format, both test suites, the Playwright
+browser flow, build, and `apps/api/dist`, `apps/web/dist` plus `packages/contracts/dist` as a seven-day artifact. It sets
+the MySQL session time zone explicitly because GitHub service containers cannot take extra `mysqld` flags.
 
 Deployment is a separate runbook: **`docs/deployment.md`**. In short, a release overlays the CI artifact on the git
 checkout at `/var/www/aasbtech-app-v1`, applies migrations, reloads PM2 (one API, one worker) and checks `/readyz`;

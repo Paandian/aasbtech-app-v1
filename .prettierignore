@@ -2,6 +2,9 @@ node_modules/
 dist/
 coverage/
 pnpm-lock.yaml
+test-results/
+playwright-report/
+blob-report/
 
 # Generated
 apps/api/src/generated/

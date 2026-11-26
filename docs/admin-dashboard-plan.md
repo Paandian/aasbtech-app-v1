@@ -1,7 +1,7 @@
 # Admin dashboard — implementation plan (v1)
 
-**Status:** approved 2026-11-26. All recommendations adopted, with **D4 changed to “yes”**: bulletins are in scope
-because the sign-in page will use them. ADM-0 through ADM-5 are implemented; the remaining slices follow in order.
+**Status:** approved 2026-11-26; delivered 2026-11-27. All recommendations adopted, with **D4 changed to “yes”**:
+bulletins are in scope because the sign-in page uses them. All slices ADM-0 through ADM-8 are complete.
 **Scope:** the AASB tenant administration surface inside ADJors. The directors dashboard and platform-wide tenant
 onboarding are separate.
 **Design source:** `design.md`. Admin pages use the same `AppShell`, `SideNav`, tables, cards, `AppDialog` and field
@@ -414,7 +414,7 @@ numbers, dates as ISO/business dates, money as strings, page meta. No Prisma obj
 | ADM-8 | E2E, test recipe, docs, polish       | M    | ADM-1..7   | Playwright flows, test-data recipe, progress/parity/design.md final                                |
 
 **Recommended order:** ADM-0 → ADM-1 / ADM-2 (the test-enablement pair; ADM-1 can start on existing reference data) →
-ADM-3 → ADM-4 → ADM-5 → ADM-6 → ADM-7 → ADM-8. ADM-0 through ADM-7 are delivered; ADM-8 is the E2E and polish pass.
+ADM-3 → ADM-4 → ADM-5 → ADM-6 → ADM-7 → ADM-8. All slices are delivered; ADM-8 committed the browser flow and polish.
 
 ### Acceptance criteria by slice
 
@@ -434,8 +434,8 @@ ADM-3 → ADM-4 → ADM-5 → ADM-6 → ADM-7 → ADM-8. ADM-0 through ADM-7 are
 - **ADM-7 (delivered):** Create, edit, deactivate and expire a bulletin; the sign-in page shows only active in-window items
   for an anonymous audience; a role/branch-scoped bulletin reaches only its audience; no author or targeting rules leak
   on the public read; audit rows; tests.
-- **ADM-8:** Playwright: admin creates test data → user signs in → scope check → audit check → super-only 403 → the
-  sign-in board shows a published bulletin. Full suite green.
+- **ADM-8 (delivered):** Playwright: admin creates test data → user signs in → scope check → audit check → super-only 403
+  → the sign-in board shows a published bulletin. Full suite green.
 
 ---
 
@@ -455,6 +455,11 @@ ADM-3 → ADM-4 → ADM-5 → ADM-6 → ADM-7 → ADM-8. ADM-0 through ADM-7 are
    load, toggle a setting, test email, revoke a session and retry a failed job.
 7. **Cleanup:** deactivate TEST users and master data; never hard-delete referenced rows. The local target remains
    disposable.
+
+**Committed automation (ADM-8):** `e2e/admin-dashboard.spec.ts` runs against the real API and web app with
+`pnpm test:e2e`. `scripts/e2e/fixtures.ts seed|cleanup` creates and removes disposable `zz_e2e_*` users, the `E2E-HQ`
+branch and `E2E ` notices; Playwright's global setup/teardown calls it automatically. CI installs Chromium and runs the
+flow after migrations, seed and the unit/API suites.
 
 ---
 
@@ -500,7 +505,7 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - `apps/web/src/views/admin/*`, `apps/web/src/components/admin/*`, `apps/web/src/api/admin.ts`
 - `apps/web/src/router/index.ts`, `AppHeader.vue`, `AdminLayout.vue`
 - `design.md` (admin section), `docs/progress.md`, `docs/parity.md`
-- `apps/api/src/**/*.test.ts`, `apps/web/src/**/*.test.ts`, Playwright admin flow
+- `apps/api/src/**/*.test.ts`, `apps/web/src/**/*.test.ts`, `e2e/**/*.spec.ts`, `playwright.config.ts`
 
 ---
 
@@ -607,9 +612,23 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: one `AdminIntegrationsView` with batch selection, row filters, pager, redacted payload detail and approve/reject
   dialogs. No batch or row is hard-deleted.
 
-### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6/ADM-7)
+### ADM-8 - browser flow and polish (done 2026-11-27)
 
-- 301 API + 48 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
+- `playwright.config.ts` starts/reuses the API and Vite dev server, seeds fixtures through global setup and cleans up in
+  global teardown. Locally it reuses running servers; CI starts both.
+- `scripts/e2e/fixtures.ts` creates `zz_e2e_super`, `zz_e2e_admin`, `zz_e2e_manager`, the dedicated `E2E-HQ` branch and
+  three notices (everyone / manager / adjuster). Cleanup removes them, their tokens, roles, branch links, notices and
+  audit rows.
+- `e2e/admin-dashboard.spec.ts` covers: super admin creates a user and notice; the audit feed shows the notice create;
+  the public board shows only tenant-wide notices; a manager gets the role-scoped workspace feed and no Admin nav; a
+  manager and an ordinary admin are refused a super-only endpoint; the ordinary admin can still list users.
+- CI installs Chromium, runs `pnpm test:e2e` after the unit/API suites and uploads the Playwright report on failure.
+- README, design, progress and parity updated; no pending admin feature remains.
+
+### Verification (ADM-0/ADM-1/ADM-2/ADM-3/ADM-4/ADM-5/ADM-6/ADM-7/ADM-8)
+
+- 301 API + 48 web tests, plus 3 committed Playwright tests; root typecheck, lint, changed-file Prettier and both
+  production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
   roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
@@ -645,7 +664,9 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   notices but not the adjuster one; the public payload had no author or audience. The scheduled status filter worked, a
   foreign branch returned 422, an unknown tenant 404, and dialog deactivation removed the notice from the workspace.
   Audit rows appeared. Temporary notices, users and audit rows were removed afterwards.
+- Live ADM-8: `pnpm test:e2e` passed all 3 Playwright specs against the real API, Vue app and MySQL, then global teardown
+  left no `zz_e2e_` users, `E2E ` notices or `E2E-HQ` branch.
 
 ### Pending
 
-ADM-8 (committed E2E, test recipe and final polish).
+None. The admin slices are complete; future work is the Phase 5/6 product scope in `docs/progress.md`.

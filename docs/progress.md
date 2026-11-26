@@ -249,7 +249,19 @@ exercise TLS, PM2 startup, migrations and a real SMTP provider.
 | P3-15 | Staging deploy script                                        | done (scripts); first run pending |
 
 Phase 4 stage 1 exists in `scripts/migrate-v3/`; Phase 5 is in progress (see §Phase 5). The admin dashboard has started
-ahead of the original Phase 6 order: ADM-0/ADM-1 are done, ADM-2 is next (`docs/admin-dashboard-plan.md`).
+ahead of the original Phase 6 order (`docs/admin-dashboard-plan.md`):
+
+| Slice | Scope                                                        | Status                            |
+| ----- | ------------------------------------------------------------ | --------------------------------- |
+| ADM-0 | Admin shell, nav, guards, overview, planned routes           | **Done** — no migration           |
+| ADM-1 | Users & access, invites, roles, super guards, audit          | **Done** — no migration           |
+| ADM-2 | Organisation + insurance master data, document types         | **Next** — adds `state.is_active` |
+| ADM-3 | Global audit (security/admin + casefile tabs)                | Pending                           |
+| ADM-4 | System & operations (super): settings, email, jobs, sessions | Pending                           |
+| ADM-5 | Integrations (Merimen batches/rows)                          | Pending                           |
+| ADM-6 | Tenant profile & branding (prerequisite for a second firm)   | Pending                           |
+| ADM-7 | Bulletins + sign-in board (in scope per D4)                  | Pending                           |
+| ADM-8 | Playwright admin flow, test recipe, docs, polish             | Pending                           |
 
 ---
 
@@ -343,6 +355,22 @@ owner signs off wording.
 
 ## 7. How to resume
 
+**Current commit (ADM-0/ADM-1): no migration, no seed change.** The Prisma schema is untouched this round. On a machine
+that already has the current database, pulling and starting the two dev processes is enough — do not run
+`db:migrate`, `db:deploy` or `db:seed`.
+
+```bash
+git pull
+pnpm install
+pnpm --filter @aasb/contracts build
+pnpm typecheck && pnpm lint && pnpm test
+
+pnpm --filter @aasb/api dev      # http://localhost:8080/healthz
+pnpm --filter @aasb/web dev      # http://localhost:5173
+```
+
+From scratch (new machine, empty database):
+
 ```bash
 pnpm install
 docker compose -f docker-compose.dev.yml up -d   # or .\scripts\db\mysql-console.cmd (portable, Windows)
@@ -376,22 +404,26 @@ creates that development account once, with the `super_admin` role. Leave them u
   `docs/migration-plan.md` but not implemented; they arrive with the scheduler/admin screens.
 - The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
-- Playwright is not wired. CI covers Vitest and Supertest (186 API + 37 web tests); a browser smoke test should come
-  with the redesigned casefile screen.
+- Playwright is installed and used for local visual probes, but no browser test is committed to CI. CI covers Vitest and
+  Supertest (212 API + 44 web tests). The admin flow should become the first committed Playwright spec in ADM-8.
 - CI is green on `main`. Branch protection and required checks are not configured, so a red run does not block a push.
-- Password-reset mail and outbox EMAIL use the development log senders unless `MAIL_TRANSPORT=smtp`; staging must set it.
+- Password-reset, invitation and reset mail use the development log sender unless `MAIL_TRANSPORT=smtp`; staging must
+  set it. Invitations are the same single-use token as a reset, so the link appears in the API log locally.
   The `Mailer` and `NotificationSender` interfaces are the seams.
 - Only the email outbox runs. The scheduled jobs named in `to-be/01` (monthly claims, Merimen SFTP, retention, document
   hashing) arrive with the features that need them; each will register through the same `job_run` pattern.
 - The worker heartbeat is not exposed on `/readyz` yet (P3-15), and the startup requeue assumes exactly one worker — true
   for the PM2 layout, but not if a second process is started by mistake.
-- MFA can be enabled and used, but there is no disable or re-enrol endpoint in the contract. Clearing `mfa_enabled`,
-  `mfa_secret_enc` and the recovery rows is a manual admin action until account administration exists.
+- MFA can be enabled and used. ADM-1 adds a **super-admin MFA reset** (clears the secret and recovery codes, revokes
+  sessions), but self-service disable or re-enrol is still missing from the account contract.
 - Rate limiting is account lockout only (5 failures, 15 minutes). A per-IP limiter needs shared state and belongs with
   staging/production hardening, not an in-memory per-process map.
-- The shell has no account pages yet: change password and MFA enrol/disable exist in the API but have no UI. Account
-  settings belong with the user-administration screens.
-- The Vue casefile screens still use the pre-redesign shell; the chosen design mix is not ported yet.
+- The shell has no **self-service** account pages yet: change password and MFA enrolment exist in the API but have no
+  UI. Admin-side MFA reset exists (ADM-1); self-service belongs with the account screen.
+- Admin **ADM-2 to ADM-8** are not built: master data, global audit, system/operations, integrations, bulletins and the
+  sign-in board, tenant profile, E2E. Each has a guarded route and an honest planned page.
+- Sign-in is still single-tenant by email; `SessionUser` carries no tenant. ADM-6 adds tenant context, which is a
+  prerequisite for a second firm.
 - `department.code` is still the ETL's synthetic `DEPT-<id>`; the reference uses `department.name` (as V3 did). Normalise
   the code before department filters and URLs depend on it.
 - Claims contracts cover groups and receipts only; line-level DTOs come with P5-08.
@@ -402,55 +434,52 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**Paused for the day (2026-11-26).** The temporary mockup preview server is stopped; the existing API/web listeners on
-8080/5173 were left untouched, and MySQL on 3307 remains. Resume with the design direction confirmation, then the Vue
-port.
+**Paused for the day (2026-11-26), after ADM-1.** The API (8080), web (5173) and MySQL (3307) listeners can stay up.
+**This round has no Prisma schema change, no migration and no seed change.** Pull the commit, install, rebuild the
+contracts package and restart the two dev processes; do not run `db:migrate`, `db:deploy` or `db:seed` for ADM-0/ADM-1.
 
-**State at handoff (2026-11-26):** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice. `pnpm typecheck`,
-`pnpm lint`, `pnpm test` (186 API + 37 web), `pnpm build` green. The ETL fills the local target in ~145 seconds and
-every gate passes: 191 users, 45,626 casefiles, 125,062 assignments, 558,425 events, 193,618 documents (193,569 with
-size and hash), 43,013 legacy claims, 2,307 monthly groups, 2 settings, 171 Merimen pending rows, 3,333 recorded issues.
-G7 has review items, not errors: 45 accepted broken links (decision 28) and 2,015 orphan files awaiting the owner. The
-super-admin account resolves all 37 permissions; the
-correct-password sign-in is the manual check. Authentication, TOTP, the outbox worker, the login shell and CI are in
-place; the deployment scripts exist but have not touched a real host. Decisions 10–28 record the session design, bcrypt,
-encryption, reset links, TOTP, worker, session endpoint, client tokens, CI, SMTP, deploy layout, UAT switches, the cutover
-shape, the per-connection UTC rule, the non-unique document key, the assignment history loss, the claim-note/approval
-handling, the SMTP/Merimen import rules and the broken-link decision.
+**State at handoff:** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice; Phase 5 casefile work and P5-06
+are live; **admin ADM-0/ADM-1 are live**. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (**212 API +
+44 web**) and both production builds pass. The admin surface was checked live as a super administrator and as an
+ordinary `admin`; the temporary probe accounts and their audit rows were deleted afterwards.
 
-Phase 5 also has the design work: the component library, Design 01, Design 02 and the Design 03 corporate combo are
-built in `HTML/`. The likely direction is Design 02 as the base with selected Design 03 elements (corporate palette,
-full logo, New→Closed stage track, case ribbon). The project lead will confirm the mix; no Vue page has been ported.
+**Live now:**
 
-### First task: confirm the design direction, then Phase 4/5
+- Casefiles list/detail/edit, the 20 workflow actions, documents, claim capture, comments and the per-file activity feed.
+- `/admin`: grouped permission-filtered `SideNav`, a super-only System tier, and an overview of real tenant counts.
+- `/admin/users`: search, role/status filters, server sort, create with an **invitation** (no password), edit roles,
+  branches, departments and a write-only NRIC, deactivate/reactivate, send reset, super-only MFA reset.
+- `/admin/roles`: the 12 seeded bundles, read-only.
+- Every other admin module has a guarded route and a **planned** page; nothing fakes data.
 
-Already in place:
+**Not built yet:** ADM-2 master data, ADM-3 global audit, ADM-4 system/operations, ADM-5 integrations, ADM-6 tenant
+profile and branding, ADM-7 bulletins + sign-in board, ADM-8 E2E. Bulletins are **in scope** by the 2026-11-26 decision
+because the sign-in page will use them.
 
-- `scripts/migrate-v3/` with `config.ts`, `db.ts`, `helpers.ts`, `reset-target.ts`, `gates.ts`, `run.ts`, and the
-  reference/users/casefiles/documents/claims/settings/merimen/manifest loaders.
-- `pnpm migrate-v3:reset -- --yes` drops/recreates the target and seeds reference data without an admin; `pnpm migrate-v3`
-  loads `v3_raw` and runs the gates. `data/docs-manifest.tsv.gz` is optional; without it G7 is skipped.
-- The local target holds 191 V3 users and no local admin. `m.paandian@gmail.com` is the super-admin login.
+### First task: ADM-2
 
-Next, in order:
+1. Read `docs/admin-dashboard-plan.md` §3–§5.5, §8 and the ADM-2 acceptance criteria.
+2. **ADM-2 owns the next migration:** add `state.is_active`, run `pnpm db:migration` (create-only → normalise → apply),
+   then regenerate. This round deliberately added no migration.
+3. Build `/admin/master/:entity` (constrained enum) and the entity screens on the existing table, field and `AppDialog`
+   vocabulary. Deactivate; never hard-delete referenced rows.
+4. TAT thresholds must reject overlaps; inactive rows disappear from selectors but old casefiles still resolve.
+5. Update `docs/progress.md`, `docs/parity.md` and `design.md` when the slice lands.
 
-1. Confirm the design mix and port it: start from Design 02's structure, take the Design 03 corporate palette, logo,
-   stage track and case ribbon; then replace the existing casefile list/detail/edit screens in Vue. Keep Design 01/02/03
-   in `HTML/` as the review record.
-2. Review the 2,015 `ORPHAN_FILE` groups with the owner (import/ignore/delete decisions); the 45 `MISSING_FILE` links
-   are already accepted.
-3. Fresh production-dump rehearsal with the dump, manifest and hash taken at the same freeze.
-4. G1–G13 end to end (G9–G13 need the casefile screens and reports).
-5. Phase 5 remaining slices after the redesign: upload confirmation (a V4 enhancement; the V3 checklist was commented
-   out), user management (including `user_branches`), monthly claims and reports. Comments/audit (P5-06) are done.
-6. Deferred V4 features, last: delete-request notifications, personal notification bell wired to audit events, and the
-   admin/super-admin dashboards. Requirements are recorded in `docs/parity.md`.
+Then ADM-3 global audit. P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5 option; monthly claims
+and reports follow. The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are
+accepted).
 
 ### Local login
 
-The API and web dev servers were started for verification: <http://localhost:5173>, `m.paandian@gmail.com` with the
-existing V3 password. If the ports are taken, stop the background processes or use your own terminals. The local DB is
-`aasbtech_app_v1`; the source `v3_raw` is untouched.
+<http://localhost:5173>, `m.paandian@gmail.com` with the existing V3 password. If the ports are taken, stop the
+background processes or use your own terminals. The local DB is `aasbtech_app_v1`; the source `v3_raw` is untouched.
+
+- **Admin** appears in the top nav for this account. `/admin` opens the overview; Users & access is the working module.
+- Invitations and reset links are written to the **API log** while `MAIL_TRANSPORT=log`. Open the log line to get the
+  link; the API never returns it. Staging/UAT must use SMTP.
+- For a throwaway UI check, create a temporary account and delete it afterwards. Do not leave a known-password account
+  in the local database.
 
 ### Carry to the new machine
 
@@ -476,5 +505,5 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish Phase 4 (orphan-file decisions, staging rehearsal, G1-G13) alongside Phase 5 parity (user management,
-uploads, claims/reports), then Phase 6 cutover.
+Finish the admin slices (ADM-2 → ADM-8) alongside Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims,
+reports), then Phase 4 close-out (orphan-file decisions, staging rehearsal, G1–G13) and cutover.

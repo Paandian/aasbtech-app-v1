@@ -5,26 +5,30 @@
 Loss-adjusting case management for the Malaysian general-insurance market. This repository is the V4 rebuild of the
 production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repository.
 
-**Status: Phase 4 stage 1 complete locally; Phase 5 in progress** — Phase 3 is complete as scripts (P3-01 … P3-15;
-first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference data, 191 users, 45,626
-casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file volume (193,569
-size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen rows. Phase 5
-already has casefile list/detail/edit, document download/upload/delete, the 20 workflow actions, claim capture at
-complete investigation, comments and the per-file audit feed. The final UI direction is the ADJors corporate shell (Design-05: Design-03 hero + Design-02
-body), now ported into Vue with the shared header/footer, sortable queue, collapsible casefile cards and unified dialogs.
-**`design.md` is the canonical design system.** Remaining: user management, detail-search/export, queue stats/TAT,
-monthly claims and reports, P5-02 NRIC visibility, staging/UAT, feature parity and owner review of 2,015 orphan files;
-the 45 missing files are accepted broken links. Comments and the per-file audit feed are complete. Deployment and
-cutover are documented in `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps:
-**`docs/progress.md`**.
+**Status: Phase 4 stage 1 complete locally; Phase 5 in progress; admin ADM-0/ADM-1 live** — Phase 3 is complete as
+scripts (P3-01 … P3-15; first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference
+data, 191 users, 45,626 casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file
+volume (193,569 size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen
+rows. Phase 5 already has casefile list/detail/edit, document download/upload/delete, the 20 workflow actions, claim
+capture at complete investigation, comments and the per-file audit feed. The final UI direction is the ADJors corporate
+shell (Design-05: Design-03 hero + Design-02 body), now ported into Vue with the shared header/footer, sortable queue,
+collapsible casefile cards and unified dialogs. **`design.md` is the canonical design system.**
 
-|                         |                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                                                                                     |
-| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here                                                              |
-| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                                                                                         |
-| Next task               | Build the next Phase 5 slice on the final ADJors shell — detail-search/export or queue stats/TAT, then users and reports; comments/audit are done |
-| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker                                                                    |
+The admin dashboard has started: **ADM-0/ADM-1 are live** — a permission-filtered admin area, a real-count overview,
+user management with invitations, deactivation and super-admin guards, and read-only role bundles. Remaining admin
+slices (master data, global audit, system, integrations, bulletins) are specified in **`docs/admin-dashboard-plan.md`**,
+where **bulletins are in scope because the sign-in page will show them**. Also remaining: detail-search/export, queue
+stats/TAT, monthly claims and reports, P5-02 NRIC visibility, staging/UAT, feature parity and owner review of 2,015
+orphan files; the 45 missing files are accepted broken links. Deployment and cutover are documented in
+`docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps: **`docs/progress.md`**.
+
+|                         |                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                                                                         |
+| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here                                                  |
+| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                                                                             |
+| Next task               | Admin ADM-2 — organisation and insurance master data (first admin slice with a migration: `state.is_active`); then ADM-3 global audit |
+| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker                                                        |
 
 ## Stack
 

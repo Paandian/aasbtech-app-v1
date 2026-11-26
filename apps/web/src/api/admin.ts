@@ -1,6 +1,8 @@
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBlob } from './client';
 
 import type {
+  AdminAuditListQuery,
+  AdminAuditPage,
   AdminMasterDetail,
   AdminMasterEntity,
   AdminMasterListQuery,
@@ -121,4 +123,31 @@ export async function updateAdminMaster(
       body: patch,
     })
   ).data;
+}
+
+/* Global audit (ADM-3) ----------------------------------------------------------------------------------------- */
+
+function auditParams(query: AdminAuditListQuery, paging: boolean): URLSearchParams {
+  const params = new URLSearchParams({ tab: query.tab, order: query.order });
+  if (paging) {
+    params.set('page', String(query.page));
+    params.set('page_size', String(query.page_size));
+  }
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.actor) params.set('actor', query.actor);
+  if (query.code) params.set('code', query.code);
+  if (query.entity_type) params.set('entity_type', query.entity_type);
+  if (query.entity_id !== undefined) params.set('entity_id', String(query.entity_id));
+  if (query.casefile) params.set('casefile', query.casefile);
+  if (query.source) params.set('source', query.source);
+  return params;
+}
+
+export async function listAdminAudit(query: AdminAuditListQuery): Promise<AdminAuditPage> {
+  return apiFetch<AdminAuditPage>(`/admin/audit?${auditParams(query, true).toString()}`);
+}
+
+export async function exportAdminAudit(query: AdminAuditListQuery): Promise<Blob> {
+  return apiFetchBlob(`/admin/audit/export?${auditParams(query, false).toString()}`);
 }

@@ -5,6 +5,7 @@
  * literal that lives here — that rule is the reason this package exists (srs/to-be/01 "Repository layout").
  */
 export * from './admin.js';
+export * from './admin-audit.js';
 export * from './admin-master.js';
 export * from './auth.js';
 export * from './casefile.js';

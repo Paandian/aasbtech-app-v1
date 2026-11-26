@@ -28,6 +28,7 @@ declare module 'vue-router' {
 
 const planned = () => import('../views/admin/AdminPlannedView.vue');
 const master = () => import('../views/admin/AdminMasterView.vue');
+const audit = () => import('../views/admin/AdminAuditView.vue');
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -171,7 +172,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'audit',
             name: 'admin-audit',
-            component: planned,
+            component: audit,
             meta: {
               permission: 'admin.audit',
               title: 'Global audit',

@@ -264,6 +264,12 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
   table with real usage counts, and one wide `AppDialog` with tone-matched form sections. Codes are unique per scope and
   stored upper case; no row has a delete action. Deactivate/reactivate is inline and audited, inactive rows leave the
   pickers, and TAT windows are effective-dated and overlap-checked.
+- **Global audit (ADM-3).** Two tabs — **Security & administration** (`audit_event`) and **Casefile events**
+  (`casefile_event`) — in one `AdminAuditView`. Date range, actor, action/event code, entity type/id, casefile reference
+  and source filters; newest/oldest order; pager. The table shows occurred, actor, action label + code, entity or
+  casefile reference, summary and source. Row detail shows the redacted before/after or the event payload in a monospace
+  block. It is read-only; CSV export is super-admin only. The API redacts passwords, secrets, tokens, NRIC values and
+  credentials before serialising.
 - **Planned modules.** Every other entry has its route, guard and nav item and opens `AdminPlannedView`, which says the
   module is pending. No invented rows, counts or actions.
 - **Audit.** The global audit page (`admin.audit`) is ADM-3; the per-file feed is already live. Bulletins (including the
@@ -506,10 +512,11 @@ cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions vi
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
-**Admin ADM-0/ADM-1/ADM-2:** grouped permission-filtered `SideNav`, super-only System tier, overview with real counts,
-user list/create/edit/deactivate/invite/MFA-reset, read-only roles, and the nine master-data screens (branches,
+**Admin ADM-0/ADM-1/ADM-2/ADM-3:** grouped permission-filtered `SideNav`, super-only System tier, overview with real
+counts, user list/create/edit/deactivate/invite/MFA-reset, read-only roles, the nine master-data screens (branches,
 departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types) with usage
-counts, deactivation and audited edits.
+counts, deactivation and audited edits, and the global audit with its two tabs, filters, redacted detail and super-only
+CSV export.
 
 **Pending, in the order the existing plan expects:**
 
@@ -520,11 +527,11 @@ counts, deactivation and audited edits.
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Admin ADM-3..8     | Global audit, system/operations, integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0/1/2 are live (see `docs/admin-dashboard-plan.md`)       |
+| Admin ADM-4..8     | System/operations, integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0/1/2/3 are live (see `docs/admin-dashboard-plan.md`)                   |
 | Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0/ADM-1/ADM-2 are complete:** the admin area, overview, users/roles and master data are
-usable; global audit (ADM-3) is next. The queue/TAT cards remain deferred as requested.
+dialog are live. **Admin ADM-0/ADM-1/ADM-2/ADM-3 are complete:** the admin area, overview, users/roles, master data and
+global audit are usable; system/operations (ADM-4) is next. The queue/TAT cards remain deferred as requested.

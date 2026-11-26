@@ -9,6 +9,7 @@ import { adminRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AdminAuditService } from './audit-log.js';
 import type { AdminMasterService } from './master.js';
 import type { AdminUserService } from './users.js';
 import type { AdminMasterDetail, AdminUser } from '@aasb/contracts';
@@ -124,10 +125,18 @@ function makeMaster(): AdminMasterService {
   };
 }
 
+function makeAudit(): AdminAuditService {
+  return {
+    list: vi.fn(async () => ({ data: [], meta: { page: 1, page_size: 50, total: 0 } })),
+    exportCsv: vi.fn(async () => 'Occurred at,Actor\r\n'),
+  };
+}
+
 function appWith(
   auth: AuthContext | null,
   users: AdminUserService = makeUsers(),
   master: AdminMasterService = makeMaster(),
+  audit: AdminAuditService = makeAudit(),
 ): Express {
   const app = express();
   app.use(requestId);
@@ -136,7 +145,7 @@ function appWith(
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users, master }));
+  app.use('/admin', adminRouter({ prisma, users, master, audit }));
   app.use(errorHandler);
   return app;
 }
@@ -289,5 +298,44 @@ describe('admin routes', () => {
     const response = await request(appWith(auditor)).get('/admin/master/branch');
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('lists global audit rows for an audit-only administrator', async () => {
+    const audit = makeAudit();
+    const response = await request(appWith(auditor, makeUsers(), makeMaster(), audit)).get(
+      '/admin/audit?tab=casefile&source=MIGRATION&order=oldest&from=2026-01-01&to=2026-01-31&casefile=AA/TPBI/BI/236982/26/KL',
+    );
+
+    expect(response.status).toBe(200);
+    expect(audit.list).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['admin'] }),
+      expect.objectContaining({
+        tab: 'casefile',
+        source: 'MIGRATION',
+        order: 'oldest',
+        from: '2026-01-01',
+        to: '2026-01-31',
+        casefile: 'AA/TPBI/BI/236982/26/KL',
+      }),
+    );
+  });
+
+  it('rejects an unknown audit filter', async () => {
+    const response = await request(appWith(auditor)).get('/admin/audit?password=secret');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('serves the audit CSV from the export endpoint', async () => {
+    const audit = makeAudit();
+    const response = await request(appWith(superAdmin, makeUsers(), makeMaster(), audit)).get(
+      '/admin/audit/export?tab=security',
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('text/csv');
+    expect(response.headers['content-disposition']).toContain('attachment');
+    expect(response.text).toContain('Occurred at');
+    expect(audit.exportCsv).toHaveBeenCalledOnce();
   });
 });

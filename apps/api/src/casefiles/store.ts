@@ -72,7 +72,7 @@ type SummaryRow = Prisma.CasefileGetPayload<{ select: typeof SUMMARY_SELECT }>;
  * The client-facing reference, exactly as V3 formatted it (`CaseDetail.vue`: `AA/{deptName}/{subRefCode}/{id}/{year}/{brCode}`).
  * The year is the creation year in Kuala Lumpur, not UTC — a file created on 1 January at 00:30 +08 is "26", not "25".
  */
-function buildReference(parts: {
+export function buildReference(parts: {
   id: bigint;
   created_at: Date;
   departmentName: string | null;

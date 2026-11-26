@@ -1,7 +1,8 @@
 # Admin dashboard — implementation plan (v1)
 
 **Status:** approved 2026-11-26. All recommendations adopted, with **D4 changed to “yes”**: bulletins are in scope
-because the sign-in page will use them. ADM-0, ADM-1 and ADM-2 are implemented; the remaining slices follow in order.
+because the sign-in page will use them. ADM-0, ADM-1, ADM-2 and ADM-3 are implemented; the remaining slices follow in
+order.
 **Scope:** the AASB tenant administration surface inside ADJors. The directors dashboard and platform-wide tenant
 onboarding are separate.
 **Design source:** `design.md`. Admin pages use the same `AppShell`, `SideNav`, tables, cards, `AppDialog` and field
@@ -548,9 +549,22 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: one `AdminMasterView` and one config file (`lib/adminMaster.ts`) drive the nine screens; filter bar, server sort,
   pager, mobile cards, usage counts, wide `AppDialog` with tone-matched sections, inline deactivate confirmation.
 
-### Verification (ADM-0/ADM-1/ADM-2)
+### ADM-3 — global audit (done 2026-11-27)
 
-- 233 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
+- `GET /admin/audit` with `tab=security|casefile`, page/page_size, newest/oldest, KL date range, actor, action/event
+  code, entity type/id, casefile id or AASB reference and source filters.
+- `GET /admin/audit/export` returns UTF-8 CSV with the latest 10,000 rows matching the same filters; only a super
+  administrator may call it. Reads are tenant-scoped and read-only; there is no mutation route.
+- Security rows resolve actor names and return redacted `before`/`after`; casefile rows resolve actor names and the AASB
+  reference and return the redacted payload. Redaction removes passwords, secrets, tokens, NRIC values and credentials
+  before serialising.
+- The casefile tab reuses the per-file event vocabulary; the existing View all dialog remains the per-file shortcut.
+- UI: one `AdminAuditView` with a segmented tab control, filter toolbar, server-sorted table, mobile cards, pager and row
+  detail `AppDialog`. Export is offered only to a super administrator.
+
+### Verification (ADM-0/ADM-1/ADM-2/ADM-3)
+
+- 243 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
   roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
@@ -561,7 +575,11 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   renamed and deactivated through the UI, duplicate code returned 409, overlapping TAT returned 422, alert > max
   returned 400, and an inactive branch left `/reference/master`. All nine pages loaded at 1440px and the branch list at
   390px with no console errors. Test rows were removed afterwards.
+- Live ADM-3: security and casefile feeds loaded (558,456 casefile events); reference, source, actor, action and date
+  filters verified; unknown filter 400 and malformed reference 422; CSV export downloaded; a probe user's NRIC appeared
+  in the audit row as `[redacted]`, never as the raw value. Security/detail/export flows checked at 1440px and the list at
+  390px with no console errors. Probe user and audit rows were removed afterwards.
 
 ### Pending
 
-ADM-3 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.
+ADM-4 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.

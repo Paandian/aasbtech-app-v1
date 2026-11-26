@@ -1,5 +1,6 @@
 import {
   ADMIN_AREA_PERMISSIONS,
+  AdminAuditListQuerySchema,
   AdminMasterEntitySchema,
   AdminMasterListQuerySchema,
   AdminUserCreateSchema,
@@ -16,6 +17,7 @@ import { loadAdminOverview } from './overview.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AdminAuditService } from './audit-log.js';
 import type { AdminMasterService } from './master.js';
 import type { AdminRequestContext, AdminUserService } from './users.js';
 import type { Request, RequestHandler } from 'express';
@@ -54,13 +56,14 @@ export type AdminRouterDeps = {
   prisma: PrismaClient;
   users: AdminUserService;
   master: AdminMasterService;
+  audit: AdminAuditService;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users, master }: AdminRouterDeps): Router {
+export function adminRouter({ prisma, users, master, audit }: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -68,6 +71,22 @@ export function adminRouter({ prisma, users, master }: AdminRouterDeps): Router 
   router.get('/overview', async (req, res) => {
     const auth = requireAuth(req);
     res.json({ data: await loadAdminOverview(prisma, auth) });
+  });
+
+  // Global audit. Export is a separate, super-only endpoint; the list stays paginated and read-only.
+  router.get('/audit/export', requirePermission('admin.audit'), async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminAuditListQuerySchema.parse(req.query);
+    const csv = await audit.exportCsv(auth, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="audit-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(csv);
+  });
+
+  router.get('/audit', requirePermission('admin.audit'), async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminAuditListQuerySchema.parse(req.query);
+    res.json(await audit.list(auth, query));
   });
 
   // Master data. `/master/reference` must precede `/:entity` so "reference" is never read as an entity name.

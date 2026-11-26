@@ -39,7 +39,6 @@
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand brand--adjors" href="Design-05-Casefile.html" aria-label="ADJors home">
-          <img class="brand-mark-img" src="../assets/adjors-mark.svg" alt="" />
           <span class="brand-lockup">
             <span class="brand-word brand-word--adjors">ADJ<span class="brand-ors">ors</span></span>
             <span class="brand-tagline">Adjusters Online Reporting System</span>
@@ -150,10 +149,9 @@
       </div>
 
       <!--
-        Sorting model: every visible field has a sort control in its header. Two cells carry two fields, so their
-        headers expose two keys: Insured/vehicle and Insurer/branch. Department and branch are real casefile columns
-        (department_id / branch_id), not hidden reference prefixes. The server sorts on the relation and adds id as a
-        stable tiebreaker; the default is Updated, newest first.
+        Sorting model: a cell that carries two fields exposes two sort keys in its header — Reference (reference or
+        department), Insured (insured or vehicle) and Insurer (insurer or branch). The server sorts on the relation and
+        adds id as a stable tiebreaker; the default is Updated, newest first.
       -->
       <div class="table-card">
         <div class="table-wrap">
@@ -165,10 +163,16 @@
               <tr>
                 <th scope="col" aria-sort="none">
                   <div class="th-wrap">
-                    <button class="sort-key" type="button" aria-label="Sort by reference">
-                      Reference
-                      <svg class="icon caret" aria-hidden="true"><use href="#i-caret"></use></svg>
-                    </button>
+                    <span class="th-keys">
+                      <button class="sort-key" type="button" aria-label="Sort by reference">
+                        Reference
+                        <svg class="icon caret" aria-hidden="true"><use href="#i-caret"></use></svg>
+                      </button>
+                      <button class="sort-key" type="button" aria-label="Sort by department">
+                        Department
+                        <svg class="icon caret" aria-hidden="true"><use href="#i-caret"></use></svg>
+                      </button>
+                    </span>
                   </div>
                 </th>
                 <th scope="col" aria-sort="none">
@@ -183,14 +187,6 @@
                         <svg class="icon caret" aria-hidden="true"><use href="#i-caret"></use></svg>
                       </button>
                     </span>
-                  </div>
-                </th>
-                <th scope="col" aria-sort="none">
-                  <div class="th-wrap">
-                    <button class="sort-key" type="button" aria-label="Sort by department">
-                      Department
-                      <svg class="icon caret" aria-hidden="true"><use href="#i-caret"></use></svg>
-                    </button>
                   </div>
                 </th>
                 <th scope="col" aria-sort="none">
@@ -248,7 +244,6 @@
                   <div class="case-name">The Italian Baker Sdn Bhd</div>
                   <div class="case-sub mono">VGG6304</div>
                 </td>
-                <td><span class="case-dept">TPBI</span></td>
                 <td>
                   <div class="case-name">Chubb Insurance</div>
                   <div class="case-branch">HQKL</div>
@@ -264,7 +259,6 @@
                   <div class="case-name">Syarikat Maju Jaya Sdn Bhd</div>
                   <div class="case-sub mono">WXY1188</div>
                 </td>
-                <td><span class="case-dept">MISC</span></td>
                 <td>
                   <div class="case-name">Etiqa General</div>
                   <div class="case-branch">HQKL</div>
@@ -280,7 +274,6 @@
                   <div class="case-name">Nur Aisyah Binti Rahman</div>
                   <div class="case-sub mono">VCT7712</div>
                 </td>
-                <td><span class="case-dept">TPBI</span></td>
                 <td>
                   <div class="case-name">Allianz General</div>
                   <div class="case-branch">PG</div>
@@ -296,7 +289,6 @@
                   <div class="case-name">Kuala Lumpur Cold Storage Sdn Bhd</div>
                   <div class="case-sub mono">BQR9931</div>
                 </td>
-                <td><span class="case-dept">GIA</span></td>
                 <td>
                   <div class="case-name">MSIG Insurance</div>
                   <div class="case-branch">HQKL</div>
@@ -312,7 +304,6 @@
                   <div class="case-name">Tan Wei Ming</div>
                   <div class="case-sub mono">VKL8821</div>
                 </td>
-                <td><span class="case-dept">MISC</span></td>
                 <td>
                   <div class="case-name">Zurich General</div>
                   <div class="case-branch">JB</div>
@@ -328,7 +319,6 @@
                   <div class="case-name">Siti Nurhaliza Binti Ahmad</div>
                   <div class="case-sub mono">VCP3302</div>
                 </td>
-                <td><span class="case-dept">TPBI</span></td>
                 <td>
                   <div class="case-name">Great Eastern</div>
                   <div class="case-branch">HQKL</div>
@@ -371,7 +361,7 @@
           <img class="footer-aasb" src="../assets/aasb-logo.svg" alt="" />
           <span class="footer-org-copy">
             <span class="footer-org-name">Associated Adjusters (AASB)</span>
-            <span class="footer-org-note">Loss adjusting · Kuala Lumpur</span>
+            <span class="footer-org-note">Licensed Loss Adjusters &amp; Investigators</span>
           </span>
         </div>
         <div class="footer-build">
@@ -380,10 +370,8 @@
             <a class="footer-merit" href="https://www.merit.edu.my/tech" target="_blank" rel="noopener noreferrer">
               <img class="footer-merit-img" src="../assets/merit-logo.svg" alt="" />
               <span>Merit Techlab</span>
-              <span class="footer-url">merit.edu.my/tech</span>
             </a>
           </span>
-          <span class="footer-org-note">A Merit Skills Academy Sdn Bhd company</span>
         </div>
       </div>
     </footer>

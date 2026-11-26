@@ -2,7 +2,6 @@ import { chromium } from 'playwright';
 
 const root = 'file:///D:/GitHub/aasbtech-app-v1/HTML';
 const pages = [
-  ['design-05-login', `${root}/Design-05/Design-05-Login.html`],
   ['design-05-list', `${root}/Design-05/Design-05-Casefile.html`],
   ['design-05-detail', `${root}/Design-05/Design-05-Casefile-Detail.html`],
 ];

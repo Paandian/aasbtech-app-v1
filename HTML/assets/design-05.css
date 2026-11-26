@@ -25,16 +25,6 @@
 
 /* Product brand ----------------------------------------------------------------------------------------------- */
 
-.brand--adjors {
-  gap: 10px;
-}
-
-.brand-mark-img {
-  display: block;
-  width: 30px;
-  height: 30px;
-}
-
 .brand-lockup {
   display: flex;
   flex-direction: column;
@@ -168,13 +158,6 @@ body > main {
   height: 14px;
 }
 
-.footer-url {
-  color: var(--color-ash-gray);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 400;
-}
-
 @media (max-width: 720px) {
   .app-footer-inner {
     align-items: flex-start;
@@ -190,7 +173,7 @@ body > main {
 
 @media (min-width: 721px) {
   .case-table {
-    min-width: 1040px;
+    min-width: 960px;
   }
 }
 
@@ -304,12 +287,6 @@ body > main {
   padding: 11px 12px;
 }
 
-.case-dept {
-  color: var(--color-graphite);
-  font-size: 11px;
-  letter-spacing: 0.2px;
-}
-
 .case-branch {
   margin-top: 2px;
   color: var(--color-ash-gray);
@@ -350,8 +327,8 @@ body > main {
   outline: none;
 }
 
-/* Mobile cards: design-03 turns the row into a card. Design-05 has eight columns, so re-map the cells:
-   reference, insured, department + insurer/branch, stage, then adjuster / received / updated. */
+/* Mobile cards: design-03 turns the row into a card. Design-05 has seven columns, so re-map the cells:
+   reference + department, insured + vehicle, insurer + branch, stage, then adjuster / received / updated. */
 @media (max-width: 720px) {
   .case-table {
     min-width: 0;
@@ -363,34 +340,24 @@ body > main {
 
   .case-table td:nth-child(1),
   .case-table td:nth-child(2),
-  .case-table td:nth-child(5) {
+  .case-table td:nth-child(3),
+  .case-table td:nth-child(4) {
     grid-column: 1 / -1;
   }
 
   .case-table td:nth-child(3) {
     align-self: start;
-    grid-column: 1 / 2;
   }
 
   .case-table td:nth-child(4) {
-    grid-column: 2 / 4;
-    justify-self: end;
-    text-align: right;
+    align-self: auto;
+    justify-self: stretch;
+    text-align: left;
   }
 
-  .case-table td:nth-child(5) {
-    display: block;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .case-table td:nth-child(5)::before {
-    content: none;
-  }
-
+  .case-table td:nth-child(5),
   .case-table td:nth-child(6),
-  .case-table td:nth-child(7),
-  .case-table td:nth-child(8) {
+  .case-table td:nth-child(7) {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -398,9 +365,9 @@ body > main {
     border-top: 1px solid var(--color-hairline);
   }
 
+  .case-table td:nth-child(5)::before,
   .case-table td:nth-child(6)::before,
-  .case-table td:nth-child(7)::before,
-  .case-table td:nth-child(8)::before {
+  .case-table td:nth-child(7)::before {
     color: var(--color-ash-gray);
     font-size: 11px;
     font-weight: 500;
@@ -408,15 +375,15 @@ body > main {
     text-transform: uppercase;
   }
 
-  .case-table td:nth-child(6)::before {
+  .case-table td:nth-child(5)::before {
     content: 'Adjuster';
   }
 
-  .case-table td:nth-child(7)::before {
+  .case-table td:nth-child(6)::before {
     content: 'Received';
   }
 
-  .case-table td:nth-child(8)::before {
+  .case-table td:nth-child(7)::before {
     content: 'Updated';
   }
 }
@@ -536,68 +503,5 @@ body > main {
 
   .fact dd {
     text-align: left;
-  }
-}
-
-/* Login branding ---------------------------------------------------------------------------------------------- */
-
-.login-brand-foot--brands {
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.login-org {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.login-org-tile {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 5px;
-  background: var(--color-paper);
-}
-
-.login-org-tile img {
-  width: auto;
-  height: 14px;
-}
-
-.login-build {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.login-build:hover {
-  color: var(--color-paper);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.login-build-img {
-  width: auto;
-  height: 13px;
-}
-
-.login-logo-tile .login-mark {
-  width: 46px;
-  height: 46px;
-}
-
-.login-card .brand--adjors {
-  margin-bottom: var(--space-32);
-}
-
-/* Design-03 hides the brand foot on small screens; keep the tenant and builder credit visible. */
-@media (max-width: 720px) {
-  .login-brand-foot--brands {
-    display: flex;
   }
 }

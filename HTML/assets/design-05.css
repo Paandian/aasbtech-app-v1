@@ -1,0 +1,603 @@
+/*
+ * Design 05 — the final reference. Layers on tokens.css, app.css and design-03.css.
+ *
+ * Changes from the approved Design 04:
+ *   • product brand ADJors (Adjusters Online Reporting System)
+ *   • tenant and builder footer: Associated Adjusters (AASB) and Merit Techlab
+ *   • casefile list: no Docs column, no adjuster avatar, whole row opens the file, every field sortable
+ *   • casefile detail: Case details split into four collapsible sub-cards; every card collapses from its header
+ */
+
+:root {
+  --brand-blue: #0d4e95;
+  --brand-green: #069349;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Product brand ----------------------------------------------------------------------------------------------- */
+
+.brand--adjors {
+  gap: 10px;
+}
+
+.brand-mark-img {
+  display: block;
+  width: 30px;
+  height: 30px;
+}
+
+.brand-lockup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-word--adjors {
+  color: var(--color-ink);
+  font-family: var(--font-inter);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+
+.brand-word--adjors .brand-ors {
+  color: var(--brand-green);
+}
+
+.brand-tagline {
+  color: var(--color-ash-gray);
+  font-family: var(--font-inter);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.55px;
+  line-height: 1.1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .brand-tagline {
+    display: none;
+  }
+}
+
+/* App footer -------------------------------------------------------------------------------------------------- */
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+body > main {
+  flex: 1 0 auto;
+}
+
+.app-footer {
+  flex: 0 0 auto;
+  margin-top: var(--space-24);
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-paper);
+}
+
+.app-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-24);
+  width: min(var(--page-max), 100% - 48px);
+  margin-inline: auto;
+  padding: 14px 0 16px;
+}
+
+.footer-org {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.footer-aasb {
+  display: block;
+  width: auto;
+  height: 24px;
+  opacity: 0.85;
+}
+
+.footer-org-copy,
+.footer-build {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.footer-org-name {
+  color: var(--color-graphite);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.footer-org-note {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.footer-build {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.footer-build-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.footer-merit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-graphite);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.footer-merit:hover {
+  color: var(--brand-blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footer-merit-img {
+  display: block;
+  width: auto;
+  height: 14px;
+}
+
+.footer-url {
+  color: var(--color-ash-gray);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+@media (max-width: 720px) {
+  .app-footer-inner {
+    align-items: flex-start;
+  }
+
+  .footer-build {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* Casefile list — sortable header ------------------------------------------------------------------------------ */
+
+@media (min-width: 721px) {
+  .case-table {
+    min-width: 1040px;
+  }
+}
+
+.case-table th {
+  padding: 0;
+  vertical-align: bottom;
+}
+
+.case-table th:hover {
+  background: #f5f9fd;
+}
+
+.th-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+}
+
+.th-keys {
+  display: inline-flex;
+  align-items: center;
+}
+
+.th-keys .sort-key + .sort-key {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid #d9d9d9;
+}
+
+.sort-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ash-gray);
+  cursor: pointer;
+  font-family: var(--font-inter);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 140ms var(--ease-out);
+}
+
+.sort-key:hover {
+  color: var(--color-ink);
+}
+
+.sort-key:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.sort-key .caret {
+  width: 11px;
+  height: 11px;
+  opacity: 0.32;
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+.sort-key.is-active {
+  color: var(--color-primary);
+}
+
+.sort-key.is-active .caret {
+  opacity: 1;
+}
+
+.sort-key.is-active.is-asc .caret {
+  transform: rotate(180deg);
+}
+
+.sort-menu .menu-panel {
+  min-width: 220px;
+  max-height: min(70vh, 380px);
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  .sort-menu .menu-panel {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+}
+
+.menu-label {
+  padding: 4px 8px 6px;
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+
+.menu-item.is-selected {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+.case-table td {
+  padding: 11px 12px;
+}
+
+.case-dept {
+  color: var(--color-graphite);
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.case-branch {
+  margin-top: 2px;
+  color: var(--color-ash-gray);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.col-date {
+  color: var(--color-graphite);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The whole row opens the file. The reference stays a real link, stretched across the row, so keyboard,
+   middle-click and open-in-new-tab keep working. */
+.case-table tbody tr {
+  position: relative;
+  cursor: pointer;
+}
+
+.case-table tbody tr:focus-within {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.case-table tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.case-ref a::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+
+.case-ref a:focus-visible {
+  outline: none;
+}
+
+/* Mobile cards: design-03 turns the row into a card. Design-05 has eight columns, so re-map the cells:
+   reference, insured, department + insurer/branch, stage, then adjuster / received / updated. */
+@media (max-width: 720px) {
+  .case-table {
+    min-width: 0;
+  }
+
+  .case-table td {
+    padding: 0;
+  }
+
+  .case-table td:nth-child(1),
+  .case-table td:nth-child(2),
+  .case-table td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+
+  .case-table td:nth-child(3) {
+    align-self: start;
+    grid-column: 1 / 2;
+  }
+
+  .case-table td:nth-child(4) {
+    grid-column: 2 / 4;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .case-table td:nth-child(5) {
+    display: block;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .case-table td:nth-child(5)::before {
+    content: none;
+  }
+
+  .case-table td:nth-child(6),
+  .case-table td:nth-child(7),
+  .case-table td:nth-child(8) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .case-table td:nth-child(6)::before,
+  .case-table td:nth-child(7)::before,
+  .case-table td:nth-child(8)::before {
+    color: var(--color-ash-gray);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+
+  .case-table td:nth-child(6)::before {
+    content: 'Adjuster';
+  }
+
+  .case-table td:nth-child(7)::before {
+    content: 'Received';
+  }
+
+  .case-table td:nth-child(8)::before {
+    content: 'Updated';
+  }
+}
+
+/* Collapsible cards -------------------------------------------------------------------------------------------- */
+
+.card--collapsible {
+  padding: var(--space-20);
+}
+
+.card--collapsible > summary.card-head {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.card--collapsible > summary.card-head::marker {
+  content: '';
+}
+
+.card--collapsible > summary.card-head::-webkit-details-marker {
+  display: none;
+}
+
+.card--collapsible > summary.card-head:focus-visible {
+  border-radius: var(--radius-card);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.card--collapsible > summary.card-head:hover h2 {
+  color: var(--color-primary);
+}
+
+.card-head-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.card-head-title h2 {
+  margin: 0;
+}
+
+.card-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(13, 78, 149, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--color-primary);
+}
+
+.card-head-right {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.collapse-caret {
+  width: 16px;
+  height: 16px;
+  color: var(--color-ash-gray);
+  transition: transform 180ms var(--ease-out);
+}
+
+.card--collapsible:not([open]) {
+  padding-bottom: 0;
+}
+
+.card--collapsible:not([open]) > summary.card-head {
+  margin-bottom: 0;
+  border-radius: var(--radius-card);
+}
+
+.card--collapsible:not([open]) .collapse-caret {
+  transform: rotate(-90deg);
+}
+
+.case-details {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.case-details .card--tinted .card-head {
+  margin-bottom: var(--space-12);
+}
+
+.fact--wide {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  gap: var(--space-24);
+}
+
+.fact--wide dd {
+  text-align: left;
+}
+
+.fact dd a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.fact dd a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fact dd {
+    text-align: left;
+  }
+}
+
+/* Login branding ---------------------------------------------------------------------------------------------- */
+
+.login-brand-foot--brands {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.login-org {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.login-org-tile {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--color-paper);
+}
+
+.login-org-tile img {
+  width: auto;
+  height: 14px;
+}
+
+.login-build {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.login-build:hover {
+  color: var(--color-paper);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.login-build-img {
+  width: auto;
+  height: 13px;
+}
+
+.login-logo-tile .login-mark {
+  width: 46px;
+  height: 46px;
+}
+
+.login-card .brand--adjors {
+  margin-bottom: var(--space-32);
+}
+
+/* Design-03 hides the brand foot on small screens; keep the tenant and builder credit visible. */
+@media (max-width: 720px) {
+  .login-brand-foot--brands {
+    display: flex;
+  }
+}

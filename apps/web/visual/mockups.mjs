@@ -2,9 +2,9 @@ import { chromium } from 'playwright';
 
 const root = 'file:///D:/GitHub/aasbtech-app-v1/HTML';
 const pages = [
-  ['design-04-list', `${root}/Design-04/Design-04-Casefile.html`],
-  ['design-04-detail', `${root}/Design-04/Design-04-Casefile-Detail.html`],
-  ['design-03-list', `${root}/Design-03/Design-03-Casefile.html`],
+  ['design-05-login', `${root}/Design-05/Design-05-Login.html`],
+  ['design-05-list', `${root}/Design-05/Design-05-Casefile.html`],
+  ['design-05-detail', `${root}/Design-05/Design-05-Casefile-Detail.html`],
 ];
 
 const browser = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());

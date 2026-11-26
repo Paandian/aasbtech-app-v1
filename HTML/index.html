@@ -3,38 +3,90 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AASB design mockups</title>
+    <title>ADJors design mockups</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/app.css" />
     <link rel="stylesheet" href="assets/design-03.css" />
+    <link rel="stylesheet" href="assets/design-05.css" />
   </head>
   <body class="theme-c">
     <main class="library">
       <div class="library-head">
-        <a class="brand-logo" href="#" style="margin-bottom: 16px" aria-label="AASB home">
-          <img class="brand-logo-img" src="assets/aasb-logo.svg" alt="" />
-          <span class="brand-word">AASB <small>Online</small></span>
+        <a class="brand brand--adjors" href="#" style="margin-bottom: 16px" aria-label="ADJors home">
+          <img class="brand-mark-img" src="assets/adjors-mark.svg" alt="" />
+          <span class="brand-lockup">
+            <span class="brand-word brand-word--adjors">ADJ<span class="brand-ors">ors</span></span>
+            <span class="brand-tagline">Adjusters Online Reporting System</span>
+          </span>
         </a>
-        <p class="reference">AASB Online Reporting · static design review</p>
-        <h1>AASB design mockups</h1>
+        <p class="reference">ADJors · static design review</p>
+        <h1>ADJors design mockups</h1>
         <p>
-          Four directions built on the same foundation and content. Design 03 is the corporate AASB palette; Design 04
-          is the candidate combo — Design 03's header, case ribbon and stage track over Design 02's operational body.
-          Design 01 remains the quieter reference. Open the component library for the full vocabulary.
+          Five directions built on the same foundation and content. <strong>Design 05 is the final reference</strong>:
+          the approved Design 04 with the ADJors product brand, the AASB tenant footer, the Merit Techlab credit, the
+          final casefile list and the split, collapsible detail cards. Designs 01–04 remain as the review record. Open
+          the component library for the full visual vocabulary.
         </p>
       </div>
 
       <section class="card" style="margin-top: 24px; border-color: #cfe0f2">
         <div class="card-head">
           <div>
-            <p class="reference" style="color: var(--color-primary)">Candidate</p>
-            <h2>Design 04 — corporate header, operational body</h2>
+            <p class="reference" style="color: var(--color-primary)">Final</p>
+            <h2>Design 05 — ADJors, final</h2>
           </div>
-          <span class="stage-pill stage-pill--formatting">Combo</span>
+          <span class="stage-pill stage-pill--closed">Final</span>
         </div>
         <p class="quiet">
-          Design 03's corporate header, case ribbon and stage track, with Design 02's workflow, tinted cards, documents,
-          claim and rail. The list is Design 03's final list with the V4 app's pagination. Sign-in is unchanged.
+          The approved Design 04 plus the new brand. The queue drops the Documents column and the adjuster avatar, opens
+          on a whole-row click and sorts on every field — reference, insured, vehicle, department, insurer, branch,
+          stage, adjuster, received and updated. Case details become four collapsible sub-cards, and every card
+          collapses from its header row. Sign-in keeps the Design-03 layout with the ADJors brand.
+        </p>
+        <div class="cols-3" style="margin-top: 16px">
+          <a class="card" href="Design-05/Design-05-Login.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Sign in</h2>
+              <span class="stage-pill stage-pill--investigation">01</span>
+            </div>
+            <p class="quiet">
+              The Design-03 split sign-in, re-branded ADJors, with AASB and Merit Techlab at the foot.
+            </p>
+          </a>
+          <a class="card" href="Design-05/Design-05-Casefile.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Casefile list</h2>
+              <span class="stage-pill stage-pill--formatting">02</span>
+            </div>
+            <p class="quiet">
+              Whole-row navigation, no Documents column or avatar, and a sort control on all ten fields plus the V4
+              pager.
+            </p>
+          </a>
+          <a class="card" href="Design-05/Design-05-Casefile-Detail.html" style="text-decoration: none">
+            <div class="card-head">
+              <h2>Casefile detail</h2>
+              <span class="stage-pill stage-pill--closed">03</span>
+            </div>
+            <p class="quiet">
+              Corporate hero and stage track, four collapsible case sub-cards, and the operational body and rail.
+            </p>
+          </a>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top: 24px">
+        <div class="card-head">
+          <div>
+            <p class="reference" style="color: var(--color-primary)">Approved base</p>
+            <h2>Design 04 — corporate header, operational body</h2>
+          </div>
+          <span class="stage-pill stage-pill--formatting">Approved</span>
+        </div>
+        <p class="quiet">
+          Design 03's corporate hero, case ribbon and stage track over Design 02's workflow, tinted cards, documents,
+          claim and rail. The queue carries the V4 app's pagination. Design 05 applies the approved refinements to this
+          base; Design 04 is kept as the review record.
         </p>
         <div class="cols-2" style="margin-top: 16px">
           <a class="card" href="Design-04/Design-04-Casefile.html" style="text-decoration: none">
@@ -42,7 +94,7 @@
               <h2>Casefile list</h2>
               <span class="stage-pill stage-pill--investigation">01</span>
             </div>
-            <p class="quiet">The final queue with rows-per-page, first/previous/next/last and “Page X of Y”.</p>
+            <p class="quiet">The approved queue with rows-per-page, first/previous/next/last and “Page X of Y”.</p>
           </a>
           <a class="card" href="Design-04/Design-04-Casefile-Detail.html" style="text-decoration: none">
             <div class="card-head">
@@ -54,13 +106,13 @@
         </div>
       </section>
 
-      <section class="card" style="margin-top: 24px; border-color: #cfe0f2">
+      <section class="card" style="margin-top: 24px">
         <div class="card-head">
           <div>
             <p class="reference" style="color: var(--color-primary)">Reference</p>
             <h2>Design 03 — AASB corporate combo</h2>
           </div>
-          <span class="stage-pill stage-pill--closed">List final</span>
+          <span class="stage-pill stage-pill--closed">List reference</span>
         </div>
         <p class="quiet">
           AASB blue and green from the supplied logo. A stage track from New to Closed with Closed in green, a refined
@@ -72,7 +124,7 @@
               <h2>Sign in</h2>
               <span class="stage-pill stage-pill--investigation">01</span>
             </div>
-            <p class="quiet">Corporate blue brand panel, white sign-in card and the supplied logo.</p>
+            <p class="quiet">Corporate blue brand panel, white sign-in card and the supplied AASB logo.</p>
           </a>
           <a class="card" href="Design-03/Design-03-Casefile.html" style="text-decoration: none">
             <div class="card-head">
@@ -86,7 +138,7 @@
               <h2>Casefile detail</h2>
               <span class="stage-pill stage-pill--closed">03</span>
             </div>
-            <p class="quiet">Improved case ribbon, stage track, blue/green actions and the new danger zone.</p>
+            <p class="quiet">Case ribbon, stage track, blue/green actions and the separated danger zone.</p>
           </a>
         </div>
       </section>
@@ -135,5 +187,28 @@
         </p>
       </div>
     </main>
+
+    <footer class="app-footer" aria-label="Workspace and builder">
+      <div class="app-footer-inner">
+        <div class="footer-org">
+          <img class="footer-aasb" src="assets/aasb-logo.svg" alt="" />
+          <span class="footer-org-copy">
+            <span class="footer-org-name">Associated Adjusters (AASB)</span>
+            <span class="footer-org-note">Loss adjusting · Kuala Lumpur</span>
+          </span>
+        </div>
+        <div class="footer-build">
+          <span class="footer-build-line">
+            Built by
+            <a class="footer-merit" href="https://www.merit.edu.my/tech" target="_blank" rel="noopener noreferrer">
+              <img class="footer-merit-img" src="assets/merit-logo.svg" alt="" />
+              <span>Merit Techlab</span>
+              <span class="footer-url">merit.edu.my/tech</span>
+            </a>
+          </span>
+          <span class="footer-org-note">A Merit Skills Academy Sdn Bhd company</span>
+        </div>
+      </div>
+    </footer>
   </body>
 </html>

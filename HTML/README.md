@@ -61,4 +61,6 @@ Brand sources: `Resources/aasb-logo.svg` is the standalone AASB mark used here; 
 the full **Associated Adjusters Sdn Bhd (Co. No: 30757-A)** lockup for report and print headers.
 `Resources/Merit-Skills-Academy-Logo-Only-f05822.svg` is copied to `HTML/assets/merit-logo.svg` for the footer.
 
-The design system and button hierarchy are in `design.md`; the working brief is in `docs/ui-ux.md`.
+**`design.md` at the repository root is the single final design specification**, updated after the Vue port. The HTML
+files here are the Design-05 visual record; their footer, login and dialog markup is historical. `docs/ui-ux.md` is the
+original brief. Where any of them differs from `design.md`, `design.md` wins.

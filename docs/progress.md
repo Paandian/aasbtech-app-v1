@@ -5,10 +5,11 @@
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
 documents (read/download/upload/delete), workflow transitions, permission-based assignee pickers and claim capture at
-complete investigation are built; user management, comments/audit, monthly claims and reports remain. The UI/UX
-mockups are built (Design 01, 02 and the Design 03 corporate combo); the final direction is to be confirmed at the
-next session. Deferred V4-only features (delete-request notifications, personal notification bell, admin/super-admin
-dashboards) are listed in `docs/parity.md`.
+complete investigation are built. The final UI direction is the **ADJors corporate shell** (Design-05: Design-03 hero +
+Design-02 body), now ported into Vue with the shared header/footer, sortable queue, collapsible detail cards and unified
+dialogs; **`design.md` is the canonical design system**. User management, comments/audit (Recent Activity),
+detail-search/export, queue stats/TAT, monthly claims and reports remain. Deferred V4-only features (delete-request
+notifications, personal notification bell, admin/super-admin dashboards) are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -113,15 +114,16 @@ management, monthly claims and reports are the next slices.
 
 | Piece            | Evidence                                                                                                                                                                                                                                                                                  |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Design system    | **`design.md`** — Interfere foundation adapted for an Operate surface: Paper/hairline/Ink, semantic action/status roles, 12px functional-label floor, AA-adjusted greys, button hierarchy and casefile-detail composition                                                                 |
-| Review artifacts | **`HTML/index.html`** links the component library and three directions; the candidate is the Design 03 combo: `HTML/Design-03-Login.html`, `HTML/Design-03-Casefile.html`, `HTML/Design-03-Casefile-Detail.html` (Design 01 and 02 kept for comparison); no Vue page was changed          |
-| Action placement | Workflow card has one filled primary + **More actions**; **Edit details** is an amber warning button in the case-details header; **Cancel casefile** is a red danger action in its own zone, never among transitions                                                                      |
-| Variants         | **Design 03 (candidate):** AASB Blue `#0d4e95` and AASB Green `#069349` from the supplied logo, sign-in → list → detail, New→Closed stage track with Closed in green, refined case ribbon; Design-01 quiet hairline; Design-02 operational colour                                         |
+| Design system    | **`design.md`** — final ADJors corporate system: Paper/hairline/Ink foundation, AASB Blue/Green, text brand, shared shell, sortable queue, collapsible detail, unified dialogs and the pending-phase list. **Canonical specification.**                                                   |
+| Review artifacts | **`HTML/index.html`** links the component library and the historical directions; **Design-05/ADJors is ported into `apps/web`** and `design.md` is canonical. Design 01/02 and the static Design-05 pages remain the visual record.                                                       |
+| Action placement | Workflow card shows **all available transitions** (first primary, rest secondary); **Edit details** is an amber warning button in the Case Information header; **Cancel casefile** is a red danger action in its own zone, never among transitions. Menus close on Escape/outside.        |
+| Final direction  | **Design 05 / ADJors:** AASB Blue `#0d4e95` and AASB Green `#069349`, text ADJors header, AASB/Merit footer, New→Closed stage track, four collapsible case cards and unified tone/wide dialogs. Ported into `apps/web`; `design.md` is canonical.                                         |
 | Verification     | Rendered in the desktop and 390px mobile browser; mobile document rows stack actions below the name and the casefile table becomes one card per file; design detector leaves only the pinned Inter “overused-font” warning — no contrast, tiny-text, cramped-padding or side-tab findings |
 
-**Likely direction (2026-11-26, to confirm):** use the operational colour structure of **Design 02** as the base and
-take selected **Design 03** elements: the AASB corporate palette, full company logo, New→Closed stage track and case
-ribbon. No Vue page is ported until the mix is confirmed.
+**Final direction (2026-11-26):** use the operational colour structure of **Design 02** as the base and take selected
+**Design 03/05** elements: the ADJors text brand, AASB corporate palette, New→Closed stage track, case ribbon,
+collapsible detail cards and unified dialogs. It is ported into Vue; the static HTML remains the visual record and
+**`design.md` is the canonical specification**.
 
 **Brand sources:** `Resources/aasb-logo.svg` is the standalone mark used in the mockups; the new
 `Resources/aasb-logo.d0bf795f.png` is the full **Associated Adjusters Sdn Bhd (Co. No: 30757-A)** lockup for report and
@@ -311,8 +313,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Confirm the UI direction** (likely Design 02 base + Design 03 corporate elements), then port the chosen tokens,
-   ribbon, stage track and button hierarchy into the Vue pages. This is the next session's first task.
+1. **Build the next Phase 5 slice on the final ADJors shell** — comments/audit (Recent Activity), then
+   detail-search/export or queue stats/TAT; user management and reports follow. The UI direction is final and ported;
+   `design.md` is canonical.
 2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
    candidates. The 2,015 themselves are already decided — see §1.
 3. **First CI run** on the next push, then branch protection with that check required.

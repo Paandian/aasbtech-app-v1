@@ -11,16 +11,22 @@ withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: false });
       <div class="org">
         <img class="org-logo" :src="aasbLogo" alt="" />
         <span class="org-copy">
-          <span class="org-name">Associated Adjusters (AASB)</span>
+          <span class="org-name">Associated Adjusters Sdn Bhd</span>
           <span class="org-note">Licensed Loss Adjusters &amp; Investigators</span>
         </span>
       </div>
 
       <div class="build">
         <span>Built by</span>
-        <a class="build-link" href="https://www.merit.edu.my/tech" target="_blank" rel="noopener noreferrer">
+        <a
+          class="build-link"
+          href="https://www.merit.edu.my/tech"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Merit Techlab"
+        >
           <img class="build-logo" :src="meritLogo" alt="" />
-          <span>Merit Techlab</span>
+          <span>Techlab</span>
         </a>
       </div>
     </div>
@@ -108,7 +114,7 @@ withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: false });
 .build-logo {
   display: block;
   width: auto;
-  height: 14px;
+  height: 22px;
 }
 
 @media (max-width: 720px) {

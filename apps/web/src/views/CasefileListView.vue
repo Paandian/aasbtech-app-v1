@@ -8,6 +8,7 @@ import { listCasefiles, type CasefileFilters } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import AppShell from '../components/AppShell.vue';
 import StagePill from '../components/StagePill.vue';
+import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 
@@ -48,6 +49,9 @@ const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDesc?: b
 
 const filterMenu = ref<HTMLDetailsElement | null>(null);
 const sortMenu = ref<HTMLDetailsElement | null>(null);
+
+useDismissableDetails(filterMenu);
+useDismissableDetails(sortMenu);
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
 watch(searchInput, (value) => {
@@ -1029,10 +1033,6 @@ label.menu-item {
 .ref-link {
   color: var(--color-primary);
   text-decoration: none;
-}
-
-.ref-link:hover {
-  text-decoration: underline;
 }
 
 .ref-link::after {

@@ -21,6 +21,7 @@ import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
 import StagePill from '../components/StagePill.vue';
+import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { actionLabel } from '../lib/actions';
 import { useAuthStore } from '../stores/auth';
 import { formatBusinessDate, formatBytes, formatMoment, formatMoney, formatTimestamp, stageLabel } from '../lib/format';
@@ -143,6 +144,11 @@ function closeUpload(): void {
 function onUploadFile(event: Event): void {
   const input = event.target as HTMLInputElement;
   uploadFile.value = input.files?.[0] ?? null;
+  uploadError.value = null;
+}
+
+function onDropFile(event: DragEvent): void {
+  uploadFile.value = event.dataTransfer?.files?.[0] ?? null;
   uploadError.value = null;
 }
 
@@ -353,6 +359,9 @@ const additionalFacts = computed(() => {
 const queryClient = useQueryClient();
 const auth = useAuthStore();
 const editing = ref(false);
+const headMenu = ref<HTMLDetailsElement | null>(null);
+
+useDismissableDetails(headMenu);
 
 /** V3 allowed editing at every active stage, for the roles that hold `casefile.update`. */
 const canEdit = computed(() => {
@@ -377,12 +386,10 @@ const { data: transitions } = useQuery({
   enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
 });
 
-/** The workflow card carries the forward actions; cancelling lives in the danger zone at the bottom. */
+/** The workflow card shows every forward action; cancelling lives in the danger zone at the bottom. */
 const workflowTransitions = computed(() =>
   (transitions.value ?? []).filter((transition) => transition.action !== 'CANCEL'),
 );
-const primaryTransition = computed(() => workflowTransitions.value[0] ?? null);
-const moreTransitions = computed(() => workflowTransitions.value.slice(1));
 const cancelTransition = computed(
   () => (transitions.value ?? []).find((transition) => transition.action === 'CANCEL') ?? null,
 );
@@ -579,7 +586,7 @@ async function submitAction(): Promise<void> {
           </p>
         </div>
 
-        <details class="menu head-menu">
+        <details ref="headMenu" class="menu head-menu">
           <summary class="icon-btn" aria-label="More file actions">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="5" cy="12" r="1.2" />
@@ -699,34 +706,17 @@ async function submitAction(): Promise<void> {
               </div>
               <StagePill :code="detail.legacy_stage" />
             </div>
-            <div v-if="primaryTransition || moreTransitions.length" class="workflow-actions">
+            <div v-if="workflowTransitions.length > 0" class="workflow-actions">
               <button
-                v-if="primaryTransition"
-                class="btn btn-primary"
+                v-for="(transition, index) in workflowTransitions"
+                :key="transition.action"
+                class="btn"
+                :class="index === 0 ? 'btn-primary' : 'btn-secondary'"
                 type="button"
-                @click="openAction(primaryTransition)"
+                @click="openAction(transition)"
               >
-                {{ actionLabel(primaryTransition.action) }}
+                {{ actionLabel(transition.action) }}
               </button>
-              <details v-if="moreTransitions.length" class="menu">
-                <summary class="btn btn-secondary">
-                  More actions
-                  <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </summary>
-                <div class="menu-panel">
-                  <button
-                    v-for="transition in moreTransitions"
-                    :key="transition.action"
-                    class="menu-item"
-                    type="button"
-                    @click="openAction(transition)"
-                  >
-                    {{ actionLabel(transition.action) }}
-                  </button>
-                </div>
-              </details>
               <span class="workflow-note">Updated {{ formatTimestamp(detail.updated_at) }}</span>
             </div>
             <div class="workflow-foot">
@@ -734,7 +724,6 @@ async function submitAction(): Promise<void> {
                 >{{ assignments.length }} assignment{{ assignments.length === 1 ? '' : 's' }} ·
                 {{ detail.claim ? 'Claim captured' : 'No claim captured' }}</span
               >
-              <a href="#documents">View documents</a>
             </div>
           </section>
 
@@ -1132,7 +1121,7 @@ async function submitAction(): Promise<void> {
 
           <details class="card card--collapsible" open>
             <summary class="card-head">
-              <span class="card-head-title"><h2>File</h2></span>
+              <span class="card-head-title"><h2>File summary</h2></span>
               <span class="card-head-right">
                 <svg class="collapse-caret" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
@@ -1174,13 +1163,18 @@ async function submitAction(): Promise<void> {
 
       <CasefileEditDialog v-if="editing" :casefile="detail" @close="editing = false" @saved="onEdited" />
 
-      <AppDialog v-if="chosen" :title="actionLabel(chosen.action)" @close="closeAction">
+      <AppDialog
+        v-if="chosen"
+        :title="actionLabel(chosen.action)"
+        :tone="chosen.action === 'CANCEL' ? 'danger' : 'info'"
+        @close="closeAction"
+      >
         <p class="dialog-note">
           Moves the file to <strong>{{ chosen.to_phase }}</strong> / {{ chosen.to_state }}.
         </p>
 
-        <label v-if="needsBranch" class="dialog-field">
-          <span class="dialog-label">Branch</span>
+        <label v-if="needsBranch" class="field">
+          <span class="field-label">Branch</span>
           <select v-model="branchId" class="input">
             <option value="" disabled>Choose a branch</option>
             <option v-for="branch in branches ?? []" :key="branch.id" :value="branch.id">
@@ -1189,8 +1183,8 @@ async function submitAction(): Promise<void> {
           </select>
         </label>
 
-        <label v-if="needsAssignee" class="dialog-field">
-          <span class="dialog-label">{{
+        <label v-if="needsAssignee" class="field">
+          <span class="field-label">{{
             chosen.assigns_role === 'BRANCH' ? 'Assign to' : `Assign ${chosen.assigns_role?.toLowerCase()} to`
           }}</span>
           <select v-model="assigneeId" class="input">
@@ -1204,26 +1198,26 @@ async function submitAction(): Promise<void> {
           </span>
         </label>
 
-        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
-          <span class="dialog-label">Invoice number</span>
+        <label v-if="chosen.action === 'INVOICE'" class="field">
+          <span class="field-label">Invoice number</span>
           <input v-model="invoiceNo" class="input" type="text" autocomplete="off" />
         </label>
 
-        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
-          <span class="dialog-label">Invoice total</span>
+        <label v-if="chosen.action === 'INVOICE'" class="field">
+          <span class="field-label">Invoice total</span>
           <input v-model="invoiceTotal" class="input" type="text" inputmode="decimal" placeholder="1234.56" />
         </label>
 
-        <label v-if="chosen.action === 'INVOICE'" class="dialog-field">
-          <span class="dialog-label">Fee note (optional)</span>
+        <label v-if="chosen.action === 'INVOICE'" class="field">
+          <span class="field-label">Fee note (optional)</span>
           <textarea v-model="invoiceNote" class="input input-area" rows="2"></textarea>
         </label>
 
         <div v-if="chosen.action === 'COMPLETE_INVESTIGATION'" class="claim-block">
           <p class="dialog-note">Please enter your claim amounts (MYR). Use <strong>0.00</strong> if not applicable.</p>
           <div class="claim-grid">
-            <label v-for="field in CLAIM_FIELDS" :key="field.key" class="dialog-field">
-              <span class="dialog-label">{{ field.label }}</span>
+            <label v-for="field in CLAIM_FIELDS" :key="field.key" class="field">
+              <span class="field-label">{{ field.label }}</span>
               <input
                 v-model="claim[field.key]"
                 class="input"
@@ -1240,8 +1234,8 @@ async function submitAction(): Promise<void> {
           </p>
         </div>
 
-        <label v-if="chosen.requires_comment" class="dialog-field">
-          <span class="dialog-label">
+        <label v-if="chosen.requires_comment" class="field">
+          <span class="field-label">
             {{ chosen.action === 'CANCEL' ? 'Reason for cancelling' : 'Remark' }}
           </span>
           <textarea v-model="comment" class="input input-area" rows="3" required></textarea>
@@ -1254,7 +1248,8 @@ async function submitAction(): Promise<void> {
             Cancel
           </button>
           <button
-            class="btn btn-primary btn-sm"
+            class="btn btn-sm"
+            :class="chosen.action === 'CANCEL' ? 'btn-danger' : 'btn-primary'"
             type="button"
             :disabled="submitting || !canSubmit"
             @click="submitAction"
@@ -1264,26 +1259,32 @@ async function submitAction(): Promise<void> {
         </template>
       </AppDialog>
 
-      <AppDialog v-if="uploadSection" title="Upload document" @close="closeUpload">
+      <AppDialog v-if="uploadSection" title="Upload document" tone="success" @close="closeUpload">
         <p class="dialog-note">Section: {{ uploadSection ? sectionTitle(uploadSection) : '' }}</p>
-        <p class="dialog-note">PDF, Word, Excel, images, RTF or ZIP; maximum 25 MB.</p>
 
-        <label class="dialog-field">
-          <span class="dialog-label">Document type</span>
+        <label class="field">
+          <span class="field-label">Document type</span>
           <select v-model="uploadTypeId" class="input" :disabled="documentTypesPending">
             <option value="">Unknown</option>
             <option v-for="type in documentTypes ?? []" :key="type.id" :value="type.id">{{ type.name_en }}</option>
           </select>
         </label>
 
-        <label class="dialog-field">
-          <span class="dialog-label">File</span>
-          <input
-            class="input"
-            type="file"
-            accept=".pdf,.doc,.docm,.docx,.dot,.xls,.xlsx,.jpg,.jpeg,.jfif,.png,.bmp,.tif,.tiff,.gif,.rtf,.zip"
-            @change="onUploadFile"
-          />
+        <label class="field">
+          <span class="field-label">File</span>
+          <span class="file-drop" @dragover.prevent @drop.prevent="onDropFile">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" />
+            </svg>
+            <span><strong>Drop a file or choose one</strong></span>
+            <span class="hint">PDF, Word, Excel, image, RTF or ZIP · 25 MB maximum</span>
+            <input
+              class="file-input"
+              type="file"
+              accept=".pdf,.doc,.docm,.docx,.dot,.xls,.xlsx,.jpg,.jpeg,.jfif,.png,.bmp,.tif,.tiff,.gif,.rtf,.zip"
+              @change="onUploadFile"
+            />
+          </span>
         </label>
 
         <p v-if="uploadFile" class="dialog-hint">{{ uploadFile.name }} · {{ formatBytes(uploadFile.size) }}</p>
@@ -1304,7 +1305,7 @@ async function submitAction(): Promise<void> {
         </template>
       </AppDialog>
 
-      <AppDialog v-if="deleteTarget" title="Delete document" @close="closeDelete">
+      <AppDialog v-if="deleteTarget" title="Delete document" tone="danger" @close="closeDelete">
         <p class="dialog-note">
           Delete <strong>{{ deleteTarget.document_type_name ?? deleteTarget.original_name }}</strong>?
         </p>
@@ -1315,7 +1316,7 @@ async function submitAction(): Promise<void> {
           <button class="btn btn-secondary btn-sm" type="button" :disabled="deleting" @click="closeDelete">
             Cancel
           </button>
-          <button class="btn btn-primary btn-sm" type="button" :disabled="deleting" @click="confirmDelete">
+          <button class="btn btn-danger btn-sm" type="button" :disabled="deleting" @click="confirmDelete">
             {{ deleting ? 'Deleting…' : 'Delete' }}
           </button>
         </template>
@@ -2369,18 +2370,6 @@ async function submitAction(): Promise<void> {
   font-size: var(--text-ui);
 }
 
-.dialog-field {
-  display: grid;
-  gap: var(--space-6);
-}
-
-.dialog-label {
-  color: var(--color-ash-gray);
-  font-size: var(--text-label);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
 .input-area {
   height: auto;
   min-height: 76px;
@@ -2397,6 +2386,58 @@ async function submitAction(): Promise<void> {
 .dialog-hint {
   color: var(--color-ash-gray);
   font-size: var(--text-date);
+}
+
+.file-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 18px 14px;
+  border: 1px dashed #b9cfe6;
+  border-radius: 10px;
+  background: var(--color-mist-panel);
+  color: var(--color-graphite);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease-out),
+    background 140ms var(--ease-out);
+}
+
+.file-drop:hover {
+  border-color: var(--color-primary);
+  background: var(--color-info-wash);
+}
+
+.file-drop svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.file-drop strong {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+}
+
+.file-drop .hint {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .claim-block {

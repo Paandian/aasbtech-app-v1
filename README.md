@@ -10,20 +10,21 @@ first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3
 casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file volume (193,569
 size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen rows. Phase 5
 already has casefile list/detail/edit, document download/upload/delete, the 20 workflow actions and claim capture at
-complete investigation. The UI/UX mockups are built in `HTML/` (component library, Design 01/02 and the Design 03
-corporate combo); the likely direction is Design 02's structure with selected Design 03 elements, to be confirmed
-before the Vue port. Remaining: that port, user management, comments/audit, monthly claims and reports, staging/UAT,
-feature parity and owner review of 2,015 orphan files; the 45 missing files are accepted broken links. Deployment and
+complete investigation. The final UI direction is the ADJors corporate shell (Design-05: Design-03 hero + Design-02
+body), now ported into Vue with the shared header/footer, sortable queue, collapsible casefile cards and unified dialogs.
+**`design.md` is the canonical design system.** Remaining: user management, comments/audit (Recent Activity),
+detail-search/export, queue stats/TAT, monthly claims and reports, staging/UAT, feature parity and owner review of
+2,015 orphan files; the 45 missing files are accepted broken links. Deployment and
 cutover are documented in `docs/deployment.md` and **`docs/migration-plan.md`**; implementation state and known gaps:
 **`docs/progress.md`**.
 
-|                         |                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                                                        |
-| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here                                 |
-| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                                                            |
-| Next task               | Confirm the UI direction, port it to Vue, then Phase 5 — upload confirmation, users, comments/audit, claims, reports |
-| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker                                       |
+|                         |                                                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec (external, pinned) | `docs/README.md` → `Paandian/srs` @ `ae59511`                                                                                                            |
+| V3 backend              | `D:\GitHub\aasbtech-v3\do-backend-v3` — read-only evidence, never modified from here                                                                     |
+| V3 client               | `D:\GitHub\aasbtech-v3\do-client-v3` — read-only evidence                                                                                                |
+| Next task               | Build the next Phase 5 slice on the final ADJors shell — comments/audit (Recent Activity), detail-search/export, queue stats/TAT, then users and reports |
+| Local environment       | `docs/dev-environment.md` — Docker MySQL 8, or portable MySQL 8 without Docker                                                                           |
 
 ## Stack
 
@@ -106,8 +107,8 @@ The API, the worker and the web client are separate processes: `pnpm --filter @a
 `/readyz` to 8080. `worker:once` processes one outbox batch and exits — useful for a manual check. In production PM2
 runs the API and worker (P3-15) and Nginx serves the built SPA.
 
-`apps/web` builds with `vue-tsc --noEmit` and then Vite. The design language is `Resources/interfere-design-md-full.md`;
-the app uses custom CSS tokens, no UI framework.
+`apps/web` builds with `vue-tsc --noEmit` and then Vite. The final design system is **`design.md`**; the original design
+reference is `Resources/interfere-design-md-full.md`. The app uses custom CSS tokens, no UI framework.
 
 CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests: Node 22 via `.nvmrc`, pnpm via corepack,
 a `mysql:8.0` service, then migrations, seed, `db:check`, typecheck, lint, format, both test suites, build, and

@@ -1,12 +1,11 @@
 # UI/UX redesign — working notes
 
 **Status:** document upload/delete is functionally complete (V3 parity; the upload confirmation is a deferred V4
-enhancement). The static mockups and the design system are built; **no Vue pages are touched** until the direction is
-confirmed. **Design-03 is the candidate:** `HTML/Design-03-Login.html`, `HTML/Design-03-Casefile.html`,
-`HTML/Design-03-Casefile-Detail.html`. Start at `HTML/index.html`. Design 03 takes the corporate AASB Blue `#0d4e95`
-and AASB Green `#069349` from the supplied logo, adds a New→Closed stage track (Closed in green) and replaces the
-metadata bar with a case ribbon of labelled icon tiles. Design 01 and 02 stay for comparison; only the chosen
-direction is ported.
+enhancement). The final design is **Design 05 / ADJors**, ported into Vue; **the canonical specification is
+`design.md` at the repository root**. This file is the historical working brief; where it differs, `design.md` wins.
+The static mockups are the visual record: `HTML/Design-05/Design-05-Casefile.html` and
+`HTML/Design-05/Design-05-Casefile-Detail.html`; `HTML/index.html` links the history. Design 01 and 02 stay for
+comparison only.
 
 **Likely final direction (to confirm):** the operational colour structure of **Design 02** as the base, with selected
 **Design 03** elements — the AASB corporate palette, full company logo, New→Closed stage track and case ribbon. No Vue

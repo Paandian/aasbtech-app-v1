@@ -1,287 +1,450 @@
-# AASB Online Reporting — design system
+# ADJors — final design system
 
-**Surface:** authenticated case-management application (Operate mode).
-**Source:** adapted from `Resources/interfere-design-md-full.md`. The quiet Paper / Hairline / Mist foundation, Inter
-scale, 8px key buttons and 12px cards are kept. The marketing page's aurora hero and 56px display are not used inside
-the app; colour is carried by **actions, status pills, card headers and data**, not the page background.
+**Status:** final. The Design-05 direction is ported into `apps/web`; this file is the single source of truth for every
+page and component from here on. The static files in `HTML/` are the visual record, not a second specification.
 
-**Status:** working system for the static mockups in `HTML/`. The Vue pages are not touched until a direction is chosen.
-
----
-
-## 1. Product truth
-
-|                              |                                                                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Product                      | AASB Online Reporting System: bodily-injury and general-insurance loss adjusting                                     |
-| Users                        | Adjusters, editors, clerks, branch managers, managers, administrators; office daylight, long sessions, dense records |
-| Core object                  | A casefile in an 18-stage workflow, with documents, an investigation claim, assignments and an audit history         |
-| Primary task on this surface | Find the next action, understand the file, upload or download evidence, record a decision                            |
-| Success                      | A user can answer “what is this file, what happens next, who holds it” in seconds and act without hunting            |
-| Constraint                   | Financial and legal records; destructive actions must be unmistakable and separated                                  |
-
-The interface should feel like a well-made internal tool: calm, exact, dense enough for staff who use it all day.
+**Last updated:** 2026-11-26
+**Product:** ADJors — Adjusters Online Reporting System
+**Deployed for:** Associated Adjusters Sdn Bhd (AASB), a Malaysian licensed loss adjuster and investigator
+**Built by:** Merit Techlab, a Merit Skills Academy Sdn Bhd company — <https://www.merit.edu.my/tech>
 
 ---
 
-**Accessibility adaptation.** The reference's Ash Gray `#888` and Fog Gray `#bbb` are below AA for small text. AASB uses
-`#6b6b6b` and `#767676`, and raises the label ramp from 10px to 12px. Inter remains pinned by the reference; it is the
-product's workhorse face, not a decorative choice.
+## 1. Brand and shell
 
-## 2. Visual principles
+### Product name
 
-1. **Paper first.** The page is white. Hierarchy comes from hairlines, 2.4% grey slabs and type, not from tinted
-   backgrounds or glow.
-2. **Colour does a job.** Blue = primary action / current state. Amber = caution or pending. Tomato = destructive or
-   error. Green = complete / healthy. Never use colour as decoration.
-3. **One obvious next action.** The current workflow action is a filled button. Everything else is secondary or in a
-   menu.
-4. **Risk has its own place.** Edit is a warning action in the case-details toolbar. Cancel is a danger action in a
-   danger zone. Neither sits among the transition buttons.
-5. **Familiar controls, precise details.** Standard buttons, selects, tables and dialogs. Craft lives in spacing,
-   wording and state coverage, not novelty.
+The header carries the **text wordmark only**:
+
+- `ADJ` in Ink, `ors` in AASB Green — no logo mark.
+- Tagline underneath: **Adjusters Online Reporting System**.
+- AASB is the firm using the workspace, not the product name. It belongs in the footer.
+
+### Shell
+
+`AppShell` composes the product frame:
+
+```text
+AppShell
+├─ AppHeader      ProductBrand · nav (config) · account / role / sign out
+├─ SideNav slot   optional two-column section navigation
+├─ page slot
+└─ AppFooter      AASB bottom-left · Merit Techlab bottom-right
+```
+
+- `AppHeader.vue` owns the global destinations. Reports/Admin become config entries when their routes exist.
+- `SideNav.vue` is the contextual menu for a section with sub-pages. The admin dashboard (Users, Reference data,
+  Settings, Jobs) uses it through `AppShell`'s `sidenav` slot; the shell does not need another layout.
+- `AppFooter.vue` is shared by the app and the auth pages (`narrow` on auth).
+
+### Footer — exact copy
+
+Left, with the AASB logo at 24px:
+
+> **Associated Adjusters Sdn Bhd**
+> Licensed Loss Adjusters & Investigators
+
+Right, with the Merit logo at 22px and the link to `merit.edu.my/tech`:
+
+> Built by [Merit logo] **Techlab**
+
+The Merit logo already carries the word “Merit”, so the footer says **Techlab**, never “Merit Techlab”. Do not add the
+parent-company line back to the footer.
+
+### Sign-in
+
+Keep the existing Vue auth layout. It uses the same text brand and the same AASB/Merit footer; the product sign-in is
+not the Design-05 mockup login. AASB remains the tenant; ADJors is the product.
 
 ---
 
-### Corporate direction (Design 03 — candidate)
+## 2. Principles
 
-The supplied AASB logo establishes the brand palette: **AASB Blue `#0D4E95`** and **AASB Green `#069349`**. Design 03
-keeps the quiet Paper/hairline foundation but uses these two as the only brand colours:
+1. **Paper first.** The page is white. Use hairlines, Mist strips and type for hierarchy; colour carries action, state,
+   risk and brand.
+2. **One filled primary in the workflow.** The first available transition is primary; all other safe transitions are
+   secondary and visible. Do not hide transitions behind “More actions”.
+3. **Edit is a warning, Cancel is a danger.** Edit sits in the Case Information card header. Cancel lives in the danger
+   zone at the bottom; never among the transition buttons.
+4. **Menus are temporary.** Every menu closes on Escape and on a pointer-down outside it. Collapsible cards are content,
+   not menus, and stay as the user left them.
+5. **The row is the link.** The AASB reference is not underlined on hover; the row background and left accent show the
+   target.
+6. **One documents entry point.** The case ribbon’s “Open documents” is the only documents link on the detail.
+7. **No invented data.** Do not fake TAT counts, activity, exports or statistics. Mark features pending instead.
 
-- Blue: primary action, current/info stage, branch and document icon tiles.
-- Green: success, genuine/clear states, **Closed**, and the final close action. `#069349` is the brand dot; text and
-  button fills use **AASB Green Ink `#057a3c`** so white labels and green-on-wash labels clear AA.
-- Amber and tomato stay semantic warnings/dangers, not brand colours.
-
-The case progression is a horizontal track:
-
-`New → Investigation → Editing → Approval → Formatting → Invoicing → Dispatch → Closed`
-
-Completed steps carry their own stage colour; the current step is filled and ringed; the final **Closed** dot and label
-are green. A stage-aware primary button uses the same colour as the stage it moves into. The **Close casefile** action
-must be green, not neutral.
-
-Stage colours, in order: New `#64748b`, Investigation `#0d4e95`, Editing `#4f46e5`, Approval `#b45309`, Formatting
-`#0f766e`, Invoicing `#0369a1`, Dispatch `#0d4e95`, Closed `#057a3c` (dot `#069349`).
-
-**Direction status (2026-11-26):** Design 03 is the candidate, but the likely final direction is the operational colour
-structure of Design 02 with selected Design 03 elements — corporate AASB palette, full company logo, New→Closed stage
-track and case ribbon. Confirm before porting into Vue.
-
-**Brand assets:** `Resources/aasb-logo.svg` is the standalone mark used in the mockups.
-`Resources/aasb-logo.d0bf795f.png` is the full **Associated Adjusters Sdn Bhd (Co. No: 30757-A)** lockup
-(2008×591) for headers, reports and print; do not stretch or recolour either mark.
+---
 
 ## 3. Tokens
 
 ### Colour
 
-| Name              | Value     | Token                         | Use                                                              |
-| ----------------- | --------- | ----------------------------- | ---------------------------------------------------------------- |
-| Paper             | `#ffffff` | `--color-paper`               | Page, cards, white keys                                          |
-| Ink               | `#202020` | `--color-ink`                 | Headings, values, button labels                                  |
-| Graphite          | `#646464` | `--color-graphite`            | Secondary text, labels, nav                                      |
-| Ash Gray          | `#6b6b6b` | `--color-ash-gray`            | Metadata, timestamps, hints (darkened from the reference for AA) |
-| Carbon Black      | `#0d0d0d` | `--color-carbon-black`        | Primary button in variant A                                      |
-| Mist Panel        | `#f9f9f9` | `--color-mist-panel`          | Summary strips, empty states, icon tiles                         |
-| Chip Gray         | `#f1f1f1` | `--color-chip-gray`           | Neutral pills, hover fills                                       |
-| Hairline          | `#f0f0f0` | `--color-hairline`            | 1px borders and dividers                                         |
-| Signal Blue       | `#0588f0` | `--color-signal-blue`         | Current stage, info states, stage pills                          |
-| Action Blue       | `#0369a1` | `--color-primary` (variant B) | Primary action in variant B; white label clears AA               |
-| AASB Blue         | `#0d4e95` | `--color-primary` (variant C) | Corporate primary action, branch/document icon tiles             |
-| AASB Green        | `#069349` | `--color-accent` (variant C)  | Brand dot, Closed marker, success accents                        |
-| AASB Green Ink    | `#057a3c` | `--color-success` (variant C) | Genuine/Closed text, the final green close button (AA on white)  |
-| Signal Wash       | `#e6f4fe` | `--color-signal-wash`         | Info pills, tinted card headers                                  |
-| Patch Green       | `#30a46c` | `--color-patch-green`         | Success accents                                                  |
-| Success Wash      | `#edf8f2` | `--color-success-wash`        | Success pills and cards                                          |
-| Regression Tomato | `#e54d2e` | `--color-regression-tomato`   | Error, destructive accent                                        |
-| Danger Wash       | `#fdf1ee` | `--color-danger-wash`         | Danger zone, destructive confirmation                            |
-| Amber             | `#b45309` | `--color-warning`             | Warning text and icon                                            |
-| Amber Wash        | `#fff8ed` | `--color-warning-wash`        | Warning buttons and pending cards                                |
-| Fog Gray          | `#767676` | `--color-fog-gray`            | Placeholder and non-essential metadata (darkened for AA)         |
-| Pressed Gray      | `#eaeaea` | `--color-pressed-gray`        | Selected segment/row                                             |
+| Name            | Value     | Token                    | Use                                              |
+| --------------- | --------- | ------------------------ | ------------------------------------------------ |
+| Paper           | `#ffffff` | `--color-paper`          | Page, cards, dialogs                             |
+| Ink             | `#202020` | `--color-ink`            | Headings, values, button labels                  |
+| Graphite        | `#646464` | `--color-graphite`       | Secondary text, nav, helper copy                 |
+| Ash Gray        | `#6b6b6b` | `--color-ash-gray`       | Metadata, timestamps, labels (AA-adjusted)       |
+| Mist Panel      | `#f9f9f9` | `--color-mist-panel`     | Toolbars, dialog footers, empty states           |
+| Chip Gray       | `#f1f1f1` | `--color-chip-gray`      | Neutral pills, segmented tabs                    |
+| Hairline        | `#f0f0f0` | `--color-hairline`       | 1px borders and dividers                         |
+| AASB Blue       | `#0d4e95` | `--color-primary`        | Primary action, links, current state, icon tiles |
+| AASB Blue hover | `#0a3f7a` | `--color-primary-hover`  | Primary hover                                    |
+| AASB Green      | `#069349` | `--color-accent`         | Brand dot, Closed marker, success accents        |
+| Green Ink       | `#057a3c` | `--color-success`        | Success/Closed text and buttons                  |
+| Info wash       | `#eaf1fa` | `--color-info-wash`      | Info pills, tinted card and dialog headers       |
+| Success wash    | `#e8f6ee` | `--color-success-wash`   | Success pills, Documents header, upload dialog   |
+| Amber           | `#b45309` | `--color-warning`        | Warning/pending text                             |
+| Amber strong    | `#92400e` | `--color-warning-strong` | Warning text on wash                             |
+| Amber wash      | `#fff8ed` | `--color-warning-wash`   | Edit button, pending cards, edit dialog header   |
+| Danger          | `#b42318` | `--color-danger`         | Destructive text, delete/cancel buttons          |
+| Danger strong   | `#912018` | `--color-danger-strong`  | Danger dialog title                              |
+| Danger wash     | `#fdf1ee` | `--color-danger-wash`    | Danger zone, cancel/delete dialog header         |
+| Fog Gray        | `#767676` | `--color-fog-gray`       | Placeholder and non-essential metadata           |
+| Focus ring      | —         | `--focus-ring`           | `rgba(13, 78, 149, 0.35)`                        |
 
-**Semantic aliases:** `--color-primary`, `--color-warning`, `--color-warning-strong`, `--color-danger`,
-`--color-danger-strong`, `--color-success`, `--color-info`, and their wash variants. Variant B remaps
-`--color-primary` to Action Blue `#0369a1`; Signal Blue stays the info/stage accent. Variant C (Design 03) uses AASB
-Blue `#0d4e95` as primary and AASB Green `#069349` as accent/success.
+Semantic aliases (`--color-info`, `--color-success`, `--color-warning`, `--color-danger`) point at the values above.
+Never use brand colour as decoration; it must mean action or state.
 
 ### Type
 
-| Role                   | Size / weight                | Token               |
-| ---------------------- | ---------------------------- | ------------------- |
-| Page title             | 28px / 500, -0.28px          | `--text-heading`    |
-| Section/workflow title | 18px / 500, -0.2px           | local               |
-| Card title             | 15px / 500                   | `--text-card-title` |
-| UI body                | 13px / 400, 1.54             | `--text-ui`         |
-| Button / nav           | 13px / 500 or 450            | `--text-nav`        |
-| Small data             | 12px / 400–500               | `--text-date`       |
-| Label                  | 12px / 500, 0.5px, uppercase | `--text-label`      |
-| Code / reference       | 12px mono                    | `--text-code`       |
+| Role              | Size / weight                | Token / note        |
+| ----------------- | ---------------------------- | ------------------- |
+| Page title        | 28px / 500, -0.28px          | `--text-heading`    |
+| Workflow title    | 18px / 500, -0.2px           | local               |
+| Card title        | 15px / 500                   | `--text-card-title` |
+| UI body           | 13px / 400, 1.54             | `--text-ui`         |
+| Button / nav      | 13px / 500 or 450            | `--text-nav`        |
+| Small data        | 12px / 400–500               | `--text-date`       |
+| Field label       | 10px / 500, 0.5px, uppercase | `--text-label`      |
+| Reference / money | 12px mono                    | `--font-mono`       |
 
-Family: **Inter** for everything; **JetBrains Mono** for references and amounts. The serif is reserved for the brand
-wordmark, echoing the source's Heldane voice.
+Inter for everything; mono for references, dates in tables and amounts. No serif in the app.
 
 ### Space, shape, elevation
 
-- Base unit 4px. Common gaps: 6, 8, 10, 12, 16, 20, 24, 32.
-- Buttons 8px radius, 32px height; small 28px; extra-small 24px.
-- Inputs 8px radius, 34px height.
-- Cards 12px radius. Panels 16px. Pills 9999px. Keyboard hints 4px.
-- Cards use a 1px hairline, no drop shadow. Buttons and small keys use the Hairline Lift shadow. Never stack the two.
-- Page max 1244px. Topbar 64px. Content grid `minmax(0, 1fr) 320px`, 24px gap.
+- 4px base unit; common gaps 6, 8, 10, 12, 16, 24, 32.
+- Buttons 8px radius, 34px normal / 30px small / 26px extra-small.
+- Inputs 8px radius, 40px (34px in the list toolbar).
+- Cards 12px radius, 20px padding. Panels 12px. Pills 9999px.
+- Cards use a 1px hairline, no drop shadow. Buttons use Hairline Lift. Dialogs use the product-window shadow.
+- Page max 1244px; 48px gutters (32px under 640px). Topbar 64px.
+- Detail grid `minmax(0, 1fr) 320px`, 24px gap; collapses at 1050px.
 
 ### Motion
 
-150–200ms, `cubic-bezier(0.22, 1, 0.36, 1)`, on background, border, colour and transform. No page-load choreography;
-state feedback only.
+150–200ms, `cubic-bezier(0.22, 1, 0.36, 1)`, on background, border, colour and transform. No page-load choreography.
+Respect `prefers-reduced-motion`.
 
 ---
 
-## 4. Components
+## 4. Pages
 
-### Buttons — hierarchy is the rule
+### 4.1 Casefiles Home
 
-| Variant      | Look                                                                            | Use                                         |
-| ------------ | ------------------------------------------------------------------------------- | ------------------------------------------- |
-| Primary      | Carbon Black fill (variant A) or Action Blue `#0369a1` (variant B), Paper label | The one next workflow action                |
-| Secondary    | White key, Hairline Lift, Ink label                                             | Other safe actions, Cancel in a dialog      |
-| Ghost        | Transparent, Graphite label                                                     | Tertiary actions, row actions               |
-| Warning      | Amber wash, amber border, amber-strong label                                    | **Edit details**, caution that changes data |
-| Danger       | White with tomato border/text                                                   | **Cancel casefile** trigger                 |
-| Danger solid | Tomato fill, white label                                                        | Final delete/cancel inside a confirmation   |
-| Link danger  | Text-only tomato                                                                | Document delete in a row                    |
-| Disabled     | 44% opacity, no pointer                                                         | Unavailable action                          |
-| Loading      | Label + inline spinner, disabled                                                | Request in flight                           |
+Composition, top to bottom:
 
-Button labels are verbs in sentence case: “Assign clerk”, “Edit details”, “Cancel casefile”, “Upload document”. No
-“Submit” when a specific verb is available.
+1. Breadcrumb.
+2. Page head: “Working queue” / “Archive” pill, total in scope, **Casefiles** title, one-sentence description,
+   `New casefile` (disabled until the create slice).
+3. **Queue summary — approved, pending data** (see §7).
+4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
+5. Table card and pager.
+6. Footer.
 
-### Workflow action bar
+Table columns (7):
 
-A single card, not a row of anonymous hairline buttons.
+| Column            | Sort keys             | Cell                                   |
+| ----------------- | --------------------- | -------------------------------------- |
+| Reference         | reference, department | AASB reference + flag dot              |
+| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)          |
+| Insurer / branch  | insurer, branch       | Insurer name + branch name             |
+| Stage             | stage                 | `StagePill` (short label)              |
+| Adjuster          | adjuster              | Active adjuster username/full name     |
+| Received          | received              | `DD/MM/YYYY`                           |
+| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover) |
 
-- Header: “Workflow”, current phase/state pill, one sentence of context.
-- One **primary** button for the recommended action (e.g. “Assign clerk”).
-- A **More actions** disclosure for the other safe transitions (e.g. transfer, history).
-- A quiet line: “Cancel casefile is in the danger zone below.”
-- Footer: last event and a link to history.
+- Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
+- **No hover underline on the reference.** Hover uses the row wash and the 3px blue left accent.
+- All sort keys are server-side (`sort` query parameter); default `-updated`. Stage and adjuster are computed sorts;
+  the server appends `id` as a stable tiebreaker.
+- Below 720px the table becomes one card per file; the toolbar’s Sort menu is the mobile sort path. Card order:
+  reference, insured/vehicle, insurer/branch, stage, then Adjuster / Received / Updated.
+- The pager carries rows-per-page (25/50/100), first/previous/next/last and “Page X of Y”.
+- The reference/department and insured/vehicle and insurer/branch headers expose two sort keys each, separated by a
+  hairline.
 
-Do not put Edit or Cancel in this row. Do not show every action at equal weight.
+### 4.2 Casefile detail
 
-### Case details toolbar
+Composition:
 
-The **Edit details** warning button sits in the case-details card header, not in the workflow. It opens a dialog or
-inline editor. The card remains the place where facts are corrected.
+1. Breadcrumb.
+2. Page head: stage pill(s), flagged pill, reference, title (insured + vehicle), subtitle (department / classification /
+   insurer). The “…” menu holds Edit and Cancel; it closes on Escape/outside.
+3. Case ribbon: branch, handler (initials), received, loss date/place, document count; **Open documents**.
+4. Case progression: New → Investigation → Editing → Approval → Formatting → Invoicing → Dispatch → Closed. Closed is
+   green; cancelled files show the cancelled line instead of the track.
+5. Layout:
+   - Main: Workflow card; Case Information; Insured Details; Insured Driver Details; Insurer Details; Additional
+     details (when populated); Documents; Investigation claim.
+   - Rail: Assignments; **File summary**; Recent Activity is reserved for the audit phase.
+6. Danger zone: Cancel casefile, with a reason and a final danger confirmation.
+7. Dialogs.
 
-### Danger zone
+The four detail cards use two-column facts on desktop and one column below 720px. NRIC values are never shown; use
+“On file” / “Not on file” until the decrypt permission lands.
 
-A tomato-washed card at the bottom of the rail (variant A) or full-width below the grid (variant B):
+**Workflow card.** Show every available forward transition as a button in one row: the first is `btn-primary`, the rest
+are `btn-secondary`. Do not add a “More actions” disclosure for transitions. Cancel is not in this row. The footer
+quietly states assignment count and claim-captured state.
 
-- “Cancel casefile” heading.
-- One sentence on the consequence and that the file remains in the archive.
-- A **danger outline** button. The confirmation dialog requires a reason (V3 behaviour) and uses a final
-  **danger-solid** button.
+**Documents.** One entry point: the ribbon’s **Open documents**. Do not add a second “View documents” link in the
+workflow footer. The Documents card is collapsible and keeps its tinted green header, four groups and role-gated
+upload/download/delete.
 
-### Status pills
+**File summary.** Created, last updated and document count. Recent Activity will sit beside it when the audit-log view
+exists (per-casefile event feed, last N, “View All” for admins).
 
-22px tall, 12px/500, a 5px dot for state. Use: current phase (blue/pending), genuine (green), fraud (tomato), file
-unavailable (neutral), overdue (amber). Stage pills use the phase colour; never colour the whole row.
+### 4.3 Detail-Search (pending)
+
+The V3-style Detail-Search/Advanced Search page is where **Export** lives. Do not add Export to Casefiles Home. It will
+reuse the table, pills, filters and export action from this system.
+
+### 4.4 Admin (pending)
+
+The admin dashboard uses `SideNav` for Users, Reference data, Settings and Jobs. The top nav only carries the section;
+the side nav carries sub-pages. The admin and super-admin dashboards are deferred V4 owner requests.
+
+### 4.5 Audit / Recent Activity (pending)
+
+Recent Activity is backed by `casefile_event` / audit logs. On a casefile, show a reasonable number of latest actions
+for that file only, with **View All** for admins. Do not invent activity before this exists; the File summary remains.
+
+---
+
+## 5. Components
+
+### Buttons
+
+| Variant      | Look                                 | Use                                           |
+| ------------ | ------------------------------------ | --------------------------------------------- |
+| Primary      | AASB Blue fill, Paper label          | The one next workflow action / dialog confirm |
+| Secondary    | White key, Hairline Lift             | Other safe actions, dialog cancel             |
+| Ghost        | Transparent, Graphite label          | Tertiary/row actions                          |
+| Warning      | Amber wash, amber border, amber text | Edit details                                  |
+| Danger       | Paper with danger border/text        | Cancel trigger in the danger zone             |
+| Danger solid | Danger fill, Paper label             | Final cancel/delete confirm                   |
+| Link danger  | Text-only danger                     | Document delete in a row                      |
+| Disabled     | 50% opacity, no pointer              | Unavailable action                            |
+
+One filled primary per area. Labels are sentence-case verbs.
+
+### Menus
+
+A menu is a `<details>` disclosure with a summary/button and a white panel. Every menu closes on **Escape** and
+**pointer-down outside**; use `apps/web/src/composables/useDismissableDetails.ts`. Multi-select popovers (stage filter)
+stay open while the user checks options, then close on the same rule. Collapsible cards are not menus and keep state.
+The current menus are the stage filter, the Sort menu and the detail “…” menu.
+
+### Pills and stage pills
+
+22px tall, 11px/500, 5px state dot. `StagePill.vue` owns the workflow palette:
+
+- New/pending/branch: neutral.
+- Investigation/formatting/dispatch: blue.
+- Editing: violet.
+- Approval/hold: amber.
+- Invoicing/closed: green.
+- Cancelled: neutral.
+
+Status pills use info/warning/success/danger/neutral washes. Never colour a whole row.
 
 ### Cards
 
-- White, 1px hairline, 12px radius, 20px padding.
-- Title 15px/500, optional action on the right.
-- Variant B may tint only the card header (4–5% wash) and add a 2px accent; the body stays Paper.
-- Cards should not float on shadows; the page is flat by design.
+White, 1px hairline, 12px radius, 20px padding. Title 15px/500. Tinted headers only for the operational cards:
+Documents green, Claim amber, Assignments violet, the four detail cards blue, Additional details blue. The body stays
+Paper. Cards do not float on shadows.
+
+**Collapsible cards** are `<details open>` with `<summary class="card-head">`; the header row is the control. The
+caret points down open, right closed. Actions inside a summary must call `@click.stop.prevent` so they do not toggle
+the card. Cards are expanded by default unless a page explicitly decides otherwise.
+
+### Facts
+
+Two-column label/value rows on desktop; one column at 720px. Label Ash, value Ink, hairline between rows. Long values
+wrap; the wide modifier puts the value after the label and left-aligns it.
+
+### Case ribbon
+
+White card with a 2px blue→green top accent; branch, handler, received, loss, document count; one `Open documents`
+button. Collapses to a column on mobile.
+
+### Stage track
+
+Eight live phases. Completed steps carry the stage colour, the current step is filled and ringed, Closed is green.
+Approval/hold is amber; Editing is violet; Formatting is teal; Invoicing is blue; Dispatch is blue. Cancelled files
+show a quiet red line instead of the track.
+
+### Dialogs — one shell
+
+**Every dialog uses `AppDialog.vue`** (the Edit casefile dialog already does).
+
+- Header: tinted wash by intent, a tone dot and the title; close button.
+  - `info` — blue wash (transitions).
+  - `warning` — amber wash (Edit casefile).
+  - `success` — green wash (Upload document).
+  - `danger` — red wash (Cancel, Delete).
+- Body: Paper, 20px padding, 14px gap, scrolls inside the panel.
+- Footer: Mist strip, hairline top, right-aligned Cancel + confirm.
+- Width: 520px default; `wide` 700px for the two-column Edit form.
+- Destructive confirms use `btn-danger`, never primary.
+- Form fields use the same `.field` / `.field-label` / `.input` vocabulary as the page.
+- Upload uses the dashed `.file-drop` zone with the format/size hint; the native picker is an invisible overlay.
+
+The screenshot of the old Edit dialog (plain header, no body rhythm) is superseded by this shell. Do not build a
+one-off dialog again.
 
 ### Forms
 
-- Labels above fields, 12px uppercase.
-- 34px inputs with a visible border (not only a shadow); focus is a 3px blue ring.
-- Error text in tomato below the field; `aria-invalid` on the control.
-- File input: a dashed Mist drop zone with the chosen name, size, allowed formats and 25 MB limit.
-- Every control has default, hover, focus, disabled, error and loading states.
+Labels above fields; 40px inputs (34px in dense toolbars); visible border; blue focus ring; error text below; file drop
+for uploads; every state covered. Do not rely on placeholder text as the label.
 
 ### Documents
 
-- Four groups in V3 order: Initial, Adjuster Report, Editor's Report, Final Report.
-- Group header: title + **Upload** secondary button (only for roles/sections that may upload).
-- Row: type icon, document type name (filename on hover), size · date, Download, and Delete (admin/manager only,
-  text-danger or overflow).
-- Empty state: a quiet line and the upload affordance; not a large illustration.
-- Missing bytes: “File unavailable” with a tooltip pointing to decision 28.
+Four groups: Initial, Adjuster Report, Editor's Report, Final Report. Group header + Upload (permission-gated). Row:
+icon, type name, size · date, Download, Delete (admin/manager). Empty states are quiet lines. Missing bytes say
+“File unavailable”.
 
 ### Investigation claim
 
-- Two-column label/amount list for the eight components, total in mono at the bottom.
-- A quiet “Captured 27/11/2026 by wp.adjuster” line.
-- On completion, the capture dialog groups the eight fields, shows 0.00 as acceptable, and confirms an all-zero
-  submission.
+Two-column label/amount list, total in mono, Captured/Not captured pill. The complete-investigation dialog groups the
+eight amounts and confirms an all-zero submission.
 
-### Timeline and activity
+### Assignments, activity and danger
 
-Assignments use a 7px dot, role label, person, timestamp, and “active” in green or “ended” in grey. Activity uses the
-same rhythm with event text and a mono timestamp. Do not use heavy vertical lines.
-
-### Dialog
-
-White, 16px radius, 20px padding; header with title and close; body with the fields; footer with a secondary Cancel
-and a primary/danger confirm. Destructive dialogs require explicit wording and never default to the dangerous action.
+Assignments use a 7px dot, role label, person, timestamp and green “active”/grey “ended”. Recent Activity uses the same
+rhythm once the audit feed exists. The danger zone is a red-washed full-width strip below the detail grid with a reason
+and a final danger confirmation.
 
 ---
 
-## 5. Casefile detail composition
+## 6. Data and API mapping
 
-1. **Topbar** — brand, primary nav, notification bell, user.
-2. **Breadcrumb** — Casefiles / reference.
-3. **Page head** — stage pills, reference, title (insured/claim), subtitle (department, classification, insurer).
-4. **Summary strip** — vehicle, branch, handler, received, loss date, document count.
-5. **Workflow card** — the next action, primary + More actions; no Edit or Cancel.
-6. **Main column** — Case details (with Edit details warning), Documents, Investigation claim.
-7. **Rail** — Assignments, Activity, Danger zone (Cancel casefile).
-8. **Footer** — timezone/storage note.
+### Sort keys
 
-Variant B keeps this order but moves the danger zone below the grid and tints card headers; the information and action
-hierarchy do not change.
+| UI key     | Server mapping                                           |
+| ---------- | -------------------------------------------------------- |
+| reference  | department name → classification code → id (composite)   |
+| department | `department.name`                                        |
+| insured    | `insured_name`                                           |
+| vehicle    | `vehicle_no`                                             |
+| insurer    | `insurer.name`                                           |
+| branch     | `branch.name`                                            |
+| stage      | legacy-stage rank from `phase` + `work_state` (computed) |
+| adjuster   | active `ADJUSTER` assignment name (computed)             |
+| received   | `received_at`                                            |
+| updated    | `updated_at`                                             |
 
----
+Default `-updated`. Always append `id` as a tiebreaker so pagination cannot repeat or skip a row. Computed sorts rank
+the in-scope ids and fetch only the requested page; if the archive ever makes that expensive, denormalise the key.
 
-## 6. Do / Don't
+### Detail facts
 
-**Do**
-
-- Keep the page Paper white; use Mist only for contained strips and empty states.
-- Give the next action the only filled button in the workflow.
-- Put Edit in the case-details header with an amber treatment.
-- Put Cancel in the danger zone; require a reason.
-- Use status pills and card-header washes for colour.
-- Use 13px UI text, 15px card titles, 28px page titles, mono for references and money.
-- Use familiar controls and cover every state.
-
-**Don't**
-
-- Don't use the aurora gradient or any page background glow inside the app.
-- Don't put Edit or Cancel among the transition buttons.
-- Don't make every transition a filled button; one primary, the rest secondary/menu.
-- Don't use pure black text; Ink is `#202020`.
-- Don't use pill-shaped buttons; pills are only statuses and avatars.
-- Don't use heavy card shadows or display fonts in UI labels.
-- Don't use Signal Blue or Code Crimson as decorative fills; they mark state/action.
-- Don't hide destructive actions in a generic “More” menu without a danger label.
+- Case Information: reference, department, classification, claim number, branch, received, loss date/time/place,
+  postcode, state/district, legacy reference, flag reason.
+- Insured Details: insured, NRIC on file, phone, email, vehicle, model.
+- Insured Driver Details: driver, NRIC on file, phone, email, police report no/date.
+- Insurer Details: insurer, claim handler, policy, assigned date, cover, comment.
+- Additional details: third party, representation, invoice/closure, cancellation — only when populated.
+- NRIC ciphertext never reaches the client; only `*_nric_on_file`.
+- Money is a decimal string formatted with `formatMoney`; dates are business dates (`DD/MM/YYYY`).
 
 ---
 
-## 7. Mockups
+## 7. Queue summary decision
 
-| File                                  | Purpose                                                                                              |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `HTML/components.html`                | Buttons, fields, file input, pills, cards, dialogs, action bar, danger zone, timeline, table, tokens |
-| `HTML/Design-01/index.html`           | Quiet hairline variant: Carbon Black primary, white cards, danger zone in the rail                   |
-| `HTML/Design-02/index.html`           | Operational colour variant: Action Blue primary, tinted card headers, full-width danger strip        |
-| `HTML/Design-03-Login.html`           | **Candidate:** corporate sign-in with the AASB logo and blue brand panel                             |
-| `HTML/Design-03-Casefile.html`        | **Candidate:** casefile queue with stage pills and a green Closed row                                |
-| `HTML/Design-03-Casefile-Detail.html` | **Candidate:** improved case ribbon, New→Closed stage track, blue/green actions, danger strip        |
+The four cards — **Active files, Archived, TAT due today, Unassigned** — are approved for **Casefiles Home**, not the
+directors dashboard. They are operational queue signals (what the clerk should work next); the directors dashboard is
+for firm-wide trends and different KPIs.
 
-All mockups use the same content and actions. Open them directly in a browser; no build step. Review at 1440px and
-390px wide. Once a direction is chosen, port that one direction into `apps/web`; do not port more than one.
+- Load with one `GET /casefiles/stats` aggregate call, fetched in parallel with the first page. Do not issue four list
+  queries. The payload is small; it will not materially delay the page, and the table can render while the cards
+  settle.
+- **TAT due today** needs the effective-dated `tat_threshold` rule (insurer × classification, P5-05). Until that rule
+  exists, do not fake the number; the card is pending. The other three counts can ship with the endpoint.
+- The Home currently shows the single “N files in scope” line; the four cards are the approved next step once stats
+  exist.
+
+**Export** is not a Home action. It belongs on the future Detail-Search page.
+
+---
+
+## 8. Responsive and accessibility
+
+- 1244px max, 48px gutters; 32px under 640px.
+- 1050px: detail rail drops below the main column.
+- 900px: side-nav layout becomes one column.
+- 720px: list table becomes cards; stage track scrolls; facts become one column; ribbon stacks.
+- 560px: dialogs use one-column forms; page padding contracts.
+- Every control has a focus-visible ring; menus close on Escape and return focus to the summary; `aria-sort` marks the
+  active column; row links remain real anchors; reduced motion is honoured.
+- Colour is never the only cue: pills have text, errors have text, `aria-invalid` is set.
+
+---
+
+## 9. Component inventory
+
+| Component / module       | Location                           | Role                                        |
+| ------------------------ | ---------------------------------- | ------------------------------------------- |
+| `AppShell.vue`           | `apps/web/src/components`          | Header + optional side nav + page + footer  |
+| `AppHeader.vue`          | `apps/web/src/components`          | Product brand, top nav config, account      |
+| `AppFooter.vue`          | `apps/web/src/components`          | AASB and Merit credit                       |
+| `ProductBrand.vue`       | `apps/web/src/components`          | Text ADJors wordmark + tagline              |
+| `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)           |
+| `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
+| `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)    |
+| `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide) |
+| `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus          |
+| `AppDialog`/`base.css`   | `apps/web/src/styles` + components | Fields, buttons, focus, form states         |
+
+Static reference: `HTML/components.html` is the component vocabulary board; the Vue implementation above is the final
+one. Design-05 HTML remains the visual record; do not copy its superseded footer/dialog markup.
+
+---
+
+## 10. Change protocol
+
+1. This `design.md` is the only design specification. If a page needs a new pattern, add it here first; then build it.
+2. Reuse the shell, `AppDialog`, `StagePill`, `SideNav` and the base field/button vocabulary. No page-specific one-off
+   dialog or menu shells.
+3. Do not revive Variant A/B/C instructions or the old “one primary + More actions for transitions” rule. The final
+   rules are in this file.
+4. Static mockups are historical. The Design-05 footer, login and dialog markup are superseded by this document.
+5. Every deferred feature stays visibly pending; never fake TAT, activity or export data.
+
+---
+
+## 11. Current implementation and pending phases
+
+**Implemented:** ADJors shell, AASB/Merit footer, login branding, casefile list with 7 columns and whole-row
+navigation, all ten server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
+cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
+additional details, documents, claim, assignments, File summary, danger zone; unified dialogs with tinted headers,
+warning/wide Edit, success upload/file drop, danger deletes; the file-summary rail card.
+
+**Pending, in the order the existing plan expects:**
+
+| Phase / task       | Work                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export** |
+| P5-06              | Comments and the audit feed; **Recent Activity** on each casefile with “View All” for admins                                                                 |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
+| P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
+| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
+| Phase 6            | User management, admin and super-admin dashboards; `SideNav` becomes the admin sub-menu                                                                      |
+| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
+
+The design is final for the current surface. The next decision is which of the pending phases to take first; the
+queue-stats/TAT slice is the smallest visible addition to Home, while P5-06 unlocks Recent Activity.

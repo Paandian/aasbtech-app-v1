@@ -126,7 +126,7 @@ function onStateChange(): void {
 </script>
 
 <template>
-  <AppDialog title="Edit casefile" @close="emit('close')">
+  <AppDialog title="Edit casefile" tone="warning" wide @close="emit('close')">
     <p v-if="masterPending" class="note">Loading reference data…</p>
     <p v-else-if="masterFailed" class="note error">Could not load branches and insurers. Try again.</p>
 

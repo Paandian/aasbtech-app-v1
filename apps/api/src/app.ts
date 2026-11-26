@@ -17,6 +17,8 @@ import { createAdminTenantService } from './admin/tenant.js';
 import { createAdminUserService } from './admin/users.js';
 import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
+import { bulletinRouter } from './bulletins/routes.js';
+import { createBulletinService } from './bulletins/service.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
 import { createCasefileCommentService } from './casefiles/comments.js';
 import { casefileRouter } from './casefiles/routes.js';
@@ -67,6 +69,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   const mailSettings = mailSettingsFromEnv(env);
   const maintenance = createMaintenanceService(prisma);
   const tenant = createAdminTenantService(prisma, logger);
+  const bulletins = createBulletinService(prisma, logger);
 
   app.disable('x-powered-by');
   /** Behind Nginx; the client IP in the audit log comes from X-Forwarded-For. */
@@ -84,8 +87,8 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   app.use(healthRouter(prisma));
 
-  // Public before authentication: the sign-in page needs the maintenance banner and tenant branding even with no session.
-  app.use('/api/v1/public', publicSystemRouter({ maintenance, tenant }));
+  // Public before authentication: the sign-in page needs the banner, tenant branding and bulletins even with no session.
+  app.use('/api/v1/public', publicSystemRouter({ maintenance, tenant, bulletins }));
 
   // Public: sign-in, refresh, logout.
   app.use('/api/v1/auth', authRouter(auth));
@@ -98,6 +101,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Maintenance pauses every feature route for non-super users; super administrators keep access to turn it off.
   app.use('/api/v1', maintenanceGuard(maintenance));
+
+  // Active, in-window notices for the signed-in workspace, scoped to the user's roles and branches.
+  app.use('/api/v1/bulletins', bulletinRouter(bulletins));
 
   // Read-only casefile access (Phase 5 slice 1); write paths land with the lifecycle slice.
   app.use(
@@ -147,6 +153,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       },
       integrations: createAdminIntegrationsService(prisma, logger),
       tenant,
+      bulletins,
     }),
   );
 

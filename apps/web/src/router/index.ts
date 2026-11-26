@@ -26,10 +26,10 @@ declare module 'vue-router' {
   }
 }
 
-const planned = () => import('../views/admin/AdminPlannedView.vue');
 const master = () => import('../views/admin/AdminMasterView.vue');
 const audit = () => import('../views/admin/AdminAuditView.vue');
 const integrationsView = () => import('../views/admin/AdminIntegrationsView.vue');
+const bulletinsView = () => import('../views/admin/AdminBulletinsView.vue');
 const settingsView = () => import('../views/admin/AdminSettingsView.vue');
 const emailView = () => import('../views/admin/AdminEmailView.vue');
 const claimSettingsView = () => import('../views/admin/AdminClaimSettingsView.vue');
@@ -72,12 +72,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'bulletins',
             name: 'admin-bulletins',
-            component: planned,
+            component: bulletinsView,
             meta: {
               permission: 'admin.masterdata',
               title: 'Bulletins',
-              description:
-                'Announcements shown on the sign-in page and in the workspace once the bulletin model lands.',
+              description: 'Notices for the sign-in board and the signed-in workspace, with role and branch audiences.',
             },
           },
           {

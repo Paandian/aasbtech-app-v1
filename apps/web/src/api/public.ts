@@ -1,6 +1,6 @@
 import { apiFetch } from './client';
 
-import type { PublicMaintenance, PublicTenant } from '@aasb/contracts';
+import type { BulletinFeedItem, PublicMaintenance, PublicTenant } from '@aasb/contracts';
 
 type Envelope<T> = { data: T };
 
@@ -16,4 +16,10 @@ export async function getPublicMaintenance(): Promise<PublicMaintenance> {
 export async function getPublicTenant(slug?: string): Promise<PublicTenant> {
   const query = slug ? `?slug=${encodeURIComponent(slug)}` : '';
   return (await apiFetch<Envelope<PublicTenant>>(`/public/tenant${query}`, { retry: false })).data;
+}
+
+/** Notices that target everyone, for the sign-in page. Authors and audience rules are never exposed. */
+export async function getPublicBulletins(tenant?: string): Promise<BulletinFeedItem[]> {
+  const query = tenant ? `?tenant=${encodeURIComponent(tenant)}` : '';
+  return (await apiFetch<Envelope<BulletinFeedItem[]>>(`/public/bulletins${query}`, { retry: false })).data;
 }

@@ -1,6 +1,9 @@
 import {
   ADMIN_AREA_PERMISSIONS,
   AdminAuditListQuerySchema,
+  AdminBulletinCreateSchema,
+  AdminBulletinListQuerySchema,
+  AdminBulletinUpdateSchema,
   AdminEmailTestSchema,
   AdminIntegrationApproveSchema,
   AdminIntegrationBatchListQuerySchema,
@@ -25,6 +28,7 @@ import { AppError } from '../http/errors.js';
 import { loadAdminOverview } from './overview.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { BulletinService } from '../bulletins/service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
 import type { AdminEmailService } from './email.js';
@@ -97,13 +101,23 @@ export type AdminRouterDeps = {
   system: AdminSystemServices;
   integrations: AdminIntegrationsService;
   tenant: AdminTenantService;
+  bulletins: BulletinService;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users, master, audit, system, integrations, tenant }: AdminRouterDeps): Router {
+export function adminRouter({
+  prisma,
+  users,
+  master,
+  audit,
+  system,
+  integrations,
+  tenant,
+  bulletins,
+}: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -127,6 +141,35 @@ export function adminRouter({ prisma, users, master, audit, system, integrations
     const auth = requireAuth(req);
     const query = AdminAuditListQuerySchema.parse(req.query);
     res.json(await audit.list(auth, query));
+  });
+
+  // Bulletins. Everyone with master-data access can write; deactivate instead of delete. Reference is before `/:id`.
+  router.get('/bulletins/reference', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await bulletins.adminReference(auth) });
+  });
+
+  router.get('/bulletins', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const query = AdminBulletinListQuerySchema.parse(req.query);
+    res.json(await bulletins.adminList(auth, query));
+  });
+
+  router.post('/bulletins', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminBulletinCreateSchema.parse(req.body);
+    res.status(201).json({ data: await bulletins.adminCreate(auth, input, requestContext(req)) });
+  });
+
+  router.get('/bulletins/:id', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await bulletins.adminDetail(auth, parseId(req.params['id'])) });
+  });
+
+  router.patch('/bulletins/:id', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminBulletinUpdateSchema.parse(req.body);
+    res.json({ data: await bulletins.adminUpdate(auth, parseId(req.params['id']), input, requestContext(req)) });
   });
 
   // Integrations. View is read-only; approve/reject is a separate permission. The batch/row history is never deleted.

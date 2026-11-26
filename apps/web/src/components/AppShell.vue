@@ -2,6 +2,7 @@
 import AppFooter from './AppFooter.vue';
 import AppHeader from './AppHeader.vue';
 import MaintenanceBanner from './MaintenanceBanner.vue';
+import WorkspaceBulletins from './WorkspaceBulletins.vue';
 
 /**
  * The application frame. Header and footer are shared components; pages pass their content in the default slot.
@@ -15,6 +16,7 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
   <div class="shell">
     <AppHeader />
     <MaintenanceBanner />
+    <WorkspaceBulletins />
 
     <div
       class="shell-body"

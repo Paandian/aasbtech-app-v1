@@ -3,6 +3,12 @@ import { apiFetch, apiFetchBlob } from './client';
 import type {
   AdminAuditListQuery,
   AdminAuditPage,
+  AdminBulletin,
+  AdminBulletinCreate,
+  AdminBulletinListQuery,
+  AdminBulletinPage,
+  AdminBulletinReference,
+  AdminBulletinUpdate,
   AdminEmailInfo,
   AdminEmailTest,
   AdminEmailTestResult,
@@ -235,6 +241,29 @@ export async function getAdminTenant(): Promise<TenantProfile> {
 
 export async function updateAdminTenant(patch: TenantProfileUpdate): Promise<TenantProfile> {
   return (await apiFetch<Envelope<TenantProfile>>('/admin/tenant', { method: 'PATCH', body: patch })).data;
+}
+
+/* Bulletins (ADM-7) --------------------------------------------------------------------------------------------- */
+
+export async function listAdminBulletins(query: AdminBulletinListQuery): Promise<AdminBulletinPage> {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.page_size) });
+  if (query.q) params.set('q', query.q);
+  if (query.status) params.set('status', query.status);
+  if (query.severity) params.set('severity', query.severity);
+  return apiFetch<AdminBulletinPage>(`/admin/bulletins?${params.toString()}`);
+}
+
+export async function getAdminBulletinReference(): Promise<AdminBulletinReference> {
+  return (await apiFetch<Envelope<AdminBulletinReference>>('/admin/bulletins/reference')).data;
+}
+
+export async function createAdminBulletin(input: AdminBulletinCreate): Promise<AdminBulletin> {
+  return (await apiFetch<Envelope<AdminBulletin>>('/admin/bulletins', { method: 'POST', body: input })).data;
+}
+
+export async function updateAdminBulletin(id: number, input: AdminBulletinUpdate): Promise<AdminBulletin> {
+  return (await apiFetch<Envelope<AdminBulletin>>(`/admin/bulletins/${String(id)}`, { method: 'PATCH', body: input }))
+    .data;
 }
 
 /* Integrations (ADM-5) ----------------------------------------------------------------------------------------- */

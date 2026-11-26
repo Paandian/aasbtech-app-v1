@@ -4,6 +4,7 @@ import { PHASES } from '@aasb/contracts';
 import AppFooter from './AppFooter.vue';
 import MaintenanceBanner from './MaintenanceBanner.vue';
 import ProductBrand from './ProductBrand.vue';
+import SignInBulletins from './SignInBulletins.vue';
 
 defineProps<{
   title: string;
@@ -35,13 +36,17 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
         </ol>
       </section>
 
-      <section class="card" aria-labelledby="auth-title">
-        <header class="card-head">
-          <h2 id="auth-title">{{ title }}</h2>
-          <p>{{ subtitle }}</p>
-        </header>
-        <slot />
-      </section>
+      <div class="auth-column">
+        <section class="card" aria-labelledby="auth-title">
+          <header class="card-head">
+            <h2 id="auth-title">{{ title }}</h2>
+            <p>{{ subtitle }}</p>
+          </header>
+          <slot />
+        </section>
+
+        <SignInBulletins />
+      </div>
     </div>
 
     <AppFooter narrow />
@@ -141,6 +146,13 @@ const phases = PHASES.filter((phase) => phase.code !== 'CANCELLED');
     var(--shadow-product-window),
     inset 0 0 0 1px rgba(0, 0, 0, 0.06);
   animation: rise 480ms var(--ease-out) 60ms both;
+}
+
+.auth-column {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-16);
+  align-content: center;
 }
 
 .card-head {

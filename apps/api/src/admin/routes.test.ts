@@ -8,6 +8,7 @@ import { requestId } from '../http/request-id.js';
 import { adminRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { BulletinService } from '../bulletins/service.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AdminAuditService } from './audit-log.js';
 import type { AdminIntegrationsService } from './integrations.js';
@@ -212,6 +213,19 @@ function makeTenant() {
   return { tenant: tenant as unknown as AdminTenantService, calls: tenant };
 }
 
+function makeBulletins() {
+  const bulletins = {
+    adminList: vi.fn(async () => ({ data: [], meta: { page: 1, page_size: 25, total: 0 } })),
+    adminDetail: vi.fn(async () => ({ id: 5 })),
+    adminCreate: vi.fn(async () => ({ id: 5 })),
+    adminUpdate: vi.fn(async () => ({ id: 5 })),
+    adminReference: vi.fn(async () => ({ roles: [], branches: [] })),
+    publicFeed: vi.fn(async () => []),
+    workspaceFeed: vi.fn(async () => []),
+  };
+  return { bulletins: bulletins as unknown as BulletinService, calls: bulletins };
+}
+
 function appWith(
   auth: AuthContext | null,
   users: AdminUserService = makeUsers(),
@@ -220,6 +234,7 @@ function appWith(
   system: AdminSystemServices = makeSystem(),
   integrations: AdminIntegrationsService = makeIntegrations(),
   tenant: AdminTenantService = makeTenant().tenant,
+  bulletins: BulletinService = makeBulletins().bulletins,
 ): Express {
   const app = express();
   app.use(requestId);
@@ -228,7 +243,7 @@ function appWith(
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users, master, audit, system, integrations, tenant }));
+  app.use('/admin', adminRouter({ prisma, users, master, audit, system, integrations, tenant, bulletins }));
   app.use(errorHandler);
   return app;
 }
@@ -551,6 +566,72 @@ describe('tenant profile routes', () => {
   it('refuses the profile to a caller with no admin permission', async () => {
     const response = await request(appWith(reader)).get('/admin/tenant');
     expect(response.status).toBe(403);
+  });
+});
+
+describe('bulletin routes', () => {
+  it('lists, references, creates and updates for a master-data administrator', async () => {
+    const { bulletins, calls } = makeBulletins();
+    const app = appWith(
+      superAdmin,
+      makeUsers(),
+      makeMaster(),
+      makeAudit(),
+      makeSystem(),
+      makeIntegrations(),
+      makeTenant().tenant,
+      bulletins,
+    );
+
+    expect((await request(app).get('/admin/bulletins?status=ACTIVE&severity=warning')).status).toBe(200);
+    expect(calls.adminList).toHaveBeenCalledWith(expect.anything(), {
+      page: 1,
+      page_size: 25,
+      status: 'ACTIVE',
+      severity: 'warning',
+    });
+
+    expect((await request(app).get('/admin/bulletins/reference')).status).toBe(200);
+    expect(calls.adminReference).toHaveBeenCalledOnce();
+
+    const create = await request(app)
+      .post('/admin/bulletins')
+      .send({
+        title: 'Office closed',
+        body: 'The office is closed on Friday.',
+        severity: 'warning',
+        audience_roles: ['manager'],
+        is_active: true,
+      });
+    expect(create.status).toBe(201);
+    expect(calls.adminCreate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ title: 'Office closed', severity: 'warning', audience_roles: ['manager'] }),
+      expect.anything(),
+    );
+
+    const update = await request(app).patch('/admin/bulletins/5').send({ is_active: false });
+    expect(update.status).toBe(200);
+    expect(calls.adminUpdate).toHaveBeenCalledWith(expect.anything(), 5n, { is_active: false }, expect.anything());
+  });
+
+  it('refuses bulletin management without admin.masterdata', async () => {
+    const app = appWith(settingsAdmin);
+
+    expect((await request(app).get('/admin/bulletins')).status).toBe(403);
+    expect((await request(app).post('/admin/bulletins').send({ title: 'x', body: 'y' })).status).toBe(403);
+  });
+
+  it('rejects an invalid window or empty update', async () => {
+    const app = appWith(superAdmin);
+
+    const badWindow = await request(app)
+      .post('/admin/bulletins')
+      .send({ title: 'Notice', body: 'Body', starts_at: '2026-12-02T00:00:00Z', expires_at: '2026-12-01T00:00:00Z' });
+    expect(badWindow.status).toBe(400);
+
+    expect((await request(app).patch('/admin/bulletins/5').send({})).status).toBe(400);
+    expect((await request(app).get('/admin/bulletins/not-a-number')).status).toBe(400);
   });
 });
 

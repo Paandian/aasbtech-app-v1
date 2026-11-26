@@ -1,7 +1,7 @@
 # Admin dashboard — implementation plan (v1)
 
 **Status:** approved 2026-11-26. All recommendations adopted, with **D4 changed to “yes”**: bulletins are in scope
-because the sign-in page will use them. ADM-0 and ADM-1 are implemented; the remaining slices follow in order.
+because the sign-in page will use them. ADM-0, ADM-1 and ADM-2 are implemented; the remaining slices follow in order.
 **Scope:** the AASB tenant administration surface inside ADJors. The directors dashboard and platform-wide tenant
 onboarding are separate.
 **Design source:** `design.md`. Admin pages use the same `AppShell`, `SideNav`, tables, cards, `AppDialog` and field
@@ -510,9 +510,9 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - Below 900px the nav is a closed **Admin menu** disclosure, so twenty-four links do not push the page down; on desktop
   the tree scrolls inside the sticky rail.
 - `design.md` §4.4 and §11 record the shell, the guard rule and the super-admin tier.
-- **Layout pass (2026-11-26):** the desktop rail folds to a 72px icon rail and lands folded on the overview; every group
-  starts closed and is a collapsible, tone-coded card. `AdminPanel` now gives every admin card the same tinted header as
-  `AppDialog`; the user dialog carries a subtitle and tone-matched form sections.
+- **Layout pass (2026-11-26):** the desktop rail folds to a 72px icon rail and lands expanded on the overview with every
+  group closed; each group is a collapsible, tone-coded card. `AdminPanel` now gives every admin card the same tinted
+  header as `AppDialog`; the user dialog carries a subtitle and tone-matched form sections.
 
 ### ADM-1 — users & access (done 2026-11-26)
 
@@ -530,17 +530,38 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - UI: search, role/status filters, server sort, pager, mobile cards, create/edit `AppDialog`, page banner, inline
   deactivate and MFA confirmations. Roles page is read-only.
 
-### Verification (ADM-0/ADM-1)
+### ADM-2 — organisation & insurance master data (done 2026-11-26)
 
-- 212 API + 44 web tests; root typecheck, lint, Prettier and both production builds pass.
+- `GET /admin/master/:entity` (list), `GET/PATCH /admin/master/:entity/:id`, `POST /admin/master/:entity`,
+  `GET /admin/master/reference`; the entity is a constrained enum of nine values, never a table name.
+- Covers branches, departments, file classifications, states, districts, insurers, handlers, TAT thresholds and document
+  types. `state.is_active` was added in the same migration; all other models already carried it.
+- Codes are trimmed, upper-cased and unique within their scope (tenant, or department/state + code). Duplicate codes
+  answer `409 DUPLICATE`.
+- Deactivate/reactivate writes `ADMIN_MASTER_DEACTIVATED` / `ADMIN_MASTER_REACTIVATED`; every edit writes
+  `ADMIN_MASTER_UPDATED` with redacted before/after. No delete route exists.
+- TAT thresholds are effective-dated. `PATCH { is_active: false }` closes `effective_to`; reopening clears it. Overlapping
+  windows for the same insurer × classification answer `422 BUSINESS_RULE_VIOLATION`, and `alert_days > max_days` fails
+  validation.
+- Inactive rows leave `/reference/master`, `/reference/branches` and the document-type picker; existing casefiles keep
+  resolving their stored ids and derived references.
+- UI: one `AdminMasterView` and one config file (`lib/adminMaster.ts`) drive the nine screens; filter bar, server sort,
+  pager, mobile cards, usage counts, wide `AppDialog` with tone-matched sections, inline deactivate confirmation.
+
+### Verification (ADM-0/ADM-1/ADM-2)
+
+- 233 API + 44 web tests; root typecheck, lint, changed-file Prettier and both production builds pass.
 - Live against the local database: super admin signed in, Admin nav appeared, overview counts loaded, users list and
   edit dialog rendered, a user was created through the form (invitation sent), deactivated with the inline confirm,
-  roles page showed 12 bundles, the planned Branches page said so, and the 390px layout used the closed Admin menu.
-  No console errors.
+  roles page showed 12 bundles, and the 390px layout used the closed Admin menu. No console errors.
 - Live rules: an `admin` user saw 11 roles (no super), was refused super-role grant, super-account edit, MFA reset and
   self-deactivation, and unknown list filters returned 400. The temporary probe accounts and their audit rows were
   deleted afterwards.
+- Live ADM-2: all nine list endpoints loaded; a full test dataset was created through the API, a branch was created,
+  renamed and deactivated through the UI, duplicate code returned 409, overlapping TAT returned 422, alert > max
+  returned 400, and an inactive branch left `/reference/master`. All nine pages loaded at 1440px and the branch list at
+  390px with no console errors. Test rows were removed afterwards.
 
 ### Pending
 
-ADM-2 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.
+ADM-3 through ADM-8. Bulletins (ADM-7) now include the sign-in board, per D4.

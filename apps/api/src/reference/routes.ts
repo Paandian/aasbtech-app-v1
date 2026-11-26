@@ -123,7 +123,10 @@ export function referenceRouter(prisma: PrismaClient): Router {
         select: { id: true, code: true, name: true },
       }),
       prisma.fileClassification.findMany({
-        where: { is_active: true },
+        where: {
+          is_active: true,
+          department: { tenant_id: auth.tenant_id, deleted_at: null, is_active: true },
+        },
         orderBy: { code: 'asc' },
         select: { id: true, department_id: true, code: true, description: true },
       }),
@@ -133,13 +136,20 @@ export function referenceRouter(prisma: PrismaClient): Router {
         select: { id: true, name: true },
       }),
       prisma.handler.findMany({
-        where: { is_active: true },
+        where: {
+          is_active: true,
+          insurer: { tenant_id: auth.tenant_id, deleted_at: null, is_active: true },
+        },
         orderBy: { name: 'asc' },
         select: { id: true, insurer_id: true, name: true },
       }),
-      prisma.state.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+      prisma.state.findMany({
+        where: { tenant_id: auth.tenant_id, is_active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, name: true },
+      }),
       prisma.district.findMany({
-        where: { is_active: true },
+        where: { is_active: true, state: { tenant_id: auth.tenant_id, is_active: true } },
         orderBy: { name: 'asc' },
         select: { id: true, state_id: true, name: true },
       }),

@@ -12,13 +12,18 @@ export type AdminAuditAction =
   | 'ADMIN_USER_ACTIVATED'
   | 'ADMIN_USER_DEACTIVATED'
   | 'ADMIN_USER_PASSWORD_RESET'
-  | 'ADMIN_USER_MFA_RESET';
+  | 'ADMIN_USER_MFA_RESET'
+  | 'ADMIN_MASTER_CREATED'
+  | 'ADMIN_MASTER_UPDATED'
+  | 'ADMIN_MASTER_DEACTIVATED'
+  | 'ADMIN_MASTER_REACTIVATED';
 
 export type AdminAuditEvent = {
   tenant_id: bigint;
   actor_user_id: bigint;
   action: AdminAuditAction;
-  entity_type: 'user';
+  /** `user`, or the master entity (`branch`, `department`, …). */
+  entity_type: string;
   entity_id: bigint | null;
   ip: string | undefined;
   user_agent: string | undefined;

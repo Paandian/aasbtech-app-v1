@@ -226,10 +226,10 @@ reuse the table, pills, filters and export action from this system.
 `/admin` is a section inside the normal `AppShell`: `AdminLayout` passes a grouped `SideNav` to the shell and renders a
 nested `RouterView`. The top nav carries only **Admin**; the side nav carries the sub-pages.
 
-- **Foldable rail.** The desktop side nav lands folded to a 72px icon rail with the overview active; every group starts
-  closed. The header toggle unfolds it to 236px. In the rail, each group is a tone-coloured icon button: clicking one
-  unfolds the menu and opens that group. A deep link opens only the group that owns the current route, so `/admin` always
-  lands clean on the overview. Below 900px the same nav is a closed **Admin menu** disclosure.
+- **Foldable rail.** The desktop side nav lands expanded with every group closed, so the labels are visible over the
+  overview. The header toggle folds it to a 72px icon rail. In the rail, each group is a tone-coloured icon button:
+  clicking one unfolds the menu and opens that group. A deep link opens only the group that owns the current route, so
+  `/admin` always lands clean on the overview. Below 900px the same nav is a closed **Admin menu** disclosure.
 - **Group cards.** Each titled group is a collapsible card with its own tone — Users & access violet, Organisation green,
   Insurance amber, Documents teal, Oversight rose, System slate. The card header carries the group icon, label, Super
   marker and chevron; the items inside carry matching icons and share the group wash on hover and current state. Overview
@@ -259,6 +259,11 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
   departments and a write-only NRIC; scope or status changes revoke the user’s sessions. Deactivate and MFA reset use
   inline danger confirmations. The super-admin role is hidden from non-super callers, and the last active super
   administrator cannot be removed or deactivated.
+- **Master data (ADM-2).** Branches, departments, classifications, states, districts, insurers, handlers, TAT thresholds
+  and document types share one `AdminMasterView`: a permission-guarded page header, one filter bar, one server-sorted
+  table with real usage counts, and one wide `AppDialog` with tone-matched form sections. Codes are unique per scope and
+  stored upper case; no row has a delete action. Deactivate/reactivate is inline and audited, inactive rows leave the
+  pickers, and TAT windows are effective-dated and overlap-checked.
 - **Planned modules.** Every other entry has its route, guard and nav item and opens `AdminPlannedView`, which says the
   module is pending. No invented rows, counts or actions.
 - **Audit.** The global audit page (`admin.audit`) is ADM-3; the per-file feed is already live. Bulletins (including the
@@ -501,23 +506,25 @@ cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions vi
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
-**Admin ADM-0/ADM-1:** grouped permission-filtered `SideNav`, super-only System tier, overview with real counts, user
-list/create/edit/deactivate/invite/MFA-reset, read-only roles, guarded planned-module routes.
+**Admin ADM-0/ADM-1/ADM-2:** grouped permission-filtered `SideNav`, super-only System tier, overview with real counts,
+user list/create/edit/deactivate/invite/MFA-reset, read-only roles, and the nine master-data screens (branches,
+departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types) with usage
+counts, deactivation and audited edits.
 
 **Pending, in the order the existing plan expects:**
 
-| Phase / task       | Work                                                                                                                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                                     |
-| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export**          |
-| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                              |
-| P5-08              | Monthly claims and claim-group workflow                                                                                                                               |
-| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                               |
-| Admin ADM-2..8     | Master data, global audit, system/operations, integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0/ADM-1 are live (see `docs/admin-dashboard-plan.md`) |
-| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                              |
-| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                                  |
-| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                            |
+| Phase / task       | Work                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                            |
+| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export** |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
+| P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
+| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
+| Admin ADM-3..8     | Global audit, system/operations, integrations, bulletins + sign-in board, tenant profile, E2E; ADM-0/1/2 are live (see `docs/admin-dashboard-plan.md`)       |
+| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0/ADM-1 are complete:** the admin area, overview and users/roles are usable; ADM-2 master
-data is next, and the queue/TAT cards remain deferred as requested.
+dialog are live. **Admin ADM-0/ADM-1/ADM-2 are complete:** the admin area, overview, users/roles and master data are
+usable; global audit (ADM-3) is next. The queue/TAT cards remain deferred as requested.

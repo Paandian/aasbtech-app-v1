@@ -298,6 +298,7 @@ model State {
   tenant_id  BigInt   @db.UnsignedBigInt
   code       String   @db.VarChar(32)
   name       String   @db.VarChar(120)
+  is_active  Boolean  @default(true)
   created_at DateTime @default(now()) @db.DateTime(3)
   updated_at DateTime @updatedAt @db.DateTime(3)
 

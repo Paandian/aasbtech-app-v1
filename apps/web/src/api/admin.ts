@@ -1,6 +1,11 @@
 import { apiFetch } from './client';
 
 import type {
+  AdminMasterDetail,
+  AdminMasterEntity,
+  AdminMasterListQuery,
+  AdminMasterPage,
+  AdminMasterReference,
   AdminOverview,
   AdminRole,
   AdminUser,
@@ -70,4 +75,50 @@ export async function sendAdminUserReset(id: number): Promise<{ sent: boolean }>
 
 export async function resetAdminUserMfa(id: number): Promise<void> {
   await apiFetch<void>(`/admin/users/${String(id)}/mfa-reset`, { method: 'POST' });
+}
+
+/* Master data (ADM-2) ------------------------------------------------------------------------------------------ */
+
+export async function listAdminMaster(
+  entity: AdminMasterEntity,
+  query: AdminMasterListQuery,
+): Promise<AdminMasterPage> {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    page_size: String(query.page_size),
+  });
+  if (query.sort) params.set('sort', query.sort);
+  if (query.q) params.set('q', query.q);
+  if (query.active) params.set('active', query.active);
+  if (query.parent_id !== undefined) params.set('parent_id', String(query.parent_id));
+
+  return apiFetch<AdminMasterPage>(`/admin/master/${entity}?${params.toString()}`);
+}
+
+export async function getAdminMaster(entity: AdminMasterEntity, id: number): Promise<AdminMasterDetail> {
+  return (await apiFetch<Envelope<AdminMasterDetail>>(`/admin/master/${entity}/${String(id)}`)).data;
+}
+
+export async function getAdminMasterReference(): Promise<AdminMasterReference> {
+  return (await apiFetch<Envelope<AdminMasterReference>>('/admin/master/reference')).data;
+}
+
+export async function createAdminMaster(
+  entity: AdminMasterEntity,
+  input: Record<string, unknown>,
+): Promise<AdminMasterDetail> {
+  return (await apiFetch<Envelope<AdminMasterDetail>>(`/admin/master/${entity}`, { method: 'POST', body: input })).data;
+}
+
+export async function updateAdminMaster(
+  entity: AdminMasterEntity,
+  id: number,
+  patch: Record<string, unknown>,
+): Promise<AdminMasterDetail> {
+  return (
+    await apiFetch<Envelope<AdminMasterDetail>>(`/admin/master/${entity}/${String(id)}`, {
+      method: 'PATCH',
+      body: patch,
+    })
+  ).data;
 }

@@ -7,11 +7,12 @@ dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in prog
 documents (read/download/upload/delete), workflow transitions, permission-based assignee pickers and claim capture at
 complete investigation are built. The final UI direction is the **ADJors corporate shell** (Design-05: Design-03 hero +
 Design-02 body), now ported into Vue with the shared header/footer, sortable queue, collapsible detail cards and unified
-dialogs; **`design.md` is the canonical design system**. **Admin ADM-0/ADM-1 are complete** (layout, overview, users and
-roles; see `docs/admin-dashboard-plan.md`); ADM-2 master data, detail-search/export, queue stats/TAT, monthly claims and
-reports remain. **Comments and the per-file audit feed (P5-06) are complete**, including the migrated V3 thread (1,622
-non-empty comments) and admin View all. P5-02 (NRIC decrypt view) is pending. Deferred V4-only features (delete-request
-notifications, personal notification bell, remaining admin modules) are listed in `docs/parity.md`.
+dialogs; **`design.md` is the canonical design system**. **Admin ADM-0/ADM-1/ADM-2 are complete** (layout, overview,
+users, roles and the nine master-data screens; see `docs/admin-dashboard-plan.md`); global audit, system/operations,
+integrations, bulletins and tenant profile remain. **Comments and the per-file audit feed (P5-06) are complete**,
+including the migrated V3 thread (1,622 non-empty comments) and admin View all. P5-02 (NRIC decrypt view) is pending.
+Deferred V4-only features (delete-request notifications, personal notification bell, remaining admin modules) are listed
+in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -113,17 +114,19 @@ Verified against the migrated target: **45,626** casefiles (43,788 archived, 1,8
 names resolved, a branch user with no branch sees **0**, and `q=2019` returns 28. Master data, monthly claims and reports
 are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 
-### Admin dashboard (ADM-0/ADM-1, 2026-11-26)
+### Admin dashboard (ADM-0/ADM-1/ADM-2, 2026-11-26)
 
-| Piece                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ADM-0 foundation     | `apps/web/src/views/admin/AdminLayout.vue`, grouped `SideNav`, `AdminPageHeader`, `apps/web/src/styles/admin.css`; `/admin` route branch with `adminArea` + per-module `permission` meta; top nav Admin only for an admin permission. System group is super-only and locked; all planned modules have a guarded route and an honest `AdminPlannedView`. Overview reads one `GET /admin/overview` with real tenant counts and the worker's last run.                                               |
-| ADM-1 users & access | `apps/api/src/admin/{routes,users,audit,overview}.ts`, `packages/contracts/src/admin.ts`, `apps/web/src/views/admin/AdminUsersView.vue`, `api/admin.ts`. List/search/role/status filters, server sort and pager; create sends the existing single-use invite (no password field); edit roles/branches/departments, write-only NRIC, deactivate/reactivate, send reset, super-only MFA reset. Role, scope or status changes revoke the user's refresh tokens; every mutation writes `audit_event`. |
-| Guards               | Super-role grant/removal only by a super admin; non-super cannot manage a super; no self-deactivation; last active super admin protected; branch-scoped roles need a branch; unknown list filters 400. Verified live: admin sees 11 roles and no super role, while super sees 12; 403/422 responses confirmed.                                                                                                                                                                                    |
-| Visual check         | Super admin live run: Admin nav → overview, users table, edit dialog, create `zz_ui_user` through the form, deactivate with inline confirmation, roles page (12 cards), planned Branches page, 390px mobile (collapsed Admin menu). No console errors. Probe users and rows removed afterwards.                                                                                                                                                                                                   |
-| Layout pass          | Admin rail is foldable (72px icon rail ↔ 236px), lands folded on the overview and starts every group closed; group cards are collapsible and tone-coded (violet/green/amber/teal/rose/slate); items carry icons. `AdminPanel` gives every admin card and metric the same tinted header rhythm as `AppDialog`; the user dialog gained a subtitle and tone-matched form sections. Verified at 1440px and 390px.                                                                                     |
-| Tests                | **212 API + 44 web**; typecheck, lint, Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Next                 | ADM-2 master data (with `state.is_active`), then ADM-3 global audit. Bulletins are in scope (D4) because the sign-in page will use them.                                                                                                                                                                                                                                                                                                                                                          |
+| Piece                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADM-0 foundation     | `apps/web/src/views/admin/AdminLayout.vue`, grouped `SideNav`, `AdminPageHeader`, `apps/web/src/styles/admin.css`; `/admin` route branch with `adminArea` + per-module `permission` meta; top nav Admin only for an admin permission. System group is super-only and locked; all planned modules have a guarded route and an honest `AdminPlannedView`. Overview reads one `GET /admin/overview` with real tenant counts and the worker's last run.                                                                                                           |
+| ADM-1 users & access | `apps/api/src/admin/{routes,users,audit,overview}.ts`, `packages/contracts/src/admin.ts`, `apps/web/src/views/admin/AdminUsersView.vue`, `api/admin.ts`. List/search/role/status filters, server sort and pager; create sends the existing single-use invite (no password field); edit roles/branches/departments, write-only NRIC, deactivate/reactivate, send reset, super-only MFA reset. Role, scope or status changes revoke the user's refresh tokens; every mutation writes `audit_event`.                                                             |
+| ADM-2 master data    | `apps/api/src/admin/master.ts`, `packages/contracts/src/admin-master.ts`, `apps/web/src/views/admin/AdminMasterView.vue`, `apps/web/src/lib/adminMaster.ts`. Branches, departments, classifications, states, districts, insurers, handlers, TAT thresholds and document types: list/search/status/parent filters, server sort and pager, real usage counts, create/edit, deactivate/reactivate. Codes are unique per scope and upper-cased; TAT windows are overlap-checked; every mutation writes `audit_event`. The `state.is_active` migration is applied. |
+| Guards               | Super-role grant/removal only by a super admin; non-super cannot manage a super; no self-deactivation; last active super admin protected; branch-scoped roles need a branch; unknown list filters 400. Verified live: admin sees 11 roles and no super role, while super sees 12; 403/422 responses confirmed.                                                                                                                                                                                                                                                |
+| Visual check         | Super admin live run: Admin nav → overview, users table, edit dialog, create `zz_ui_user` through the form, deactivate with inline confirmation, roles page (12 cards), planned Branches page, 390px mobile (collapsed Admin menu). No console errors. Probe users and rows removed afterwards.                                                                                                                                                                                                                                                               |
+| Layout pass          | Admin rail is foldable (72px icon rail ↔ 236px), lands expanded with every group closed on the overview; group cards are collapsible and tone-coded (violet/green/amber/teal/rose/slate); items carry icons. `AdminPanel` gives every admin card and metric the same tinted header rhythm as `AppDialog`; the user dialog gained a subtitle and tone-matched form sections. Verified at 1440px and 390px.                                                                                                                                                     |
+| ADM-2 live check     | Nine list endpoints loaded; created TEST-HQ/TEST-PG branches, TEST-TPBI department, TEST-BI classification, TEST-KL state, TEST-01 district, TEST-INS insurer, TEST-HANDLER, a TAT threshold and TEST-DOC document type. Duplicate code → 409, overlapping TAT → 422, alert > max → 400; renamed and deactivated a branch; inactive branch left `/reference/master`. Branches page exercised through the UI (create, edit, deactivate); all nine pages loaded at 1440px and the branch list at 390px. Test rows removed afterwards.                           |
+| Tests                | **233 API + 44 web**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Next                 | ADM-3 global audit, then ADM-4 system/operations. Bulletins are in scope (D4) because the sign-in page will use them.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -256,8 +259,8 @@ ahead of the original Phase 6 order (`docs/admin-dashboard-plan.md`):
 | ----- | ------------------------------------------------------------ | --------------------------------- |
 | ADM-0 | Admin shell, nav, guards, overview, planned routes           | **Done** — no migration           |
 | ADM-1 | Users & access, invites, roles, super guards, audit          | **Done** — no migration           |
-| ADM-2 | Organisation + insurance master data, document types         | **Next** — adds `state.is_active` |
-| ADM-3 | Global audit (security/admin + casefile tabs)                | Pending                           |
+| ADM-2 | Organisation + insurance master data, document types         | **Done** — adds `state.is_active` |
+| ADM-3 | Global audit (security/admin + casefile tabs)                | **Next**                          |
 | ADM-4 | System & operations (super): settings, email, jobs, sessions | Pending                           |
 | ADM-5 | Integrations (Merimen batches/rows)                          | Pending                           |
 | ADM-6 | Tenant profile & branding (prerequisite for a second firm)   | Pending                           |
@@ -341,9 +344,9 @@ owner signs off wording.
 
 ## 6. Next actions
 
-1. **Continue the admin dashboard with ADM-2** (organisation/insurance master data) so the rest of the app can be tested
-   with controlled data; then ADM-3 global audit. Alternatively, P5-05 detail-search/export or queue stats/TAT. User
-   management (ADM-1) and comments/audit (P5-06) are done. The UI direction is final and ported; `design.md` is canonical.
+1. **Continue the admin dashboard with ADM-3** (global audit), then ADM-4 system/operations. Master data (ADM-2), user
+   management (ADM-1) and comments/audit (P5-06) are done. Alternatively, P5-05 detail-search/export or queue stats/TAT.
+   The UI direction is final and ported; `design.md` is canonical.
 2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
    candidates. The 2,015 themselves are already decided — see §1.
 3. **First CI run** on the next push, then branch protection with that check required.
@@ -356,14 +359,15 @@ owner signs off wording.
 
 ## 7. How to resume
 
-**Current commit (ADM-0/ADM-1): no migration, no seed change.** The Prisma schema is untouched this round. On a machine
-that already has the current database, pulling and starting the two dev processes is enough — do not run
-`db:migrate`, `db:deploy` or `db:seed`.
+**Current commit (ADM-2): one migration, no seed change.** The `state.is_active` column was added for consistent
+deactivation. On a machine that already has the current database, run `pnpm db:generate && pnpm db:deploy` once, then
+start the two dev processes; do not reseed.
 
 ```bash
 git pull
 pnpm install
 pnpm --filter @aasb/contracts build
+pnpm db:generate && pnpm db:deploy
 pnpm typecheck && pnpm lint && pnpm test
 
 pnpm --filter @aasb/api dev      # http://localhost:8080/healthz
@@ -406,7 +410,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 - The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
 - Playwright is installed and used for local visual probes, but no browser test is committed to CI. CI covers Vitest and
-  Supertest (212 API + 44 web tests). The admin flow should become the first committed Playwright spec in ADM-8.
+  Supertest (233 API + 44 web tests). The admin flow should become the first committed Playwright spec in ADM-8.
 - CI is green on `main`. Branch protection and required checks are not configured, so a red run does not block a push.
 - Password-reset, invitation and reset mail use the development log sender unless `MAIL_TRANSPORT=smtp`; staging must
   set it. Invitations are the same single-use token as a reset, so the link appears in the API log locally.
@@ -421,8 +425,8 @@ creates that development account once, with the `super_admin` role. Leave them u
   staging/production hardening, not an in-memory per-process map.
 - The shell has no **self-service** account pages yet: change password and MFA enrolment exist in the API but have no
   UI. Admin-side MFA reset exists (ADM-1); self-service belongs with the account screen.
-- Admin **ADM-2 to ADM-8** are not built: master data, global audit, system/operations, integrations, bulletins and the
-  sign-in board, tenant profile, E2E. Each has a guarded route and an honest planned page.
+- Admin **ADM-3 to ADM-8** are not built: global audit, system/operations, integrations, bulletins and the sign-in board,
+  tenant profile, E2E. Each has a guarded route and an honest planned page.
 - Sign-in is still single-tenant by email; `SessionUser` carries no tenant. ADM-6 adds tenant context, which is a
   prerequisite for a second firm.
 - `department.code` is still the ETL's synthetic `DEPT-<id>`; the reference uses `department.name` (as V3 did). Normalise
@@ -435,14 +439,15 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff — start here in the next session
 
-**Paused for the day (2026-11-26), after ADM-1.** The API (8080), web (5173) and MySQL (3307) listeners can stay up.
-**This round has no Prisma schema change, no migration and no seed change.** Pull the commit, install, rebuild the
-contracts package and restart the two dev processes; do not run `db:migrate`, `db:deploy` or `db:seed` for ADM-0/ADM-1.
+**Paused for the day (2026-11-26), after ADM-2.** The API (8080), web (5173) and MySQL (3307) listeners can stay up.
+**This round adds one Prisma migration (`state.is_active`); there is no seed change.** Pull the commit, install, rebuild
+the contracts package, run `pnpm db:generate && pnpm db:deploy` once, then restart the two dev processes.
 
 **State at handoff:** P3-01 … P3-15 scripts done; Phase 4 stage 1 loads every V3 slice; Phase 5 casefile work and P5-06
-are live; **admin ADM-0/ADM-1 are live**. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` (**212 API +
-44 web**) and both production builds pass. The admin surface was checked live as a super administrator and as an
-ordinary `admin`; the temporary probe accounts and their audit rows were deleted afterwards.
+are live; **admin ADM-0/ADM-1/ADM-2 are live**. `pnpm typecheck`, `pnpm lint`, `pnpm test` (**233 API + 44 web**),
+Prettier on the changed files and both production builds pass. The admin surface was checked live as a super
+administrator and as an ordinary `admin`; the temporary probe accounts, test master rows and their audit rows were
+deleted afterwards.
 
 **Live now:**
 
@@ -451,24 +456,26 @@ ordinary `admin`; the temporary probe accounts and their audit rows were deleted
 - `/admin/users`: search, role/status filters, server sort, create with an **invitation** (no password), edit roles,
   branches, departments and a write-only NRIC, deactivate/reactivate, send reset, super-only MFA reset.
 - `/admin/roles`: the 12 seeded bundles, read-only.
+- `/admin/organisation/*` and `/admin/insurance/*` plus `/admin/documents/types`: branches, departments, classifications,
+  states, districts, insurers, handlers, TAT thresholds and document types. Usage counts, create/edit, deactivate and
+  reactivate; unique codes; overlap-checked TAT windows; audited writes.
 - Every other admin module has a guarded route and a **planned** page; nothing fakes data.
 
-**Not built yet:** ADM-2 master data, ADM-3 global audit, ADM-4 system/operations, ADM-5 integrations, ADM-6 tenant
-profile and branding, ADM-7 bulletins + sign-in board, ADM-8 E2E. Bulletins are **in scope** by the 2026-11-26 decision
-because the sign-in page will use them.
+**Not built yet:** ADM-3 global audit, ADM-4 system/operations, ADM-5 integrations, ADM-6 tenant profile and branding,
+ADM-7 bulletins + sign-in board, ADM-8 E2E. Bulletins are **in scope** by the 2026-11-26 decision because the sign-in
+page will use them.
 
-### First task: ADM-2
+### Next task: ADM-3
 
-1. Read `docs/admin-dashboard-plan.md` §3–§5.5, §8 and the ADM-2 acceptance criteria.
-2. **ADM-2 owns the next migration:** add `state.is_active`, run `pnpm db:migration` (create-only → normalise → apply),
-   then regenerate. This round deliberately added no migration.
-3. Build `/admin/master/:entity` (constrained enum) and the entity screens on the existing table, field and `AppDialog`
-   vocabulary. Deactivate; never hard-delete referenced rows.
-4. TAT thresholds must reject overlaps; inactive rows disappear from selectors but old casefiles still resolve.
+1. Read `docs/admin-dashboard-plan.md` §5.6, §6 and the ADM-3 acceptance criteria.
+2. Build `GET /admin/audit` over `audit_event` (security/admin) and `casefile_event` (casefile tab), with server-side
+   filters and pagination; redact before serialising.
+3. The page is read-only; the super-only CSV export and retention follow D2.
+4. Reuse `AdminPanel`, the master table vocabulary and `AppDialog` for the row detail.
 5. Update `docs/progress.md`, `docs/parity.md` and `design.md` when the slice lands.
 
-Then ADM-3 global audit. P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5 option; monthly claims
-and reports follow. The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are
+Then ADM-4 system/operations. P5-05 detail-search/export and queue stats/TAT remain the parallel Phase 5 option; monthly
+claims and reports follow. The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are
 accepted).
 
 ### Local login
@@ -476,7 +483,8 @@ accepted).
 <http://localhost:5173>, `m.paandian@gmail.com` with the existing V3 password. If the ports are taken, stop the
 background processes or use your own terminals. The local DB is `aasbtech_app_v1`; the source `v3_raw` is untouched.
 
-- **Admin** appears in the top nav for this account. `/admin` opens the overview; Users & access is the working module.
+- **Admin** appears in the top nav for this account. `/admin` opens the overview; Users & access and the master-data
+  pages are the working modules.
 - Invitations and reset links are written to the **API log** while `MAIL_TRANSPORT=log`. Open the log line to get the
   link; the API never returns it. Staging/UAT must use SMTP.
 - For a throwaway UI check, create a temporary account and delete it afterwards. Do not leave a known-password account
@@ -506,5 +514,5 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish the admin slices (ADM-2 → ADM-8) alongside Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims,
+Finish the admin slices (ADM-3 → ADM-8) alongside Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims,
 reports), then Phase 4 close-out (orphan-file decisions, staging rehearsal, G1–G13) and cutover.

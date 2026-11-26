@@ -105,10 +105,11 @@ const groups = computed<SideNavGroup[]>(() =>
 );
 
 /**
- * The rail lands folded so the overview gets the full page, and the groups inside it start closed. Clicking a group
- * icon in the rail unfolds the menu and opens that group; a deep link opens only the group that owns the current page.
+ * The rail lands expanded with every group closed so the labels are visible while the overview keeps a clean page.
+ * Collapsing is a choice the user makes; clicking a group in the icon rail unfolds it. A deep link opens only the group
+ * that owns the current page.
  */
-const railCollapsed = ref(true);
+const railCollapsed = ref(false);
 
 /**
  * Twenty-four links are too much to sit above the page on a phone. Below 900px the same nav is a disclosure that starts
@@ -162,7 +163,9 @@ watch(
       />
     </template>
 
-    <RouterView />
+    <RouterView v-slot="{ Component }">
+      <component :is="Component" :key="route.name" />
+    </RouterView>
   </AppShell>
 </template>
 

@@ -1,5 +1,7 @@
 import {
   ADMIN_AREA_PERMISSIONS,
+  AdminMasterEntitySchema,
+  AdminMasterListQuerySchema,
   AdminUserCreateSchema,
   AdminUserListQuerySchema,
   AdminUserStatusSchema,
@@ -14,6 +16,7 @@ import { loadAdminOverview } from './overview.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AdminMasterService } from './master.js';
 import type { AdminRequestContext, AdminUserService } from './users.js';
 import type { Request, RequestHandler } from 'express';
 
@@ -50,13 +53,14 @@ const requireAdminArea: RequestHandler = (req, _res, next) => {
 export type AdminRouterDeps = {
   prisma: PrismaClient;
   users: AdminUserService;
+  master: AdminMasterService;
 };
 
 /**
  * `/api/v1/admin/*`. The layout is guarded by any admin permission, then every route adds its module permission.
  * Guards inside the service cover the rules a permission cannot express (last super administrator, self-deactivation).
  */
-export function adminRouter({ prisma, users }: AdminRouterDeps): Router {
+export function adminRouter({ prisma, users, master }: AdminRouterDeps): Router {
   const router = Router();
 
   router.use(requireAdminArea);
@@ -64,6 +68,39 @@ export function adminRouter({ prisma, users }: AdminRouterDeps): Router {
   router.get('/overview', async (req, res) => {
     const auth = requireAuth(req);
     res.json({ data: await loadAdminOverview(prisma, auth) });
+  });
+
+  // Master data. `/master/reference` must precede `/:entity` so "reference" is never read as an entity name.
+  router.get('/master/reference', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await master.reference(auth) });
+  });
+
+  router.get('/master/:entity', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const entity = AdminMasterEntitySchema.parse(req.params['entity']);
+    const query = AdminMasterListQuerySchema.parse(req.query);
+    res.json(await master.list(auth, entity, query));
+  });
+
+  router.post('/master/:entity', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const entity = AdminMasterEntitySchema.parse(req.params['entity']);
+    res.status(201).json({ data: await master.create(auth, entity, req.body, requestContext(req)) });
+  });
+
+  router.get('/master/:entity/:id', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const entity = AdminMasterEntitySchema.parse(req.params['entity']);
+    res.json({ data: await master.detail(auth, entity, parseId(req.params['id'])) });
+  });
+
+  router.patch('/master/:entity/:id', requirePermission('admin.masterdata'), async (req, res) => {
+    const auth = requireAuth(req);
+    const entity = AdminMasterEntitySchema.parse(req.params['entity']);
+    res.json({
+      data: await master.update(auth, entity, parseId(req.params['id']), req.body, requestContext(req)),
+    });
   });
 
   router.get('/roles', requirePermission('admin.users'), async (req, res) => {

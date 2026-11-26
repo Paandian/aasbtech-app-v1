@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
+import { createAdminMasterService } from './admin/master.js';
 import { adminRouter } from './admin/routes.js';
 import { createAdminUserService } from './admin/users.js';
 import { authenticate } from './auth/authenticate.js';
@@ -95,6 +96,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
         encryptionKey: auth.settings.appEncryptionKey,
         auth: auth.service,
       }),
+      master: createAdminMasterService(prisma, logger),
     }),
   );
 

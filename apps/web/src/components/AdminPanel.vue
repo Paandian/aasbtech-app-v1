@@ -158,6 +158,11 @@ withDefaults(
     padding: 10px 12px;
   }
 
+  .admin-panel-sub {
+    overflow: visible;
+    white-space: normal;
+  }
+
   .admin-panel-body {
     padding: var(--space-12);
   }

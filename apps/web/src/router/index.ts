@@ -1,4 +1,4 @@
-import { ADMIN_AREA_PERMISSIONS, type PermissionCode } from '@aasb/contracts';
+import { ADMIN_AREA_PERMISSIONS, type AdminMasterEntity, type PermissionCode } from '@aasb/contracts';
 import { createRouter, createWebHistory } from 'vue-router';
 
 import { useAuthStore } from '../stores/auth';
@@ -18,6 +18,8 @@ declare module 'vue-router' {
     permission?: PermissionCode;
     /** True on the admin branch: any admin permission opens the area, not just the module. */
     adminArea?: boolean;
+    /** The ADM-2 entity this page edits; `AdminMasterView` reads it from the route. */
+    masterEntity?: AdminMasterEntity;
     /** Labels for the planned-module page. */
     title?: string;
     description?: string;
@@ -25,6 +27,7 @@ declare module 'vue-router' {
 }
 
 const planned = () => import('../views/admin/AdminPlannedView.vue');
+const master = () => import('../views/admin/AdminMasterView.vue');
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -69,9 +72,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'organisation/branches',
             name: 'admin-branches',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'branch',
               title: 'Branches',
               description: 'Create and deactivate the firm’s branches and see how many users and files each one holds.',
             },
@@ -79,9 +83,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'organisation/departments',
             name: 'admin-departments',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'department',
               title: 'Departments',
               description: 'The departments behind classifications, handlers and user postings.',
             },
@@ -89,9 +94,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'organisation/classifications',
             name: 'admin-classifications',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'classification',
               title: 'File classifications',
               description: 'Classification codes inside a department, used by casefiles and TAT thresholds.',
             },
@@ -99,9 +105,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'organisation/states',
             name: 'admin-states',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'state',
               title: 'States',
               description: 'State master data and the parent of each district.',
             },
@@ -109,9 +116,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'organisation/districts',
             name: 'admin-districts',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'district',
               title: 'Districts',
               description: 'District codes within a state, used for the place of loss.',
             },
@@ -119,9 +127,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'insurance/insurers',
             name: 'admin-insurers',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'insurer',
               title: 'Insurers',
               description: 'Insurer records, their handlers and effective-dated TAT rules.',
             },
@@ -129,9 +138,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'insurance/handlers',
             name: 'admin-handlers',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'handler',
               title: 'Handlers',
               description: 'Claim handlers attached to an insurer and, optionally, a department.',
             },
@@ -139,9 +149,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'insurance/tat',
             name: 'admin-tat',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'tat-threshold',
               title: 'TAT thresholds',
               description: 'Effective-dated alert and maximum days per insurer and file classification.',
             },
@@ -149,9 +160,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'documents/types',
             name: 'admin-document-types',
-            component: planned,
+            component: master,
             meta: {
               permission: 'admin.masterdata',
+              masterEntity: 'document-type',
               title: 'Document types',
               description: 'The bilingual type list behind the upload dialog.',
             },

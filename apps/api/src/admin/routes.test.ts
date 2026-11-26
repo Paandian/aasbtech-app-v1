@@ -9,8 +9,9 @@ import { adminRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { AdminMasterService } from './master.js';
 import type { AdminUserService } from './users.js';
-import type { AdminUser } from '@aasb/contracts';
+import type { AdminMasterDetail, AdminUser } from '@aasb/contracts';
 
 const superAdmin: AuthContext = {
   user_id: 1n,
@@ -85,7 +86,49 @@ function makeUsers(): AdminUserService {
   };
 }
 
-function appWith(auth: AuthContext | null, users: AdminUserService = makeUsers()): Express {
+const MASTER_DETAIL: AdminMasterDetail = {
+  id: 3,
+  entity: 'branch',
+  code: 'KL',
+  name: 'HQ Kuala Lumpur',
+  is_active: true,
+  description: null,
+  former_name: null,
+  address_line_1: null,
+  address_line_2: null,
+  address_line_3: null,
+  office_phone: null,
+  mobile: null,
+  email: null,
+  name_en: null,
+  name_ms: null,
+  department_id: null,
+  state_id: null,
+  insurer_id: null,
+  file_classification_id: null,
+  alert_days: null,
+  max_days: null,
+  effective_from: null,
+  effective_to: null,
+  created_at: '2026-11-26T00:00:00.000Z',
+  updated_at: '2026-11-26T00:00:00.000Z',
+};
+
+function makeMaster(): AdminMasterService {
+  return {
+    list: vi.fn(async () => ({ data: [], meta: { page: 1, page_size: 25, total: 0 } })),
+    detail: vi.fn(async () => MASTER_DETAIL),
+    create: vi.fn(async () => MASTER_DETAIL),
+    update: vi.fn(async () => MASTER_DETAIL),
+    reference: vi.fn(async () => ({ departments: [], states: [], insurers: [], classifications: [] })),
+  };
+}
+
+function appWith(
+  auth: AuthContext | null,
+  users: AdminUserService = makeUsers(),
+  master: AdminMasterService = makeMaster(),
+): Express {
   const app = express();
   app.use(requestId);
   app.use(express.json());
@@ -93,7 +136,7 @@ function appWith(auth: AuthContext | null, users: AdminUserService = makeUsers()
     if (auth) req.auth = auth;
     next();
   });
-  app.use('/admin', adminRouter({ prisma, users }));
+  app.use('/admin', adminRouter({ prisma, users, master }));
   app.use(errorHandler);
   return app;
 }
@@ -174,5 +217,77 @@ describe('admin routes', () => {
   it('requires an authenticated caller', async () => {
     const response = await request(appWith(null)).get('/admin/overview');
     expect(response.status).toBe(401);
+  });
+
+  it('lists a master entity with the caller and parsed filters', async () => {
+    const master = makeMaster();
+    const response = await request(appWith(superAdmin, makeUsers(), master)).get(
+      '/admin/master/branch?active=true&page=2',
+    );
+
+    expect(response.status).toBe(200);
+    expect(master.list).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 1n }),
+      'branch',
+      expect.objectContaining({ active: 'true', page: 2 }),
+    );
+  });
+
+  it('serves the master reference before treating the segment as an entity', async () => {
+    const master = makeMaster();
+    const response = await request(appWith(superAdmin, makeUsers(), master)).get('/admin/master/reference');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ departments: [], states: [], insurers: [], classifications: [] });
+    expect(master.reference).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an unknown master entity', async () => {
+    const response = await request(appWith(superAdmin)).get('/admin/master/branches');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('rejects an unknown master filter', async () => {
+    const response = await request(appWith(superAdmin)).get('/admin/master/branch?password=secret');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('creates a master row through the same router', async () => {
+    const master = makeMaster();
+    const response = await request(appWith(superAdmin, makeUsers(), master))
+      .post('/admin/master/branch')
+      .send({ code: 'TEST-HQ', name: 'Test HQ' });
+
+    expect(response.status).toBe(201);
+    expect(master.create).toHaveBeenCalledWith(
+      expect.anything(),
+      'branch',
+      { code: 'TEST-HQ', name: 'Test HQ' },
+      expect.anything(),
+    );
+  });
+
+  it('deactivates a master row with a patch', async () => {
+    const master = makeMaster();
+    const response = await request(appWith(superAdmin, makeUsers(), master))
+      .patch('/admin/master/branch/3')
+      .send({ is_active: false });
+
+    expect(response.status).toBe(200);
+    expect(master.update).toHaveBeenCalledWith(
+      expect.anything(),
+      'branch',
+      3n,
+      { is_active: false },
+      expect.anything(),
+    );
+  });
+
+  it('refuses master data to an audit-only administrator', async () => {
+    const response = await request(appWith(auditor)).get('/admin/master/branch');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
   });
 });

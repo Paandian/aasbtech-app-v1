@@ -68,8 +68,8 @@ branch-targeted notices wait for the signed-in workspace.
 
 1. **Paper first.** The page is white. Use hairlines, Mist strips and type for hierarchy; colour carries action, state,
    risk and brand.
-2. **One filled primary in the workflow.** The first available transition is primary; all other safe transitions are
-   secondary and visible. Do not hide transitions behind “More actions”.
+2. **Every workflow action is a prominent, distinct key.** Each available transition is a filled, tone-coded button with
+   an icon above its verb; no safe transition is hidden behind "More actions".
 3. **Edit is a warning, Cancel is a danger.** Edit sits in the Case Information card header. Cancel lives in the danger
    zone at the bottom; never among the transition buttons.
 4. **Menus are temporary.** Every menu closes on Escape and on a pointer-down outside it. Collapsible cards are content,
@@ -152,28 +152,33 @@ Composition, top to bottom:
 
 1. Breadcrumb.
 2. Page head: "Working queue" / "Archive" pill, total in scope, **Casefiles** title, one-sentence description,
-   `New casefile` (opens the Register casefile dialog; hidden for a role without `casefile.create`).
-3. **Queue summary — approved, pending data** (see §7).
+   `New casefile` (opens the Register casefile dialog; hidden for a role without `casefile.create`), and the
+   **Detail search** link.
+3. **Queue summary** (see §7): Active files, Archived, TAT due today, Unassigned.
 4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
 5. Table card and pager.
 6. Footer.
 
 Table columns (7):
 
-| Column            | Sort keys             | Cell                                   |
-| ----------------- | --------------------- | -------------------------------------- |
-| Reference         | reference, department | AASB reference + flag dot              |
-| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)          |
-| Insurer / branch  | insurer, branch       | Insurer name + branch name             |
-| Stage             | stage                 | `StagePill` (short label)              |
-| Adjuster          | adjuster              | Active adjuster username/full name     |
-| Received          | received              | `DD/MM/YYYY`                           |
-| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover) |
+| Column            | Sort keys             | Cell                                                |
+| ----------------- | --------------------- | --------------------------------------------------- |
+| Reference         | reference, department | AASB reference + flag dot                           |
+| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)                       |
+| Insurer / branch  | insurer, branch       | Insurer name + branch name                          |
+| Stage             | stage                 | `StagePill` (short label)                           |
+| Adjuster          | adjuster              | Active adjuster username/full name                  |
+| Received          | received, tat         | `DD/MM/YYYY` + days-open pill coloured by TAT state |
+| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover)              |
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
 - **No hover underline on the reference.** Hover uses the row wash and the 3px blue left accent.
-- All sort keys are server-side (`sort` query parameter); default `-updated`. Stage and adjuster are computed sorts;
-  the server appends `id` as a stable tiebreaker.
+- All sort keys are server-side (`sort` query parameter); default `-updated`. Stage, adjuster and TAT are computed
+  sorts; the server appends `id` as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within
+  TAT, then files with no threshold; selecting it again reverses the order.
+- TAT colouring is a left accent on the reference cell plus the days-open pill (green within TAT, amber at alert, red
+  at or past maximum). It never colours the whole row. The effective-dated `tat_threshold` for the file's insurer and
+  classification is matched on the received/assignment date, and days are counted on the Kuala Lumpur calendar.
 - Below 720px the table becomes one card per file; the toolbar’s Sort menu is the mobile sort path. Card order:
   reference, insured/vehicle, insurer/branch, stage, then Adjuster / Received / Updated.
 - The pager carries rows-per-page (25/50/100), first/previous/next/last and "Page X of Y".
@@ -202,6 +207,9 @@ Composition:
 5. Layout:
    - Main: Workflow card; Case Information; Insured Details; Insured Driver Details; Insurer Details; **Comments**;
      Additional details (when populated); Documents; Investigation claim.
+     - The six secondary cards — Insured Details, Insured Driver Details, Insurer Details, Comments, Documents and
+       Investigation claim — start collapsed. Case Information, Additional details, Assignments, Recent activity and File
+       summary start expanded.
    - Rail: Assignments; **Recent activity**; File summary.
 6. Danger zone: Cancel casefile, with a reason and a final danger confirmation.
 7. Dialogs.
@@ -210,9 +218,10 @@ The four detail cards use two-column facts on desktop and one column below 720px
 value is “On file” or “Not on file”. “Not on file” means the source record has no NRIC, not that the value is hidden.
 The actual number is never sent to the browser until P5-02 adds the permission-gated decrypt view (see §6).
 
-**Workflow card.** Show every available forward transition as a button in one row: the first is `btn-primary`, the rest
-are `btn-secondary`. Do not add a "More actions" disclosure for transitions. Cancel is not in this row. The footer
-quietly states assignment count and claim-captured state.
+**Workflow card.** Show every available forward transition as a large tone-coded action button in one wrapping row. Each
+button carries an icon above its verb; the tone is stable per action (blue, green, amber, violet, teal, rose or slate).
+Do not add a "More actions" disclosure for transitions. Cancel is not in this row. The footer quietly states assignment
+count and claim-captured state.
 
 **Assign branch (HQ handoff).** Opens the full record editor prefilled, with **branch mandatory** and no "Assign TO".
 The fields, branch, `INTAKE` / `ASSIGNED` position and the `BRANCH_ASSIGNED` event are one write. A branch is a
@@ -245,10 +254,16 @@ strictly per casefile; the global audit page is a later admin slice.
 
 **File summary.** Created, last updated and document count.
 
-### 4.3 Detail-Search (pending)
+### 4.3 Detail-Search
 
-The V3-style Detail-Search/Advanced Search page is where **Export** lives. Do not add Export to Casefiles Home. It will
-reuse the table, pills, filters and export action from this system.
+`/casefiles/search` is the V3-style Detail-Search page and the only place **Export** lives; it reuses the queue table,
+pills, pager and sort vocabulary. The header link opens it; the breadcrumb returns to Casefiles.
+
+- Filters: free text, branch, department, classification, insurer, received-date window and active adjuster. Department
+  narrows the classification list; every filter combines and resets the page to 1.
+- **Export CSV** posts the same filter set as the table, capped at 10,000 rows, with a UTF-8 BOM and formula-safe cells.
+  The server applies the caller's tenant and row scope exactly as it does for the table.
+- The Active/Archive tabs remain available, so the same page can search the archive without a second surface.
 
 ### 4.4 Admin
 
@@ -393,9 +408,9 @@ White, 1px hairline, 12px radius, 20px padding. Title 15px/500. Tinted headers o
 Documents green, Claim amber, Assignments violet, the four detail cards blue, Additional details blue. The body stays
 Paper. Cards do not float on shadows.
 
-**Collapsible cards** are `<details open>` with `<summary class="card-head">`; the header row is the control. The
-caret points down open, right closed. Actions inside a summary must call `@click.stop.prevent` so they do not toggle
-the card. Cards are expanded by default unless a page explicitly decides otherwise.
+**Collapsible cards** are `<details>` with `<summary class="card-head">`; the header row is the control. The caret points
+down open, right closed. Actions inside a summary must call `@click.stop.prevent` so they do not toggle the card. Cards
+are expanded by default unless the casefile detail explicitly starts a secondary card collapsed.
 
 **Admin cards** use `AdminPanel`: the same white/hairline card body, with a tinted header carrying an icon tile, title,
 optional subtitle, badge and actions, and an optional mist footer. The tint comes from the admin tone vocabulary
@@ -508,19 +523,20 @@ The ETL seals the V3 `insuredIC`, `insuredDriverIc` and `thirdPartyClaimantIc` v
 
 ## 7. Queue summary decision
 
-The four cards — **Active files, Archived, TAT due today, Unassigned** — are approved for **Casefiles Home**, not the
+The four cards — **Active files, Archived, TAT due today, Unassigned** — are live on **Casefiles Home**, not the
 directors dashboard. They are operational queue signals (what the clerk should work next); the directors dashboard is
 for firm-wide trends and different KPIs.
 
 - Load with one `GET /casefiles/stats` aggregate call, fetched in parallel with the first page. Do not issue four list
-  queries. The payload is small; it will not materially delay the page, and the table can render while the cards
-  settle.
-- **TAT due today** needs the effective-dated `tat_threshold` rule (insurer × classification, P5-05). Until that rule
-  exists, do not fake the number; the card is pending. The other three counts can ship with the endpoint.
-- The Home currently shows the single “N files in scope” line; the four cards are the approved next step once stats
-  exist.
+  queries. The payload is small; the cards render while the table settles.
+- The endpoint applies the caller's tenant and row scope. **Active files** counts the seven active phases; **Archived**
+  counts closed and cancelled; **TAT due today** counts active files at or past their maximum effective TAT; **Unassigned**
+  counts active files with no current holder.
+- TAT uses the effective-dated `tat_threshold` rule (insurer × classification), matched on the file's received or
+  assignment date. Days are counted on the Kuala Lumpur calendar. A file with no rule is not guessed into a state.
+- The Home keeps the "N files in scope" line alongside the cards.
 
-**Export** is not a Home action. It belongs on the future Detail-Search page.
+**Export** is not a Home action. It belongs to Detail-Search (§4.3).
 
 ---
 
@@ -539,23 +555,24 @@ for firm-wide trends and different KPIs.
 
 ## 9. Component inventory
 
-| Component / module       | Location                           | Role                                        |
-| ------------------------ | ---------------------------------- | ------------------------------------------- |
-| `AppShell.vue`           | `apps/web/src/components`          | Header + optional side nav + page + footer  |
-| `AppHeader.vue`          | `apps/web/src/components`          | Product brand, top nav config, account      |
-| `AppFooter.vue`          | `apps/web/src/components`          | Tenant identity and Merit credit            |
-| `ProductBrand.vue`       | `apps/web/src/components`          | Text ADJors wordmark + tagline              |
-| `SignInBulletins.vue`    | `apps/web/src/components`          | Public notice board under the sign-in card  |
-| `WorkspaceBulletins.vue` | `apps/web/src/components`          | Scoped notices above the signed-in page     |
-| `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)           |
-| `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
-| `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)   |
-| `AdminPageHeader.vue`    | `apps/web/src/components`          | Admin page head + super-admin pill          |
-| `ToastHost.vue`          | `apps/web/src/components`          | Global success/info/error toast + action    |
-| `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)    |
-| `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide) |
-| `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus          |
-| `AppDialog`/`base.css`   | `apps/web/src/styles` + components | Fields, buttons, focus, form states         |
+| Component / module       | Location                           | Role                                         |
+| ------------------------ | ---------------------------------- | -------------------------------------------- |
+| `AppShell.vue`           | `apps/web/src/components`          | Header + optional side nav + page + footer   |
+| `AppHeader.vue`          | `apps/web/src/components`          | Product brand, top nav config, account       |
+| `AppFooter.vue`          | `apps/web/src/components`          | Tenant identity and Merit credit             |
+| `ProductBrand.vue`       | `apps/web/src/components`          | Text ADJors wordmark + tagline               |
+| `SignInBulletins.vue`    | `apps/web/src/components`          | Public notice board under the sign-in card   |
+| `WorkspaceBulletins.vue` | `apps/web/src/components`          | Scoped notices above the signed-in page      |
+| `SideNav.vue`            | `apps/web/src/components`          | Contextual sub-navigation (admin)            |
+| `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                  |
+| `WorkflowActionIcon.vue` | `apps/web/src/components`          | Icon set for the tone-coded workflow actions |
+| `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)    |
+| `AdminPageHeader.vue`    | `apps/web/src/components`          | Admin page head + super-admin pill           |
+| `ToastHost.vue`          | `apps/web/src/components`          | Global success/info/error toast + action     |
+| `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)     |
+| `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide)  |
+| `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus           |
+| `AppDialog`/`base.css`   | `apps/web/src/styles` + components | Fields, buttons, focus, form states          |
 
 Static reference: `HTML/components.html` is the component vocabulary board; the Vue implementation above is the final
 one. Design-05 HTML remains the visual record; do not copy its superseded footer/dialog markup.
@@ -578,8 +595,9 @@ one. Design-05 HTML remains the visual record; do not copy its superseded footer
 
 **Implemented:** ADJors shell, AASB/Merit footer, login branding, **new casefile registration from the queue**, casefile
 list with 7 columns and whole-row
-navigation, all ten server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
-cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
+navigation, all eleven server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
+cards, V4 pager; the four queue cards and effective-dated TAT colouring/sorting; the `/casefiles/search` Detail-Search
+filters and scoped CSV export; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).
@@ -594,19 +612,20 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 
 **Pending, in the order the existing plan expects:**
 
-| Phase / task       | Work                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands                                                            |
-| P5-05              | TAT rules, TAT-sorted rows/colouring, queue stats endpoint and the four Home cards, advanced filters and the V3-style **Detail-Search** page with **Export** |
-| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
-| P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
-| P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff and adjuster/clerk transfer are done                                                           |
-| Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
-| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
+| Phase / task       | Work                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands  |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                           |
+| P5-08              | Monthly claims and claim-group workflow                                                            |
+| P5-10              | Notification bell, overdue alerts, nightly digest email                                            |
+| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff and adjuster/clerk transfer are done |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                               |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                         |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
+dialog are live. **P5-05 is complete:** the four Home queue cards load from one scoped aggregate, TAT is computed from
+the effective-dated threshold (sorted and coloured without painting the row), and `/casefiles/search` carries the
+advanced filters and scoped CSV export. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
 the success toast and the optional detail handoff are live. **Branch handoff is complete:** Assign branch is a full
 record write with a mandatory branch, no Assign TO and a `BRANCH_ASSIGNED` event; Accept branch assigns the adjuster
 from that branch. Branch roles cannot create or move the branch. **Adjuster/clerk transfer is live:** the active
@@ -615,4 +634,4 @@ admin table geometry, a global toast host, short numeric breadcrumbs with a prom
 documents button and grouped Active sessions. **Admin ADM-0 through
 ADM-8 are complete:** the admin area, overview, users/roles, master data, global audit, system operations, integrations,
 tenant profile and bulletins are usable, and the committed Playwright flow in CI proves the admin write path, casefile
-registration, notice board, audit record and super-only boundary. The queue/TAT cards remain deferred as requested.
+registration, notice board, audit record and super-only boundary. The queue/TAT cards and Detail-Search are now live.

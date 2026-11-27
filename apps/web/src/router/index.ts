@@ -45,6 +45,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     history,
     routes: [
       { path: '/', name: 'casefiles', component: CasefileListView, meta: { requiresAuth: true } },
+      {
+        path: '/casefiles/search',
+        name: 'casefile-search',
+        component: CasefileListView,
+        props: { advanced: true },
+        meta: { requiresAuth: true },
+      },
       { path: '/casefiles/:id(\\d+)', name: 'casefile', component: CasefileDetailView, meta: { requiresAuth: true } },
       {
         path: '/admin',

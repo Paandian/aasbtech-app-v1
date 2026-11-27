@@ -4,8 +4,9 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
-import { listCasefiles, type CasefileFilters } from '../api/casefiles';
+import { listCasefiles, exportCasefiles, getCasefileStats, type CasefileFilters } from '../api/casefiles';
 import { ApiError } from '../api/client';
+import { getMasterReference } from '../api/reference';
 import AppShell from '../components/AppShell.vue';
 import NewCasefileDialog from '../components/NewCasefileDialog.vue';
 import StagePill from '../components/StagePill.vue';
@@ -16,6 +17,8 @@ import { useToastStore } from '../stores/toast';
 
 import type { CasefileCreateResult } from '@aasb/contracts';
 
+const props = withDefaults(defineProps<{ advanced?: boolean }>(), { advanced: false });
+
 const auth = useAuthStore();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -23,6 +26,15 @@ const toast = useToastStore();
 
 const searchInput = ref('');
 const search = ref('');
+const branchFilter = ref<number | ''>('');
+const departmentFilter = ref<number | ''>('');
+const classificationFilter = ref<number | ''>('');
+const insurerFilter = ref<number | ''>('');
+const receivedFrom = ref('');
+const receivedTo = ref('');
+const adjusterFilter = ref('');
+const exportBusy = ref(false);
+const exportError = ref('');
 const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
@@ -38,11 +50,13 @@ type SortKey =
   | 'stage'
   | 'adjuster'
   | 'received'
+  | 'tat'
   | 'updated';
 
 const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDesc?: boolean }> = [
   { key: 'updated', label: 'Updated', defaultDesc: true },
   { key: 'received', label: 'Received', defaultDesc: true },
+  { key: 'tat', label: 'TAT due' },
   { key: 'reference', label: 'Reference', defaultDesc: true },
   { key: 'department', label: 'Department' },
   { key: 'insured', label: 'Insured' },
@@ -71,6 +85,13 @@ watch(searchInput, (value) => {
 watch(stages, () => {
   page.value = 1;
 });
+
+watch(
+  [branchFilter, departmentFilter, classificationFilter, insurerFilter, receivedFrom, receivedTo, adjusterFilter],
+  () => {
+    page.value = 1;
+  },
+);
 
 watch(pageSize, () => {
   page.value = 1;
@@ -155,8 +176,83 @@ const filters = computed<CasefileFilters>(() => {
   const value: CasefileFilters = { page: page.value, page_size: pageSize.value, sort: sort.value };
   if (search.value) value.q = search.value;
   if (stages.value.length > 0) value.stage = [...stages.value];
+  if (branchFilter.value !== '') value.branch_id = Number(branchFilter.value);
+  if (departmentFilter.value !== '') value.department_id = Number(departmentFilter.value);
+  if (classificationFilter.value !== '') value.file_classification_id = Number(classificationFilter.value);
+  if (insurerFilter.value !== '') value.insurer_id = Number(insurerFilter.value);
+  if (receivedFrom.value) value.received_from = receivedFrom.value;
+  if (receivedTo.value) value.received_to = receivedTo.value;
+  if (adjusterFilter.value.trim()) value.adjuster = adjusterFilter.value.trim();
   return value;
 });
+
+const referenceQuery = useQuery({
+  queryKey: ['reference', 'master'],
+  queryFn: getMasterReference,
+  enabled: computed(() => props.advanced),
+});
+
+const reference = computed(() => referenceQuery.data.value);
+const branchOptions = computed(() => reference.value?.branches ?? []);
+const departmentOptions = computed(() => reference.value?.departments ?? []);
+const classificationOptions = computed(() => {
+  const rows = reference.value?.classifications ?? [];
+  return departmentFilter.value === ''
+    ? rows
+    : rows.filter((row) => row.department_id === Number(departmentFilter.value));
+});
+const insurerOptions = computed(() => reference.value?.insurers ?? []);
+
+watch(departmentFilter, () => {
+  if (
+    classificationFilter.value !== '' &&
+    !classificationOptions.value.some((row) => row.id === Number(classificationFilter.value))
+  ) {
+    classificationFilter.value = '';
+  }
+});
+
+const statsQuery = useQuery({
+  queryKey: ['casefiles', 'stats'],
+  queryFn: getCasefileStats,
+  enabled: computed(() => !props.advanced),
+});
+const stats = computed(() => statsQuery.data.value ?? null);
+
+function statValue(value: number | undefined): string {
+  return value === undefined ? '—' : formatQuantity(value);
+}
+
+function clearAdvanced(): void {
+  branchFilter.value = '';
+  departmentFilter.value = '';
+  classificationFilter.value = '';
+  insurerFilter.value = '';
+  receivedFrom.value = '';
+  receivedTo.value = '';
+  adjusterFilter.value = '';
+}
+
+async function exportCsv(): Promise<void> {
+  if (exportBusy.value) return;
+  exportBusy.value = true;
+  exportError.value = '';
+  try {
+    const blob = await exportCasefiles(filters.value);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `casefiles-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.rel = 'noopener';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    toast.push('Casefile export prepared.', 'success');
+  } catch (error) {
+    exportError.value = error instanceof Error ? error.message : 'Could not export the casefiles.';
+  } finally {
+    exportBusy.value = false;
+  }
+}
 
 const { data, isPending, isError, error, refetch, isFetching } = useQuery({
   queryKey: computed(() => ['casefiles', filters.value]),
@@ -208,7 +304,8 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
 <template>
   <AppShell>
     <nav class="breadcrumb" aria-label="Breadcrumb">
-      <span>Casefiles</span><span class="sep">/</span><span>Working queue</span>
+      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
+      <span class="sep">/</span><span>{{ advanced ? 'Detail search' : 'Working queue' }}</span>
     </nav>
 
     <header class="list-head">
@@ -217,14 +314,134 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           <span class="pill pill-info"><span class="dot"></span>{{ archiveOnly ? 'Archive' : 'Working queue' }}</span>
           <span class="reference">{{ formatQuantity(total) }} files in scope</span>
         </div>
-        <h1>Casefiles</h1>
+        <h1>{{ advanced ? 'Detail search' : 'Casefiles' }}</h1>
         <p class="lede">
-          Every working file, the current holder and the next action. Active files first; closed and cancelled files
-          appear in the archive.
+          {{
+            advanced
+              ? 'Filter by organisation, insurance, date and adjuster, then export the exact set.'
+              : 'Every working file, the current holder and the next action. Active files first; closed and cancelled files appear in the archive.'
+          }}
         </p>
       </div>
-      <button v-if="canCreate" class="btn btn-primary" type="button" @click="showCreate = true">New casefile</button>
+      <div class="list-head-actions">
+        <RouterLink v-if="!advanced" class="btn btn-secondary" :to="{ name: 'casefile-search' }">
+          Detail search
+        </RouterLink>
+        <button v-if="canCreate && !advanced" class="btn btn-primary" type="button" @click="showCreate = true">
+          New casefile
+        </button>
+      </div>
     </header>
+
+    <section v-if="!advanced" class="queue-stats" aria-label="Queue summary">
+      <div class="stat-card">
+        <span class="stat-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3h8l4 4v14H6z" />
+            <path d="M14 3v5h5" />
+          </svg>
+        </span>
+        <span
+          ><span class="stat-value">{{ statValue(stats?.active) }}</span
+          ><span class="stat-label">Active files</span></span
+        >
+      </div>
+      <div class="stat-card">
+        <span class="stat-icon green">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7" /></svg>
+        </span>
+        <span
+          ><span class="stat-value">{{ statValue(stats?.archived) }}</span
+          ><span class="stat-label">Archived</span></span
+        >
+      </div>
+      <div class="stat-card">
+        <span class="stat-icon amber">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        </span>
+        <span
+          ><span class="stat-value">{{ statValue(stats?.tat_due_today) }}</span
+          ><span class="stat-label">TAT due today</span></span
+        >
+      </div>
+      <div class="stat-card">
+        <span class="stat-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3 20c0-3 2.7-5 6-5s6 2 6 5M16 4.4a3 3 0 0 1 0 5.2M18 15c2 0 3.5 1.6 3.5 4" />
+          </svg>
+        </span>
+        <span
+          ><span class="stat-value">{{ statValue(stats?.unassigned) }}</span
+          ><span class="stat-label">Unassigned</span></span
+        >
+      </div>
+    </section>
+
+    <section v-if="advanced" class="search-panel" aria-label="Detail search filters">
+      <div class="search-panel-head">
+        <div>
+          <span class="label">Filters</span>
+          <p>Every filter combines; the export uses the same set.</p>
+        </div>
+        <div class="search-panel-actions">
+          <button class="btn btn-secondary btn-sm" type="button" @click="clearAdvanced">Clear</button>
+          <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv">
+            {{ exportBusy ? 'Preparing…' : 'Export CSV' }}
+          </button>
+        </div>
+      </div>
+      <div class="search-grid">
+        <label class="field">
+          <span class="field-label">Branch</span>
+          <select v-model="branchFilter" class="input">
+            <option value="">All branches</option>
+            <option v-for="branch in branchOptions" :key="branch.id" :value="branch.id">
+              {{ branch.code }} — {{ branch.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Department</span>
+          <select v-model="departmentFilter" class="input">
+            <option value="">All departments</option>
+            <option v-for="department in departmentOptions" :key="department.id" :value="department.id">
+              {{ department.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Classification</span>
+          <select v-model="classificationFilter" class="input">
+            <option value="">All classifications</option>
+            <option v-for="row in classificationOptions" :key="row.id" :value="row.id">{{ row.code }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Insurer</span>
+          <select v-model="insurerFilter" class="input">
+            <option value="">All insurers</option>
+            <option v-for="insurer in insurerOptions" :key="insurer.id" :value="insurer.id">{{ insurer.name }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Received from</span>
+          <input v-model="receivedFrom" class="input" type="date" />
+        </label>
+        <label class="field">
+          <span class="field-label">Received to</span>
+          <input v-model="receivedTo" class="input" type="date" />
+        </label>
+        <label class="field">
+          <span class="field-label">Adjuster</span>
+          <input v-model="adjusterFilter" class="input" type="search" placeholder="Username or full name" />
+        </label>
+      </div>
+      <p v-if="exportError" class="form-error" role="alert">{{ exportError }}</p>
+    </section>
 
     <div class="list-toolbar">
       <div class="list-tabs" role="tablist" aria-label="File scope">
@@ -508,13 +725,14 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 <td colspan="7" class="empty">
                   No casefiles match these filters.
                   <button
-                    v-if="search || stages.length > 0"
+                    v-if="search || stages.length > 0 || advanced"
                     class="btn-link"
                     type="button"
                     @click="
                       searchInput = '';
                       search = '';
                       stages = [];
+                      clearAdvanced();
                     "
                   >
                     Clear filters
@@ -528,7 +746,11 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 v-for="row in rows"
                 :key="row.id"
                 class="row"
-                :class="{ 'is-closed': row.legacy_stage === 'CLO' || row.legacy_stage === 'CANC' }"
+                :class="{
+                  'is-closed': row.legacy_stage === 'CLO' || row.legacy_stage === 'CANC',
+                  'is-tat-alert': row.tat_state === 'alert',
+                  'is-tat-overdue': row.tat_state === 'overdue',
+                }"
                 @click="open(row.id)"
               >
                 <td class="case-ref">
@@ -551,7 +773,20 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 <td>
                   <span class="case-owner" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
                 </td>
-                <td class="col-date">{{ formatBusinessDate(row.received_at) }}</td>
+                <td class="col-date">
+                  {{ formatBusinessDate(row.received_at) }}
+                  <span
+                    v-if="row.days_open !== null"
+                    class="tat-age"
+                    :class="`is-${row.tat_state}`"
+                    :title="
+                      row.tat_alert_days === null
+                        ? `${row.days_open} days open`
+                        : `${row.days_open} days open; alert at ${row.tat_alert_days}, overdue at ${row.tat_max_days}`
+                    "
+                    >{{ row.days_open }}d</span
+                  >
+                </td>
                 <td class="col-date" :title="formatTimestamp(row.updated_at)">{{ updatedDate(row.updated_at) }}</td>
               </tr>
             </tbody>
@@ -609,6 +844,15 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
   color: var(--color-fog-gray);
 }
 
+.breadcrumb a {
+  color: var(--color-graphite);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--color-ink);
+}
+
 .list-head {
   display: flex;
   align-items: flex-end;
@@ -664,6 +908,123 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
   margin-top: var(--space-6);
   color: var(--color-graphite);
   font-size: var(--text-ui);
+}
+
+.list-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.queue-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-top: var(--space-24);
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.stat-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.stat-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.stat-icon.green {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.stat-icon.amber {
+  background: var(--color-warning-wash);
+  color: var(--color-warning);
+}
+
+.stat-value {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+}
+
+.stat-label {
+  color: var(--color-ash-gray);
+  font-size: 12px;
+}
+
+.search-panel {
+  margin-top: var(--space-24);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.search-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-mist-panel);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.search-panel-head .label {
+  color: var(--color-ink);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.search-panel-head p {
+  margin-top: 2px;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.search-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-12);
+  padding: var(--space-16);
+}
+
+.search-panel .form-error {
+  padding: 0 var(--space-16) var(--space-12);
 }
 
 .list-toolbar {
@@ -1096,6 +1457,41 @@ label.menu-item {
   white-space: nowrap;
 }
 
+.tat-age {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-gray);
+  color: var(--color-ash-gray);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.tat-age.is-ok {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.tat-age.is-alert {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+}
+
+.tat-age.is-overdue {
+  background: var(--color-danger-wash);
+  color: var(--color-danger-strong);
+}
+
+.case-table tbody tr.is-tat-alert td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
+.case-table tbody tr.is-tat-overdue td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
 .flag {
   margin-left: 5px;
   color: var(--color-danger);
@@ -1199,10 +1595,24 @@ label.menu-item {
   width: 80%;
 }
 
+@media (max-width: 900px) {
+  .queue-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 720px) {
   .list-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .queue-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .search-grid {
+    grid-template-columns: 1fr;
   }
 
   .list-toolbar {

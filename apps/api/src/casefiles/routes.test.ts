@@ -43,6 +43,10 @@ const summary: CasefileSummary = {
   received_at: '2026-01-02',
   invoiced_at: null,
   closed_at: null,
+  days_open: 12,
+  tat_alert_days: 30,
+  tat_max_days: 45,
+  tat_state: 'ok',
   is_flagged: false,
   row_version: 1,
   updated_at: '2026-01-02T03:04:05.000Z',
@@ -51,6 +55,8 @@ const summary: CasefileSummary = {
 function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
   return {
     list: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
+    stats: async () => ({ active: 1, archived: 0, tat_due_today: 0, unassigned: 0 }),
+    exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
     ...overrides,
   };
@@ -159,6 +165,35 @@ describe('GET /casefiles', () => {
   it('requires authentication', async () => {
     const response = await request(appWith(store(), null)).get('/casefiles');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('GET /casefiles/stats', () => {
+  it('returns the four queue signals in one payload', async () => {
+    const response = await request(appWith(store())).get('/casefiles/stats');
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ active: 1, archived: 0, tat_due_today: 0, unassigned: 0 });
+  });
+
+  it('requires authentication', async () => {
+    const response = await request(appWith(store(), null)).get('/casefiles/stats');
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('GET /casefiles/export', () => {
+  it('returns a CSV attachment', async () => {
+    const response = await request(appWith(store())).get('/casefiles/export?adjuster=A.%20Adjuster');
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('text/csv');
+    expect(response.headers['content-disposition']).toContain('attachment');
+    expect(response.text).toContain('AA/TPBI/BI/12345/26/KL');
+  });
+
+  it('rejects an unknown export filter', async () => {
+    const response = await request(appWith(store())).get('/casefiles/export?roles=ADMIN');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
 });
 

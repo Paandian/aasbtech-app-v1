@@ -50,6 +50,29 @@ export function casefileRouter(
     res.json(await store.list(auth, query));
   });
 
+  /** One aggregate call for the four Home queue cards. */
+  router.get('/stats', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    res.json({ data: await store.stats(auth) });
+  });
+
+  /** The same filtered set as the Detail-Search table, capped at 10,000 rows. */
+  router.get('/export', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = CasefileListQuerySchema.parse(req.query);
+    const csv = await store.exportCsv(auth, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="casefiles-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    res.send(csv);
+  });
+
   router.post('/', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

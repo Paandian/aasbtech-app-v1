@@ -26,8 +26,9 @@ import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
 import StagePill from '../components/StagePill.vue';
+import WorkflowActionIcon from '../components/WorkflowActionIcon.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
-import { actionLabel } from '../lib/actions';
+import { actionIcon, actionLabel, actionTone } from '../lib/actions';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 import { formatBusinessDate, formatBytes, formatMoment, formatMoney, formatTimestamp, stageLabel } from '../lib/format';
@@ -928,14 +929,15 @@ async function submitAction(): Promise<void> {
             </div>
             <div v-if="workflowTransitions.length > 0" class="workflow-actions">
               <button
-                v-for="(transition, index) in workflowTransitions"
+                v-for="transition in workflowTransitions"
                 :key="transition.action"
-                class="btn"
-                :class="index === 0 ? 'btn-primary' : 'btn-secondary'"
+                class="workflow-action"
+                :class="`tone-${actionTone(transition.action)}`"
                 type="button"
                 @click="openAction(transition)"
               >
-                {{ actionLabel(transition.action) }}
+                <WorkflowActionIcon :name="actionIcon(transition.action)" />
+                <span>{{ actionLabel(transition.action) }}</span>
               </button>
               <span class="workflow-note">Updated {{ formatTimestamp(detail.updated_at) }}</span>
             </div>
@@ -1028,7 +1030,7 @@ async function submitAction(): Promise<void> {
               </div>
             </details>
 
-            <details class="card card--tinted card--collapsible" open>
+            <details class="card card--tinted card--collapsible">
               <summary class="card-head">
                 <span class="card-head-title">
                   <span class="card-icon">
@@ -1073,7 +1075,7 @@ async function submitAction(): Promise<void> {
               </div>
             </details>
 
-            <details class="card card--tinted card--collapsible" open>
+            <details class="card card--tinted card--collapsible">
               <summary class="card-head">
                 <span class="card-head-title">
                   <span class="card-icon">
@@ -1119,7 +1121,7 @@ async function submitAction(): Promise<void> {
               </div>
             </details>
 
-            <details class="card card--tinted card--collapsible" open>
+            <details class="card card--tinted card--collapsible">
               <summary class="card-head">
                 <span class="card-head-title">
                   <span class="card-icon">
@@ -1164,7 +1166,7 @@ async function submitAction(): Promise<void> {
             </details>
           </div>
 
-          <details class="card card--tinted card--collapsible" open>
+          <details class="card card--tinted card--collapsible">
             <summary class="card-head">
               <span class="card-head-title">
                 <span class="card-icon">
@@ -1255,7 +1257,7 @@ async function submitAction(): Promise<void> {
             </div>
           </details>
 
-          <details id="documents" class="card card--tinted card--green card--collapsible" open>
+          <details id="documents" class="card card--tinted card--green card--collapsible">
             <summary class="card-head">
               <span class="card-head-title">
                 <span class="card-icon">
@@ -1334,7 +1336,7 @@ async function submitAction(): Promise<void> {
             </div>
           </details>
 
-          <details class="card card--tinted card--amber card--collapsible" open>
+          <details class="card card--tinted card--amber card--collapsible">
             <summary class="card-head">
               <span class="card-head-title">
                 <span class="card-icon">
@@ -2250,7 +2252,7 @@ async function submitAction(): Promise<void> {
 
 .workflow-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-wrap: wrap;
   gap: var(--space-8);
   margin-top: var(--space-16);
@@ -2258,11 +2260,74 @@ async function submitAction(): Promise<void> {
   border-top: 1px solid var(--color-hairline);
 }
 
-.workflow-actions .btn-primary {
-  min-width: 132px;
+.workflow-action {
+  display: inline-flex;
+  min-width: 118px;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--color-paper);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -8px rgba(13, 13, 13, 0.5);
+  transition:
+    transform 150ms var(--ease-out),
+    filter 150ms var(--ease-out);
+}
+
+.workflow-action:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.workflow-action:active {
+  transform: translateY(0);
+}
+
+.workflow-action:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.workflow-action.tone-blue {
+  background: var(--color-primary);
+}
+
+.workflow-action.tone-green {
+  background: var(--color-success);
+}
+
+.workflow-action.tone-amber {
+  background: var(--color-warning);
+}
+
+.workflow-action.tone-violet {
+  background: #6d28d9;
+}
+
+.workflow-action.tone-teal {
+  background: #0f766e;
+}
+
+.workflow-action.tone-rose {
+  background: #be123c;
+}
+
+.workflow-action.tone-slate {
+  background: #475569;
 }
 
 .workflow-note {
+  align-self: center;
   margin-left: auto;
   color: var(--color-ash-gray);
   font-size: var(--text-date);

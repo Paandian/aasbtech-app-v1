@@ -17,6 +17,11 @@ export const CasefileListQuerySchema = z.strictObject({
   department_id: IdSchema.optional(),
   file_classification_id: IdSchema.optional(),
   insurer_id: IdSchema.optional(),
+  /** Business-date window on the received/assigned date (Kuala Lumpur calendar). */
+  received_from: BusinessDateSchema.optional(),
+  received_to: BusinessDateSchema.optional(),
+  /** Active adjuster's username or full name. */
+  adjuster: z.string().trim().min(1).max(120).optional(),
   /** FREE-TEXT search on claim no, vehicle no, insured name and AASB reference. Server-side only. */
   q: z.string().trim().min(1).max(120).optional(),
   archived: z
@@ -53,11 +58,25 @@ export const CasefileSummarySchema = z.object({
   received_at: BusinessDateSchema.nullable(),
   invoiced_at: BusinessDateSchema.nullable(),
   closed_at: BusinessDateSchema.nullable(),
+  /** Days since the assignment/received date, using the same rule as V3's DAYS column. */
+  days_open: z.number().int().min(0).nullable(),
+  tat_alert_days: z.number().int().min(0).nullable(),
+  tat_max_days: z.number().int().min(0).nullable(),
+  tat_state: z.enum(['none', 'ok', 'alert', 'overdue']),
   is_flagged: z.boolean(),
   row_version: z.number().int().positive(),
   updated_at: IsoDateTimeSchema,
 });
 export type CasefileSummary = z.infer<typeof CasefileSummarySchema>;
+
+/** Four queue signals for Casefiles Home; one aggregate call, not four list queries. */
+export const CasefileStatsSchema = z.object({
+  active: z.number().int().min(0),
+  archived: z.number().int().min(0),
+  tat_due_today: z.number().int().min(0),
+  unassigned: z.number().int().min(0),
+});
+export type CasefileStats = z.infer<typeof CasefileStatsSchema>;
 
 export const NamedRefSchema = z.object({ id: IdSchema, name: z.string() });
 export type NamedRef = z.infer<typeof NamedRefSchema>;

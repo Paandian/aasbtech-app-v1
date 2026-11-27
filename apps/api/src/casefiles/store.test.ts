@@ -133,6 +133,34 @@ describe('buildCasefileWhere', () => {
     });
     expect(where.phase).toEqual({ in: ['INTAKE', 'INVESTIGATION'] });
   });
+
+  it('applies the detail-search date window to the received or assignment date', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), {
+      ...base,
+      received_from: '2026-01-01',
+      received_to: '2026-01-31',
+    });
+    const range = { gte: new Date('2026-01-01T00:00:00.000Z'), lte: new Date('2026-01-31T00:00:00.000Z') };
+    expect(andClauses(where)).toContainEqual({
+      OR: [{ received_at: range }, { received_at: null, insurer_assigned_at: range }],
+    });
+  });
+
+  it('matches the active adjuster by the users resolved from the free-text term', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, adjuster: 'Aminah' }, [5n, 6n]);
+    expect(andClauses(where)).toContainEqual({
+      assignments: {
+        some: { role_type: 'ADJUSTER', ended_at: null, user_id: { in: [5n, 6n] } },
+      },
+    });
+  });
+
+  it('matches nothing when no user carries the adjuster term', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, adjuster: 'Nobody' }, []);
+    expect(andClauses(where)).toContainEqual({
+      assignments: { some: { role_type: 'ADJUSTER', ended_at: null, user_id: { in: [] } } },
+    });
+  });
 });
 
 describe('buildOrderBy', () => {
@@ -167,9 +195,10 @@ describe('buildOrderBy', () => {
     expect(buildOrderBy('-reference')).toEqual([{ id: 'desc' }]);
   });
 
-  it('leaves the computed stage and adjuster keys to the store', () => {
+  it('leaves the computed stage, adjuster and TAT keys to the store', () => {
     expect(() => buildOrderBy('stage')).toThrowError(/sorted by the casefile store/);
     expect(() => buildOrderBy('adjuster')).toThrowError(/sorted by the casefile store/);
+    expect(() => buildOrderBy('tat')).toThrowError(/sorted by the casefile store/);
   });
 });
 

@@ -217,7 +217,7 @@ stored only as the derived string on screen; there is no snapshot — call this 
 - `alert_days <= max_days`.
 - No overlapping effective ranges for the same insurer × classification; one current row.
 - Effective-dated history; deactivation is a closed `effective_to`.
-- This module is the data source the deferred Home TAT card needs (P5-05); the card itself stays deferred.
+- This module is the data source the Home TAT card uses (P5-05, now live).
 
 ### 5.5 Documents (`admin.masterdata`)
 
@@ -489,7 +489,7 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - Notification center, notification bell and digest email (P5-10).
 - Casefile creation/lifecycle and upload-confirmation enhancement.
 - P5-02 NRIC decrypt view; the admin user form writes/seals NRIC but never displays the number.
-- Queue/TAT cards on Home (P5-05); TAT threshold maintenance is in scope.
+- Queue/TAT cards on Home (P5-05, now live); TAT threshold maintenance is in scope.
 - Platform-level tenant onboarding, billing and cross-tenant super-admin.
 - Public API keys and the V3 placeholder API-key manager.
 - Public status page unless D8 asks for it.

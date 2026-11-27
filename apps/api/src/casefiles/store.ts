@@ -1,5 +1,6 @@
 import { LEGACY_STAGES, LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
 
+import { documentSelect, toDocument } from '../documents/store.js';
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
@@ -10,6 +11,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import type {
   CasefileListQuery,
   CasefileDetail,
+  CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
   CasefileAssignment,
@@ -61,6 +63,7 @@ const SUMMARY_SELECT = {
   insurer_assigned_at: true,
   invoiced_at: true,
   closed_at: true,
+  cancelled_at: true,
   is_flagged: true,
   row_version: true,
   updated_at: true,
@@ -98,17 +101,25 @@ export function assertCanReadCasefiles(auth: AuthContext): void {
   }
 }
 
+type CasefileWhereOptions = {
+  /** Detail-Search reads the whole tenant, deliberately bypassing the caller's row scope. */
+  allScope?: boolean;
+  /** Detail-Search searches active and archived files unless a status is chosen. */
+  allPhases?: boolean;
+};
+
 export function buildCasefileWhere(
   auth: AuthContext,
   query: CasefileListQuery,
   adjusterIds: readonly bigint[] = [],
+  options: CasefileWhereOptions = {},
 ): CasefileWhere {
   const scope = resolveCasefileScope(auth);
 
   const where: CasefileWhere = {
     tenant_id: auth.tenant_id,
     deleted_at: null,
-    ...casefileWhere(scope, auth.user_id),
+    ...(options.allScope ? {} : casefileWhere(scope, auth.user_id)),
   };
 
   /**
@@ -127,8 +138,12 @@ export function buildCasefileWhere(
     });
   } else {
     const selected = query.phase === undefined ? [] : Array.isArray(query.phase) ? query.phase : [query.phase];
-    where.phase =
-      selected.length > 0 ? { in: selected } : { in: query.archived === true ? ARCHIVED_PHASES : ACTIVE_PHASES };
+    if (selected.length > 0) where.phase = { in: selected };
+    else if (query.archived !== undefined) {
+      where.phase = { in: query.archived ? ARCHIVED_PHASES : ACTIVE_PHASES };
+    } else if (!options.allPhases) {
+      where.phase = { in: ACTIVE_PHASES };
+    }
   }
 
   if (query.branch_id) where.branch_id = BigInt(query.branch_id);
@@ -156,6 +171,27 @@ export function buildCasefileWhere(
           user_id: { in: [...adjusterIds] },
         },
       },
+    });
+  }
+
+  if (query.adjuster_id) {
+    conditions.push({
+      assignments: {
+        some: { role_type: 'ADJUSTER', ended_at: null, user_id: BigInt(query.adjuster_id) },
+      },
+    });
+  }
+
+  if (query.vehicle_no) {
+    conditions.push({ vehicle_no: { contains: query.vehicle_no } });
+  }
+
+  if (query.reference) {
+    const reference = query.reference.trim();
+    // The printed AASB reference embeds the numeric casefile id; accept either the full string or that ordinal.
+    const numeric = reference.match(/\d{1,12}/)?.[0];
+    conditions.push({
+      OR: [{ reference_no: { contains: reference } }, ...(numeric ? [{ id: BigInt(numeric) }] : [])],
     });
   }
 
@@ -383,6 +419,17 @@ export type CasefileStore = {
     data: CasefileSummary[];
     meta: { page: number; page_size: number; total: number };
   }>;
+  /** Detail-Search: tenant-wide, all phases by default. */
+  search(
+    auth: AuthContext,
+    query: CasefileListQuery,
+  ): Promise<{
+    data: CasefileSummary[];
+    meta: { page: number; page_size: number; total: number };
+  }>;
+  searchDetail(auth: AuthContext, id: bigint): Promise<CasefileSearchDetail | null>;
+  /** Detail-Search export: tenant-wide and all phases by default. */
+  searchExportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   stats(auth: AuthContext): Promise<CasefileStats>;
   exportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   get(auth: AuthContext, id: bigint): Promise<CasefileDetail | null>;
@@ -395,90 +442,214 @@ function csvCell(value: string | number | null): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
+async function listWithWhere(
+  prisma: PrismaClient,
+  auth: AuthContext,
+  query: CasefileListQuery,
+  where: CasefileWhere,
+): Promise<{ data: CasefileSummary[]; meta: { page: number; page_size: number; total: number } }> {
+  const { field, descending } = parseSort(query.sort);
+  const skip = (query.page - 1) * query.page_size;
+  const take = query.page_size;
+  const now = new Date();
+  const tatRules = await loadTatRules(prisma, auth.tenant_id);
+
+  if (field === 'stage' || field === 'adjuster' || field === 'tat') {
+    /**
+     * These keys are derived: the stage from phase + work_state, the adjuster from the active assignment and TAT
+     * from the effective threshold. Prisma cannot order a page by any of them, so rank the in-scope ids first and
+     * fetch only the requested page.
+     */
+    const [total, candidates] = await Promise.all([
+      prisma.casefile.count({ where }),
+      prisma.casefile.findMany({
+        where,
+        select: {
+          id: true,
+          phase: true,
+          work_state: true,
+          insurer_id: true,
+          file_classification_id: true,
+          received_at: true,
+          insurer_assigned_at: true,
+          created_at: true,
+          closed_at: true,
+          cancelled_at: true,
+        },
+      }),
+    ]);
+
+    const adjusters =
+      field === 'adjuster'
+        ? await adjusterNamesForIds(
+            prisma,
+            candidates.map((candidate) => candidate.id),
+          )
+        : new Map<string, string>();
+
+    const sorted =
+      field === 'tat'
+        ? sortByTat(candidates, tatRules, now, descending)
+        : sortCandidates(candidates, field, descending, adjusters);
+    const pageIds = sorted.slice(skip, skip + take).map((candidate) => candidate.id);
+
+    if (pageIds.length === 0) return { data: [], meta: { page: query.page, page_size: take, total } };
+
+    const rows = await prisma.casefile.findMany({
+      where: { ...where, id: { in: pageIds } },
+      select: SUMMARY_SELECT,
+    });
+    const byId = new Map(rows.map((row) => [String(row.id), row]));
+    const ordered = pageIds.flatMap((id) => {
+      const row = byId.get(String(id));
+      return row ? [row] : [];
+    });
+    const names = await adjusterNamesForRows(prisma, ordered);
+
+    return {
+      data: ordered.map((row) => toSummary(row, names, tatFor(row, tatRules, now))),
+      meta: { page: query.page, page_size: take, total },
+    };
+  }
+
+  const orderBy = buildOrderBy(query.sort);
+  const [rows, total] = await Promise.all([
+    prisma.casefile.findMany({ where, orderBy, skip, take, select: SUMMARY_SELECT }),
+    prisma.casefile.count({ where }),
+  ]);
+  const names = await adjusterNamesForRows(prisma, rows);
+
+  return {
+    data: rows.map((row) => toSummary(row, names, tatFor(row, tatRules, now))),
+    meta: { page: query.page, page_size: take, total },
+  };
+}
+
+/** Detail-Search is an explicit tenant-wide read; the regular list/detail routes keep the row scope. */
+function detailSearchAuth(auth: AuthContext): AuthContext {
+  return { ...auth, permissions: [...auth.permissions, 'casefile.read.all'] };
+}
+
+async function exportCsvWith(
+  prisma: PrismaClient,
+  auth: AuthContext,
+  query: CasefileListQuery,
+  options: CasefileWhereOptions = {},
+): Promise<string> {
+  const { field, descending } = parseSort(query.sort);
+  const computedField = field === 'stage' || field === 'adjuster' || field === 'tat' ? field : null;
+  const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
+  const pageOnly = query.page_only === true;
+  const skip = (query.page - 1) * query.page_size;
+  const take = query.page_size;
+  const [rows, rules] = await Promise.all([
+    prisma.casefile.findMany({
+      where: buildCasefileWhere(auth, query, adjusterIds, options),
+      ...(computedField === null ? { orderBy: buildOrderBy(query.sort), ...(pageOnly ? { skip, take } : {}) } : {}),
+      select: SUMMARY_SELECT,
+    }),
+    loadTatRules(prisma, auth.tenant_id),
+  ]);
+  const names = await adjusterNamesForRows(prisma, rows);
+  const now = new Date();
+  const ordered: SummaryRow[] =
+    computedField === null
+      ? rows
+      : computedField === 'tat'
+        ? (sortByTat(rows, rules, now, descending) as SummaryRow[])
+        : (sortCandidates(rows, computedField, descending, names) as SummaryRow[]);
+  const windowed = pageOnly && computedField !== null ? ordered.slice(skip, skip + take) : ordered;
+
+  const header = [
+    'Reference',
+    'Claim no',
+    'Insured',
+    'Vehicle',
+    'Insurer',
+    'Branch',
+    'Stage',
+    'Adjuster',
+    'Received',
+    'Days open',
+    'TAT state',
+    'TAT max days',
+    'Updated',
+  ];
+  const lines = windowed.map((row) => {
+    const summary = toSummary(row, names, tatFor(row, rules, now));
+    return [
+      summary.reference,
+      summary.claim_no,
+      summary.insured_name,
+      summary.vehicle_no,
+      summary.insurer_name,
+      summary.branch_name,
+      summary.legacy_stage,
+      summary.adjuster_name,
+      summary.received_at,
+      summary.days_open,
+      summary.tat_state,
+      summary.tat_max_days,
+      summary.updated_at,
+    ]
+      .map(csvCell)
+      .join(',');
+  });
+
+  // BOM so Excel opens the UTF-8 file correctly; CRLF keeps Windows happy.
+  return `\uFEFF${[header.join(','), ...lines].join('\r\n')}\r\n`;
+}
+
 export function createCasefileStore(prisma: PrismaClient): CasefileStore {
   return {
     async list(auth, query) {
       assertCanReadCasefiles(auth);
+      const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
+      return listWithWhere(prisma, auth, query, buildCasefileWhere(auth, query, adjusterIds));
+    },
 
-      const { field, descending } = parseSort(query.sort);
-      const skip = (query.page - 1) * query.page_size;
-      const take = query.page_size;
-      const now = new Date();
-      const [tatRules, adjusterIds] = await Promise.all([
-        loadTatRules(prisma, auth.tenant_id),
-        query.adjuster ? adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : Promise.resolve([]),
+    async search(auth, query) {
+      // Deliberate product decision: Detail-Search spans the whole tenant, not the caller's casefile scope.
+      const elevated = detailSearchAuth(auth);
+      const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
+      return listWithWhere(
+        prisma,
+        elevated,
+        query,
+        buildCasefileWhere(elevated, query, adjusterIds, { allScope: true, allPhases: true }),
+      );
+    },
+
+    async searchDetail(auth, id) {
+      const elevated = detailSearchAuth(auth);
+      const detail = await this.get(elevated, id);
+      if (!detail) return null;
+
+      const [finalReports, creator] = await Promise.all([
+        prisma.document.findMany({
+          where: { tenant_id: auth.tenant_id, casefile_id: id, section_code: 'FINAL', deleted_at: null },
+          orderBy: { uploaded_at: 'desc' },
+          select: documentSelect,
+        }),
+        prisma.casefile.findFirst({
+          where: { id, tenant_id: auth.tenant_id, deleted_at: null },
+          select: { created_by: true },
+        }),
       ]);
-      const where = buildCasefileWhere(auth, query, adjusterIds);
 
-      if (field === 'stage' || field === 'adjuster' || field === 'tat') {
-        /**
-         * These keys are derived: the stage from phase + work_state, the adjuster from the active assignment and TAT
-         * from the effective threshold. Prisma cannot order a page by any of them, so rank the in-scope ids first and
-         * fetch only the requested page. The active queue is small; if this ever spans the full archive, denormalise
-         * the key instead.
-         */
-        const [total, candidates] = await Promise.all([
-          prisma.casefile.count({ where }),
-          prisma.casefile.findMany({
-            where,
-            select: {
-              id: true,
-              phase: true,
-              work_state: true,
-              insurer_id: true,
-              file_classification_id: true,
-              received_at: true,
-              insurer_assigned_at: true,
-              created_at: true,
-              closed_at: true,
-            },
-          }),
-        ]);
-
-        const adjusters =
-          field === 'adjuster'
-            ? await adjusterNamesForIds(
-                prisma,
-                candidates.map((candidate) => candidate.id),
-              )
-            : new Map<string, string>();
-
-        const sorted =
-          field === 'tat'
-            ? sortByTat(candidates, tatRules, now, descending)
-            : sortCandidates(candidates, field, descending, adjusters);
-        const pageIds = sorted.slice(skip, skip + take).map((candidate) => candidate.id);
-
-        if (pageIds.length === 0) return { data: [], meta: { page: query.page, page_size: take, total } };
-
-        const rows = await prisma.casefile.findMany({
-          where: { ...where, id: { in: pageIds } },
-          select: SUMMARY_SELECT,
-        });
-        const byId = new Map(rows.map((row) => [String(row.id), row]));
-        const ordered = pageIds.flatMap((id) => {
-          const row = byId.get(String(id));
-          return row ? [row] : [];
-        });
-        const names = await adjusterNamesForRows(prisma, ordered);
-
-        return {
-          data: ordered.map((row) => toSummary(row, names, tatFor(row, tatRules, now))),
-          meta: { page: query.page, page_size: take, total },
-        };
-      }
-
-      const orderBy = buildOrderBy(query.sort);
-      const [rows, total] = await Promise.all([
-        prisma.casefile.findMany({ where, orderBy, skip, take, select: SUMMARY_SELECT }),
-        prisma.casefile.count({ where }),
-      ]);
-      const names = await adjusterNamesForRows(prisma, rows);
+      const createdBy =
+        creator?.created_by === null || creator?.created_by === undefined
+          ? null
+          : await prisma.user.findFirst({
+              where: { id: creator.created_by, tenant_id: auth.tenant_id },
+              select: { username: true, full_name: true },
+            });
 
       return {
-        data: rows.map((row) => toSummary(row, names, tatFor(row, tatRules, now))),
-        meta: { page: query.page, page_size: take, total },
-      };
+        ...detail,
+        created_by_name: createdBy?.username?.trim() || createdBy?.full_name || null,
+        final_reports: finalReports.map(toDocument),
+      } satisfies CasefileSearchDetail;
     },
 
     async stats(auth) {
@@ -490,7 +661,7 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
         ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
       };
 
-      const [activeRows, archived] = await Promise.all([
+      const [activeRows, archived, newPending] = await Promise.all([
         prisma.casefile.findMany({
           where: { ...base, phase: { in: ACTIVE_PHASES } },
           select: {
@@ -500,88 +671,35 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
             insurer_assigned_at: true,
             created_at: true,
             closed_at: true,
-            assignments: { where: { ended_at: null }, select: { id: true }, take: 1 },
+            cancelled_at: true,
           },
         }),
         prisma.casefile.count({ where: { ...base, phase: { in: ARCHIVED_PHASES } } }),
+        prisma.casefile.count({
+          where: { ...base, phase: 'INTAKE', work_state: { in: ['UNASSIGNED', 'WAITING'] } },
+        }),
       ]);
 
       const rules = await loadTatRules(prisma, auth.tenant_id);
       const now = new Date();
       let tatDueToday = 0;
-      let unassigned = 0;
 
       for (const row of activeRows) {
-        // "Unassigned" means no current holder of any role, not merely no adjuster.
-        if (row.assignments.length === 0) unassigned += 1;
         // "Due today" means the file has reached or passed its maximum TAT as of today.
         if (tatFor(row, rules, now).tat_state === 'overdue') tatDueToday += 1;
       }
 
-      return { active: activeRows.length, archived, tat_due_today: tatDueToday, unassigned };
+      return { active: activeRows.length, archived, tat_due_today: tatDueToday, new_pending: newPending };
     },
 
     async exportCsv(auth, query) {
       assertCanReadCasefiles(auth);
+      return exportCsvWith(prisma, auth, query);
+    },
 
-      const { field, descending } = parseSort(query.sort);
-      const computedField = field === 'stage' || field === 'adjuster' || field === 'tat' ? field : null;
-      const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
-      const [rows, rules] = await Promise.all([
-        prisma.casefile.findMany({
-          where: buildCasefileWhere(auth, query, adjusterIds),
-          ...(computedField === null ? { orderBy: buildOrderBy(query.sort) } : {}),
-          select: SUMMARY_SELECT,
-        }),
-        loadTatRules(prisma, auth.tenant_id),
-      ]);
-      const names = await adjusterNamesForRows(prisma, rows);
-      const now = new Date();
-      const ordered: SummaryRow[] =
-        computedField === null
-          ? rows
-          : computedField === 'tat'
-            ? (sortByTat(rows, rules, now, descending) as SummaryRow[])
-            : (sortCandidates(rows, computedField, descending, names) as SummaryRow[]);
-
-      const header = [
-        'Reference',
-        'Claim no',
-        'Insured',
-        'Vehicle',
-        'Insurer',
-        'Branch',
-        'Stage',
-        'Adjuster',
-        'Received',
-        'Days open',
-        'TAT state',
-        'TAT max days',
-        'Updated',
-      ];
-      const lines = ordered.map((row) => {
-        const summary = toSummary(row, names, tatFor(row, rules, now));
-        return [
-          summary.reference,
-          summary.claim_no,
-          summary.insured_name,
-          summary.vehicle_no,
-          summary.insurer_name,
-          summary.branch_name,
-          summary.legacy_stage,
-          summary.adjuster_name,
-          summary.received_at,
-          summary.days_open,
-          summary.tat_state,
-          summary.tat_max_days,
-          summary.updated_at,
-        ]
-          .map(csvCell)
-          .join(',');
-      });
-
-      // BOM so Excel opens the UTF-8 file correctly; CRLF keeps Windows happy.
-      return `\uFEFF${[header.join(','), ...lines].join('\r\n')}\r\n`;
+    async searchExportCsv(auth, query) {
+      // Same tenant-wide decision as Detail-Search.
+      return exportCsvWith(prisma, detailSearchAuth(auth), query, { allScope: true, allPhases: true });
     },
 
     async get(auth, id) {

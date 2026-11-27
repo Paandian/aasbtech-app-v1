@@ -154,34 +154,36 @@ Composition, top to bottom:
 2. Page head: "Working queue" / "Archive" pill, total in scope, **Casefiles** title, one-sentence description,
    `New casefile` (opens the Register casefile dialog; hidden for a role without `casefile.create`), and the
    **Detail search** link.
-3. **Queue summary** (see §7): Active files, Archived, TAT due today, Unassigned.
+3. **Queue summary** (see §7): Active files, Archived, TAT due today, New / pending docs.
 4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
 5. Table card and pager.
 6. Footer.
 
 Table columns (7):
 
-| Column            | Sort keys             | Cell                                         |
-| ----------------- | --------------------- | -------------------------------------------- |
-| Reference         | reference, department | AASB reference + flag dot                    |
-| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)                |
-| Insurer / branch  | insurer, branch       | Insurer name + branch name                   |
-| Stage             | stage                 | `StagePill` (short label)                    |
-| Adjuster          | adjuster              | Active adjuster username/full name           |
-| Received / days   | received, tat         | DOA + days-open pill, the default queue sort |
-| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover)       |
+| Column            | Sort keys             | Cell                                            |
+| ----------------- | --------------------- | ----------------------------------------------- |
+| Reference         | reference, department | AASB reference + flag dot                       |
+| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)                   |
+| Insurer / branch  | insurer, branch       | Insurer name + branch name                      |
+| Stage             | stage                 | `StagePill` (short label)                       |
+| Adjuster          | adjuster              | Active adjuster username/full name, upper-case  |
+| DOA / days        | received, tat         | DOA, with the days-open pill stacked beneath it |
+| Last updated      | updated               | `DD/MM/YYYY` (full timestamp on hover)          |
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
-- **No hover underline on the reference.** Hover uses the row wash and the 3px blue left accent.
+- **No hover underline on the reference.** Hover washes the whole row; the TAT accent stays red or amber.
 - All sort keys are server-side (`sort` query parameter). Home starts on **TAT due** so the highest overdue days are
   first; Detail-Search starts on **Updated**. Stage, adjuster and TAT are computed sorts; the server appends `id` as a
   stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then files with no threshold;
   selecting it again reverses the order.
-- TAT colouring is a left accent on the reference cell plus the days-open pill (green within TAT, amber at alert, red
-  at or past maximum). It never colours the whole row. The effective-dated `tat_threshold` for the file's insurer and
-  classification is matched on the received/assignment date, and days are counted on the Kuala Lumpur calendar.
+- TAT colouring is a 6px left accent on the reference cell plus the days-open pill: dark red at or past maximum, amber
+  in the alert band, green within TAT. Files with **no threshold for their insurer × classification are never due**,
+  however many days have passed; they carry no accent and a neutral pill. Closed and cancelled files stop counting on
+  the closing/cancellation date, so the days figure is the time taken to finish the file.
+- The "N files in scope" count is a prominent chip in the page head on both Home and Detail-Search.
 - Below 720px the table becomes one card per file; the toolbar’s Sort menu is the mobile sort path. Card order:
-  reference, insured/vehicle, insurer/branch, stage, then Adjuster / Received / Updated.
+  reference, insured/vehicle, insurer/branch, stage, then Adjuster / DOA / Last updated.
 - The pager carries rows-per-page (25/50/100), first/previous/next/last and "Page X of Y".
 - The reference/department and insured/vehicle and insurer/branch headers expose two sort keys each, separated by a
   hairline.
@@ -257,15 +259,22 @@ strictly per casefile; the global audit page is a later admin slice.
 
 ### 4.3 Detail-Search
 
-`/casefiles/search` is the V3-style Detail-Search page and the only place **Export** lives; it reuses the queue table,
-pills, pager and sort vocabulary. The header link opens it; the breadcrumb returns to Casefiles.
+`/casefiles/search` is the V3-style Detail-Search page and the only place **Export** lives. It is a deliberate
+**tenant-wide read**: every signed-in user can find any file in the firm, active or archived, and the result opens a
+read-only summary dialog instead of the scoped casefile page. It never crosses the tenant; the regular list and detail
+routes keep their branch/assignment scope. This is an explicit product decision; the SRS baseline filtered Advanced
+Search by visibility and recorded the client-side scope as defect SRCH-04.
 
-- Filters: free text, branch, department, classification, insurer, received-date window and active adjuster. Department
-  narrows the classification list; every filter combines and resets the page to 1.
-- **Export CSV** posts the same filter set as the table and returns the full filtered set (as V3 did), with a UTF-8 BOM
-  and formula-safe cells.
-  The server applies the caller's tenant and row scope exactly as it does for the table.
-- The Active/Archive tabs remain available, so the same page can search the archive without a second surface.
+- Filters: keyword, insurer, branch, department, file classification, adjuster, status, vehicle number, AASB reference,
+  and a start/end DOA window. Classification is enabled after a department; the adjuster picker is enabled after a
+  branch. Every filter combines and resets the page to 1.
+- **Status** is the 18 V3 stages. With no status, the search includes active and archived files.
+- Clicking a row opens the read-only dialog. It shows the file, loss/parties, representation, timeline/invoice fields,
+  the active adjuster/editor/clerk, and a **Final reports (N)** list at the top-left. Each report downloads on click.
+  A toast says `N final report(s) available`, or `NONE` when there are none.
+- **Export current page** and **Export all (filtered)** post the same filters; the server writes the full set by
+  default (as V3 did) with a UTF-8 BOM and formula-safe cells.
+- The Active/Archive tabs are not repeated; the status filter is the one scope control.
 
 ### 4.4 Admin
 
@@ -525,18 +534,19 @@ The ETL seals the V3 `insuredIC`, `insuredDriverIc` and `thirdPartyClaimantIc` v
 
 ## 7. Queue summary decision
 
-The four cards — **Active files, Archived, TAT due today, Unassigned** — are live on **Casefiles Home**, not the
-directors dashboard. They are operational queue signals (what the clerk should work next); the directors dashboard is
-for firm-wide trends and different KPIs.
+The four cards — **Active files, Archived, TAT due today, New / pending docs** — are live on **Casefiles Home**, not
+the directors dashboard. They are operational queue signals (what the clerk should work next); the directors dashboard
+is for firm-wide trends and different KPIs.
 
 - Load with one `GET /casefiles/stats` aggregate call, fetched in parallel with the first page. Do not issue four list
   queries. The payload is small; the cards render while the table settles.
 - The endpoint applies the caller's tenant and row scope. **Active files** counts the seven active phases; **Archived**
-  counts closed and cancelled; **TAT due today** counts active files at or past their maximum effective TAT; **Unassigned**
-  counts active files with no current holder.
+  counts closed and cancelled; **TAT due today** counts active files at or past their maximum effective TAT;
+  **New / pending docs** counts `NEW` plus `PENDING DOCUMENTS`.
 - TAT uses the effective-dated `tat_threshold` rule (insurer × classification), matched on the file's received or
-  assignment date. Days are counted on the Kuala Lumpur calendar. A file with no rule is not guessed into a state.
-- The Home keeps the "N files in scope" line alongside the cards.
+  assignment date. Days are counted on the Kuala Lumpur calendar. A file with no rule is never due, regardless of age.
+  Closed and cancelled files stop counting on the day they left the working queue.
+- The Home keeps the "N files in scope" line alongside the cards, as a prominent chip.
 
 **Export** is not a Home action. It belongs to Detail-Search (§4.3).
 
@@ -598,8 +608,8 @@ one. Design-05 HTML remains the visual record; do not copy its superseded footer
 **Implemented:** ADJors shell, AASB/Merit footer, login branding, **new casefile registration from the queue**, casefile
 list with 7 columns and whole-row
 navigation, all eleven server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
-cards, V4 pager; the four queue cards and effective-dated TAT colouring/sorting; the `/casefiles/search` Detail-Search
-filters and scoped CSV export; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
+cards, V4 pager; the four queue cards and effective-dated TAT colouring/sorting; the tenant-wide `/casefiles/search`
+filters, read-only dialog and final-report list/download; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
 admin View all, migrated tag)**, File summary, danger zone; unified dialogs with tinted headers, warning/wide Edit,
 success upload/file drop, danger deletes. The V3 comment thread is migrated (1,622 non-empty rows; 12 empty skipped).

@@ -58,6 +58,41 @@ export function casefileRouter(
     res.json({ data: await store.stats(auth) });
   });
 
+  /**
+   * Detail-Search is a deliberate tenant-wide read: every signed-in user can find any file in the firm. It never
+   * crosses the tenant, and the regular list/detail routes keep the caller's row scope.
+   */
+  router.get('/search', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = CasefileListQuerySchema.parse(req.query);
+    res.json(await store.search(auth, query));
+  });
+
+  router.get('/search/export', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = CasefileListQuerySchema.parse(req.query);
+    const csv = await store.searchExportCsv(auth, query);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="casefiles-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    res.send(csv);
+  });
+
+  router.get('/search/:id', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const detail = await store.searchDetail(auth, parseCasefileId(req.params['id']));
+    if (!detail) throw AppError.notFound('Casefile not found');
+    res.json({ data: detail });
+  });
+
   /** The same filtered set as the Detail-Search table; V3 exported the full set, so there is no row cap. */
   router.get('/export', async (req, res) => {
     const auth = req.auth;

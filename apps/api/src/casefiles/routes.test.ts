@@ -55,7 +55,11 @@ const summary: CasefileSummary = {
 function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
   return {
     list: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
-    stats: async () => ({ active: 1, archived: 0, tat_due_today: 0, unassigned: 0 }),
+    search: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
+    searchDetail: async (_auth, id) =>
+      id === 12345n ? ({ id: 12345, created_by_name: 'Manager', final_reports: [] } as never) : null,
+    searchExportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
+    stats: async () => ({ active: 1, archived: 0, tat_due_today: 0, new_pending: 0 }),
     exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
     ...overrides,
@@ -185,7 +189,7 @@ describe('GET /casefiles/stats', () => {
   it('returns the four queue signals in one payload', async () => {
     const response = await request(appWith(store())).get('/casefiles/stats');
     expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({ active: 1, archived: 0, tat_due_today: 0, unassigned: 0 });
+    expect(response.body.data).toEqual({ active: 1, archived: 0, tat_due_today: 0, new_pending: 0 });
   });
 
   it('requires authentication', async () => {
@@ -207,6 +211,26 @@ describe('GET /casefiles/export', () => {
     const response = await request(appWith(store())).get('/casefiles/export?roles=ADMIN');
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('GET /casefiles/search', () => {
+  it('returns the tenant-wide Detail-Search page', async () => {
+    const response = await request(appWith(store())).get('/casefiles/search?sort=tat');
+    expect(response.status).toBe(200);
+    expect(response.body.data[0].reference).toBe('AA/TPBI/BI/12345/26/KL');
+  });
+
+  it('returns search detail with final reports', async () => {
+    const response = await request(appWith(store())).get('/casefiles/search/12345');
+    expect(response.status).toBe(200);
+    expect(response.body.data.final_reports).toEqual([]);
+  });
+
+  it('exports the tenant-wide filtered set', async () => {
+    const response = await request(appWith(store())).get('/casefiles/search/export?sort=tat');
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('text/csv');
   });
 });
 

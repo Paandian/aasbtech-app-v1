@@ -31,18 +31,10 @@ const canAssign: RequestHandler = (req, _res, next) => {
   next();
 };
 
-/** The create and edit dialogs need the master lookups, so their permissions open the same endpoint. */
-const canUseMaster: RequestHandler = (req, _res, next) => {
-  const auth: AuthContext | undefined = req.auth;
-  if (!auth) throw AppError.unauthenticated();
-  const permitted =
-    auth.permissions.some((permission) => permission.startsWith('casefile.assign.')) ||
-    auth.permissions.includes('casefile.create') ||
-    auth.permissions.includes('casefile.update');
-  if (!permitted) throw AppError.forbidden('You cannot read the casefile reference data');
-  next();
-};
-
+/**
+ * Any signed-in user may read the master lookups: Detail-Search is tenant-wide and its filter pickers must work for
+ * every role. The create/edit dialogs remain permission-gated at their own routes.
+ */
 /** The upload dialog needs the document-type list; uploaders and deleters may read it. */
 const canUploadDocument: RequestHandler = (req, _res, next) => {
   const auth: AuthContext | undefined = req.auth;
@@ -86,6 +78,36 @@ export function referenceRouter(prisma: PrismaClient): Router {
     });
 
     res.json({ data: branches.map((branch) => ({ id: Number(branch.id), code: branch.code, name: branch.name })) });
+  });
+
+  /** Detail-Search adjuster picker: any signed-in user, no casefile scope, optional branch filter. */
+  router.get('/adjusters', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const branchParam = req.query['branch_id'];
+    const branchId = typeof branchParam === 'string' && /^\d{1,12}$/.test(branchParam) ? BigInt(branchParam) : null;
+    if (branchId === null) {
+      res.json({ data: [] });
+      return;
+    }
+
+    const users = await prisma.user.findMany({
+      where: {
+        tenant_id: auth.tenant_id,
+        is_active: true,
+        deleted_at: null,
+        user_roles: { some: { role: { code: 'adjuster' } } },
+        user_branches: { some: { branch_id: branchId } },
+      },
+      orderBy: [{ full_name: 'asc' }],
+      select: { id: true, username: true, full_name: true },
+      take: 200,
+    });
+
+    res.json({
+      data: users.map((user) => ({ id: Number(user.id), username: user.username, full_name: user.full_name })),
+    });
   });
 
   router.get('/assignees', canAssign, async (req, res) => {
@@ -145,7 +167,7 @@ export function referenceRouter(prisma: PrismaClient): Router {
     });
   });
 
-  router.get('/master', canUseMaster, async (req, res) => {
+  router.get('/master', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();
 

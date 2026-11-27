@@ -5,6 +5,7 @@ import type {
   CasefileCreateResult,
   CasefileDetail,
   CasefilePatch,
+  CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
   CasefileTransfer,
@@ -29,6 +30,9 @@ export type CasefileFilters = {
   received_from?: string;
   received_to?: string;
   adjuster?: string;
+  adjuster_id?: number;
+  vehicle_no?: string;
+  reference?: string;
   archived?: boolean;
   page?: number;
   page_size?: number;
@@ -56,6 +60,9 @@ function filterParams(filters: CasefileFilters, paging: boolean): URLSearchParam
   if (filters.received_from) params.set('received_from', filters.received_from);
   if (filters.received_to) params.set('received_to', filters.received_to);
   if (filters.adjuster) params.set('adjuster', filters.adjuster);
+  if (filters.adjuster_id !== undefined) params.set('adjuster_id', String(filters.adjuster_id));
+  if (filters.vehicle_no) params.set('vehicle_no', filters.vehicle_no);
+  if (filters.reference) params.set('reference', filters.reference);
   if (filters.archived !== undefined) params.set('archived', String(filters.archived));
   if (paging && filters.page) params.set('page', String(filters.page));
   if (paging && filters.page_size) params.set('page_size', String(filters.page_size));
@@ -75,10 +82,23 @@ export async function getCasefileStats(): Promise<CasefileStats> {
   return (await apiFetch<{ data: CasefileStats }>('/casefiles/stats')).data;
 }
 
-/** Detail-Search export; the server applies the same scope and filters as the table. */
-export function exportCasefiles(filters: CasefileFilters): Promise<Blob> {
-  const query = filterParams(filters, false).toString();
-  return apiFetchBlob(`/casefiles/export${query ? `?${query}` : ''}`);
+/** Detail-Search reads the whole tenant; the regular list keeps the caller's branch/assignment scope. */
+export function searchCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
+  const query = filterParams(filters, true).toString();
+  return apiFetch<CasefilePage>(`/casefiles/search${query ? `?${query}` : ''}`);
+}
+
+export async function searchCasefileDetail(id: number): Promise<CasefileSearchDetail> {
+  const body = await apiFetch<{ data: CasefileSearchDetail }>(`/casefiles/search/${String(id)}`);
+  return body.data;
+}
+
+/** Detail-Search export. `pageOnly` sends the current page window; otherwise the full tenant-wide set. */
+export function exportCasefiles(filters: CasefileFilters, pageOnly = false): Promise<Blob> {
+  const params = filterParams(filters, pageOnly);
+  if (pageOnly) params.set('page_only', 'true');
+  const query = params.toString();
+  return apiFetchBlob(`/casefiles/search/export${query ? `?${query}` : ''}`);
 }
 
 /** The V3 Add Case path. Password/phase are absent by contract: the server fixes INTAKE/UNASSIGNED and writes REGISTERED. */

@@ -4,10 +4,17 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
-import { listCasefiles, exportCasefiles, getCasefileStats, type CasefileFilters } from '../api/casefiles';
+import {
+  listCasefiles,
+  exportCasefiles,
+  getCasefileStats,
+  searchCasefiles,
+  type CasefileFilters,
+} from '../api/casefiles';
 import { ApiError } from '../api/client';
-import { getMasterReference } from '../api/reference';
+import { getMasterReference, listAdjusters } from '../api/reference';
 import AppShell from '../components/AppShell.vue';
+import CasefileSearchDialog from '../components/CasefileSearchDialog.vue';
 import NewCasefileDialog from '../components/NewCasefileDialog.vue';
 import StagePill from '../components/StagePill.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
@@ -33,6 +40,11 @@ const insurerFilter = ref<number | ''>('');
 const receivedFrom = ref('');
 const receivedTo = ref('');
 const adjusterFilter = ref('');
+const statusFilter = ref<LegacyStageCode | ''>('');
+const vehicleNo = ref('');
+const referenceNo = ref('');
+const adjusterId = ref<number | ''>('');
+const searchDialogId = ref<number | null>(null);
 const exportBusy = ref(false);
 const exportError = ref('');
 const stages = ref<LegacyStageCode[]>([]);
@@ -44,6 +56,8 @@ watch(
   () => props.advanced,
   (isAdvanced) => {
     sort.value = isAdvanced ? '-updated' : 'tat';
+    stages.value = [];
+    statusFilter.value = '';
     page.value = 1;
   },
 );
@@ -95,11 +109,27 @@ watch(stages, () => {
 });
 
 watch(
-  [branchFilter, departmentFilter, classificationFilter, insurerFilter, receivedFrom, receivedTo, adjusterFilter],
+  [
+    branchFilter,
+    departmentFilter,
+    classificationFilter,
+    insurerFilter,
+    receivedFrom,
+    receivedTo,
+    adjusterFilter,
+    statusFilter,
+    vehicleNo,
+    referenceNo,
+    adjusterId,
+  ],
   () => {
     page.value = 1;
   },
 );
+
+watch(branchFilter, () => {
+  adjusterId.value = '';
+});
 
 watch(pageSize, () => {
   page.value = 1;
@@ -184,13 +214,17 @@ const filters = computed<CasefileFilters>(() => {
   const value: CasefileFilters = { page: page.value, page_size: pageSize.value, sort: sort.value };
   if (search.value) value.q = search.value;
   if (stages.value.length > 0) value.stage = [...stages.value];
+  if (statusFilter.value) value.stage = statusFilter.value;
   if (branchFilter.value !== '') value.branch_id = Number(branchFilter.value);
   if (departmentFilter.value !== '') value.department_id = Number(departmentFilter.value);
   if (classificationFilter.value !== '') value.file_classification_id = Number(classificationFilter.value);
   if (insurerFilter.value !== '') value.insurer_id = Number(insurerFilter.value);
   if (receivedFrom.value) value.received_from = receivedFrom.value;
   if (receivedTo.value) value.received_to = receivedTo.value;
+  if (adjusterId.value !== '') value.adjuster_id = Number(adjusterId.value);
   if (adjusterFilter.value.trim()) value.adjuster = adjusterFilter.value.trim();
+  if (vehicleNo.value.trim()) value.vehicle_no = vehicleNo.value.trim();
+  if (referenceNo.value.trim()) value.reference = referenceNo.value.trim();
   return value;
 });
 
@@ -210,6 +244,14 @@ const classificationOptions = computed(() => {
     : rows.filter((row) => row.department_id === Number(departmentFilter.value));
 });
 const insurerOptions = computed(() => reference.value?.insurers ?? []);
+
+const assigneesQuery = useQuery({
+  queryKey: computed(() => ['reference', 'adjusters', branchFilter.value]),
+  queryFn: () => listAdjusters(Number(branchFilter.value)),
+  enabled: computed(() => props.advanced && branchFilter.value !== ''),
+});
+
+const adjusterOptions = computed(() => assigneesQuery.data.value ?? []);
 
 watch(departmentFilter, () => {
   if (
@@ -239,14 +281,18 @@ function clearAdvanced(): void {
   receivedFrom.value = '';
   receivedTo.value = '';
   adjusterFilter.value = '';
+  adjusterId.value = '';
+  statusFilter.value = '';
+  vehicleNo.value = '';
+  referenceNo.value = '';
 }
 
-async function exportCsv(): Promise<void> {
+async function exportCsv(pageOnly = false): Promise<void> {
   if (exportBusy.value) return;
   exportBusy.value = true;
   exportError.value = '';
   try {
-    const blob = await exportCasefiles(filters.value);
+    const blob = await exportCasefiles(filters.value, pageOnly);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -254,7 +300,7 @@ async function exportCsv(): Promise<void> {
     link.rel = 'noopener';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    toast.push('Casefile export prepared.', 'success');
+    toast.push(pageOnly ? 'Current page exported.' : 'Filtered casefiles exported.', 'success');
   } catch (error) {
     exportError.value = error instanceof Error ? error.message : 'Could not export the casefiles.';
   } finally {
@@ -263,8 +309,8 @@ async function exportCsv(): Promise<void> {
 }
 
 const { data, isPending, isError, error, refetch, isFetching } = useQuery({
-  queryKey: computed(() => ['casefiles', filters.value]),
-  queryFn: () => listCasefiles(filters.value),
+  queryKey: computed(() => ['casefiles', props.advanced ? 'search' : 'list', filters.value]),
+  queryFn: () => (props.advanced ? searchCasefiles(filters.value) : listCasefiles(filters.value)),
   placeholderData: keepPreviousData,
 });
 
@@ -289,6 +335,10 @@ const errorMessage = computed(() => {
 });
 
 function open(id: number): void {
+  if (props.advanced) {
+    searchDialogId.value = id;
+    return;
+  }
   void router.push({ name: 'casefile', params: { id } });
 }
 
@@ -319,14 +369,17 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
     <header class="list-head">
       <div>
         <div class="stage-line">
-          <span class="pill pill-info"><span class="dot"></span>{{ archiveOnly ? 'Archive' : 'Working queue' }}</span>
+          <span class="pill pill-info"
+            ><span class="dot"></span
+            >{{ advanced ? 'Tenant-wide search' : archiveOnly ? 'Archive' : 'Working queue' }}</span
+          >
           <span class="reference">{{ formatQuantity(total) }} files in scope</span>
         </div>
         <h1>{{ advanced ? 'Detail search' : 'Casefiles' }}</h1>
         <p class="lede">
           {{
             advanced
-              ? 'Filter by organisation, insurance, date and adjuster, then export the exact set.'
+              ? 'Search every tenant file, active or archived. Open a read-only casefile summary or export the exact set.'
               : 'Every working file, the current holder and the next action. Active files first; closed and cancelled files appear in the archive.'
           }}
         </p>
@@ -375,7 +428,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           ><span class="stat-label">TAT due today</span></span
         >
       </div>
-      <div class="stat-card" title="Active files with no current holder">
+      <div class="stat-card" title="Files in NEW or PENDING DOCUMENTS (no branch yet)">
         <span class="stat-icon">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="9" cy="8" r="3" />
@@ -383,8 +436,8 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           </svg>
         </span>
         <span
-          ><span class="stat-value">{{ statValue(stats?.unassigned) }}</span
-          ><span class="stat-label">Unassigned</span></span
+          ><span class="stat-value">{{ statValue(stats?.new_pending) }}</span
+          ><span class="stat-label">New / pending docs</span></span
         >
       </div>
     </section>
@@ -393,7 +446,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
       <div class="search-panel-head">
         <div>
           <span class="label">Filters</span>
-          <p>Every filter combines; the export uses the same set.</p>
+          <p>Every filter combines. Detail search covers every tenant file, active and archived.</p>
         </div>
         <div class="search-panel-actions">
           <span v-if="isFetching && !isPending" class="updating" role="status" aria-live="polite">
@@ -401,12 +454,22 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
             Updating
           </span>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearAdvanced">Clear</button>
-          <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv">
-            {{ exportBusy ? 'Preparing…' : 'Export CSV' }}
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv(true)">
+            {{ exportBusy ? 'Preparing…' : 'Export current page' }}
+          </button>
+          <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv(false)">
+            {{ exportBusy ? 'Preparing…' : 'Export all (filtered)' }}
           </button>
         </div>
       </div>
       <div class="search-grid">
+        <label class="field">
+          <span class="field-label">Insurer</span>
+          <select v-model="insurerFilter" class="input">
+            <option value="">All insurers</option>
+            <option v-for="insurer in insurerOptions" :key="insurer.id" :value="insurer.id">{{ insurer.name }}</option>
+          </select>
+        </label>
         <label class="field">
           <span class="field-label">Branch</span>
           <select v-model="branchFilter" class="input">
@@ -426,37 +489,50 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Classification</span>
-          <select v-model="classificationFilter" class="input">
-            <option value="">All classifications</option>
+          <span class="field-label">File classification</span>
+          <select v-model="classificationFilter" class="input" :disabled="departmentFilter === ''">
+            <option value="">{{ departmentFilter === '' ? 'Select department first' : 'All classifications' }}</option>
             <option v-for="row in classificationOptions" :key="row.id" :value="row.id">{{ row.code }}</option>
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Insurer</span>
-          <select v-model="insurerFilter" class="input">
-            <option value="">All insurers</option>
-            <option v-for="insurer in insurerOptions" :key="insurer.id" :value="insurer.id">{{ insurer.name }}</option>
+          <span class="field-label">Adjuster</span>
+          <select v-model="adjusterId" class="input" :disabled="branchFilter === ''">
+            <option value="">{{ branchFilter === '' ? 'Select branch first' : 'All adjusters' }}</option>
+            <option v-for="assignee in adjusterOptions" :key="assignee.id" :value="assignee.id">
+              {{ assignee.username || assignee.full_name }}
+            </option>
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Received from</span>
+          <span class="field-label">Status</span>
+          <select v-model="statusFilter" class="input">
+            <option value="">All statuses</option>
+            <option v-for="code in LEGACY_STAGES" :key="code" :value="code">{{ stageLabel(code) }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Vehicle no.</span>
+          <input v-model="vehicleNo" class="input" type="search" placeholder="e.g. WNM9932" />
+        </label>
+        <label class="field">
+          <span class="field-label">AASB reference</span>
+          <input v-model="referenceNo" class="input" type="search" placeholder="AA/TPBI/BI/236982/26/KL" />
+        </label>
+        <label class="field">
+          <span class="field-label">Start date (DOA)</span>
           <input v-model="receivedFrom" class="input" type="date" />
         </label>
         <label class="field">
-          <span class="field-label">Received to</span>
+          <span class="field-label">End date (DOA)</span>
           <input v-model="receivedTo" class="input" type="date" />
-        </label>
-        <label class="field">
-          <span class="field-label">Adjuster</span>
-          <input v-model="adjusterFilter" class="input" type="search" placeholder="Username or full name" />
         </label>
       </div>
       <p v-if="exportError" class="form-error" role="alert">{{ exportError }}</p>
     </section>
 
     <div class="list-toolbar">
-      <div class="list-tabs" role="tablist" aria-label="File scope">
+      <div v-if="!advanced" class="list-tabs" role="tablist" aria-label="File scope">
         <button
           class="list-tab"
           :class="{ 'is-active': activeOnly }"
@@ -495,12 +571,14 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
             v-model="searchInput"
             class="input"
             type="search"
-            placeholder="Reference, insured or vehicle"
+            :placeholder="
+              advanced ? 'Keyword: reference, vehicle, insured or claim no' : 'Reference, insured or vehicle'
+            "
             autocomplete="off"
           />
         </label>
 
-        <details ref="filterMenu" class="menu" @toggle="revealChecked">
+        <details v-if="!advanced" ref="filterMenu" class="menu" @toggle="revealChecked">
           <summary class="btn btn-secondary tool-btn">
             <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 6h16M7 12h10M10 18h4" />
@@ -797,18 +875,18 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 <td>
                   <span class="case-owner" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
                 </td>
-                <td class="col-date">
-                  {{ formatBusinessDate(row.received_at) }}
+                <td class="col-date col-doa">
+                  <div>{{ formatBusinessDate(row.received_at) }}</div>
                   <span
                     v-if="row.days_open !== null"
                     class="tat-age"
                     :class="`is-${row.tat_state}`"
                     :title="
                       row.tat_alert_days === null
-                        ? `${row.days_open} days open`
+                        ? `${row.days_open} days open; no TAT threshold, so it is not due`
                         : `${row.days_open} days open; alert at ${row.tat_alert_days}, overdue at ${row.tat_max_days}`
                     "
-                    >{{ row.days_open }}d</span
+                    >{{ row.days_open }} days</span
                   >
                 </td>
                 <td class="col-date" :title="formatTimestamp(row.updated_at)">{{ updatedDate(row.updated_at) }}</td>
@@ -852,6 +930,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
     </div>
 
     <NewCasefileDialog v-if="showCreate" @close="showCreate = false" @created="onCreated" />
+    <CasefileSearchDialog v-if="searchDialogId !== null" :casefile-id="searchDialogId" @close="searchDialogId = null" />
   </AppShell>
 </template>
 
@@ -917,9 +996,17 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
 }
 
 .reference {
-  color: var(--color-ash-gray);
-  font-family: var(--font-mono);
-  font-size: var(--text-date);
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
 }
 
 .list-head h1 {
@@ -1508,16 +1595,21 @@ label.menu-item {
   white-space: nowrap;
 }
 
+.col-doa > div {
+  line-height: 1.25;
+}
+
 .tat-age {
   display: inline-block;
-  margin-left: 6px;
-  padding: 1px 5px;
+  margin-top: 3px;
+  padding: 2px 7px;
   border-radius: var(--radius-pill);
   background: var(--color-chip-gray);
   color: var(--color-ash-gray);
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.5;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
 }
 
 .tat-age.is-ok {
@@ -1536,11 +1628,11 @@ label.menu-item {
 }
 
 .case-table tbody tr.is-tat-alert td:first-child {
-  box-shadow: inset 5px 0 0 var(--color-warning);
+  box-shadow: inset 6px 0 0 #d97706;
 }
 
 .case-table tbody tr.is-tat-overdue td:first-child {
-  box-shadow: inset 5px 0 0 var(--color-danger);
+  box-shadow: inset 6px 0 0 #b42318;
 }
 
 .flag {
@@ -1733,11 +1825,11 @@ label.menu-item {
   }
 
   .case-table tbody tr.is-tat-alert {
-    border-left: 5px solid var(--color-warning);
+    border-left: 6px solid #d97706;
   }
 
   .case-table tbody tr.is-tat-overdue {
-    border-left: 5px solid var(--color-danger);
+    border-left: 6px solid #b42318;
   }
 
   .case-table tbody tr.is-tat-alert td:first-child,

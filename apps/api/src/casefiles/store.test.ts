@@ -161,6 +161,39 @@ describe('buildCasefileWhere', () => {
       assignments: { some: { role_type: 'ADJUSTER', ended_at: null, user_id: { in: [] } } },
     });
   });
+
+  it('matches the exact adjuster id used by Detail-Search', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), { ...base, adjuster_id: 42 });
+    expect(andClauses(where)).toContainEqual({
+      assignments: { some: { role_type: 'ADJUSTER', ended_at: null, user_id: 42n } },
+    });
+  });
+
+  it('filters vehicle and the printed reference', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.all']), {
+      ...base,
+      vehicle_no: 'WNM9932',
+      reference: 'AA/TPBI/BI/236982/26/KL',
+    });
+    const clauses = andClauses(where);
+    expect(clauses).toContainEqual({ vehicle_no: { contains: 'WNM9932' } });
+    expect(clauses).toContainEqual({
+      OR: [{ reference_no: { contains: 'AA/TPBI/BI/236982/26/KL' } }, { id: 236982n }],
+    });
+  });
+
+  it('Detail-Search drops the row scope and the default active phase', () => {
+    const where = buildCasefileWhere(auth(['casefile.read.assigned']), { ...base }, [], {
+      allScope: true,
+      allPhases: true,
+    });
+    expect(where.tenant_id).toBe(1n);
+    expect(where.deleted_at).toBeNull();
+    expect(where.phase).toBeUndefined();
+    expect(where.assignments).toBeUndefined();
+    expect(where.branch_id).toBeUndefined();
+    expect(where.id).toBeUndefined();
+  });
 });
 
 describe('buildOrderBy', () => {

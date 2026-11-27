@@ -19,6 +19,7 @@ function file(overrides: Partial<Parameters<typeof tatFor>[0]> = {}): Parameters
     insurer_assigned_at: null,
     created_at: new Date('2026-01-01T00:00:00.000Z'),
     closed_at: null,
+    cancelled_at: null,
     ...overrides,
   };
 }
@@ -39,6 +40,13 @@ describe('tatFor', () => {
     expect(tatFor(file(), [rule], now).tat_max_days).toBe(45);
     expect(tatFor(file({ insurer_id: 10n }), [rule], now).tat_state).toBe('none');
     expect(tatFor(file({ file_classification_id: 3n }), [rule], now).tat_state).toBe('none');
+  });
+
+  it('is never due when the insurer x classification has no threshold', () => {
+    const result = tatFor(file(), [], new Date('2050-01-01T00:00:00.000Z'));
+    expect(result.days_open).toBeGreaterThan(8_000);
+    expect(result.tat_state).toBe('none');
+    expect(result.tat_max_days).toBeNull();
   });
 
   it('does not apply a rule that starts after the file was received', () => {
@@ -66,6 +74,16 @@ describe('tatFor', () => {
   it('stops counting when the file was closed', () => {
     const result = tatFor(
       file({ closed_at: new Date('2026-01-11T00:00:00.000Z') }),
+      [rule],
+      new Date('2026-03-01T00:00:00.000Z'),
+    );
+    expect(result.days_open).toBe(10);
+    expect(result.tat_state).toBe('ok');
+  });
+
+  it('stops counting when the file was cancelled', () => {
+    const result = tatFor(
+      file({ cancelled_at: new Date('2026-01-11T00:00:00.000Z') }),
       [rule],
       new Date('2026-03-01T00:00:00.000Z'),
     );

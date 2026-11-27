@@ -27,6 +27,11 @@ export type DocumentStore = {
     auth: AuthContext,
     documentId: bigint,
   ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
+  /** Detail-Search download: tenant-only, restricted to FINAL reports. */
+  getFinalReportForDownload(
+    auth: AuthContext,
+    documentId: bigint,
+  ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
   create(auth: AuthContext, casefileId: bigint, input: CreateDocumentInput): Promise<Document | null>;
   delete(auth: AuthContext, documentId: bigint): Promise<DeletedDocument | null>;
 };
@@ -46,7 +51,7 @@ type DocumentRow = {
   document_type: { name_en: string } | null;
 };
 
-function toDocument(row: DocumentRow): Document {
+export function toDocument(row: DocumentRow): Document {
   return {
     id: Number(row.id),
     casefile_id: Number(row.casefile_id),
@@ -65,7 +70,7 @@ function toDocument(row: DocumentRow): Document {
   };
 }
 
-const documentSelect = {
+export const documentSelect = {
   id: true,
   casefile_id: true,
   section_code: true,
@@ -116,6 +121,21 @@ export function createDocumentStore(prisma: PrismaClient): DocumentStore {
               ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
             },
           },
+        },
+        select: { storage_key: true, original_name: true, mime_type: true },
+      });
+
+      return row ?? null;
+    },
+
+    async getFinalReportForDownload(auth, documentId) {
+      const row = await prisma.document.findFirst({
+        where: {
+          id: documentId,
+          tenant_id: auth.tenant_id,
+          section_code: 'FINAL',
+          deleted_at: null,
+          casefile: { is: { tenant_id: auth.tenant_id, deleted_at: null } },
         },
         select: { storage_key: true, original_name: true, mime_type: true },
       });

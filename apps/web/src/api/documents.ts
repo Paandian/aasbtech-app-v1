@@ -40,3 +40,15 @@ export async function downloadDocument(document: Document): Promise<void> {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+/** Detail-Search final report: tenant-wide, FINAL section only. */
+export async function downloadFinalReport(document: Document): Promise<void> {
+  const blob = await apiFetchBlob(`/documents/${String(document.id)}/final-report-download`);
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = document.original_name;
+  link.rel = 'noopener';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}

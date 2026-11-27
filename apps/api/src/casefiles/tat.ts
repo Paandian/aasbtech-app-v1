@@ -24,6 +24,7 @@ type TatSource = {
   insurer_assigned_at: Date | null;
   created_at: Date;
   closed_at: Date | null;
+  cancelled_at: Date | null;
 };
 
 export function loadTatRules(prisma: PrismaClient, tenantId: bigint): Promise<TatRule[]> {
@@ -54,7 +55,8 @@ export type TatResult = {
 
 export function tatFor(row: TatSource, rules: readonly TatRule[], now: Date): TatResult {
   const startedAt = row.received_at ?? row.insurer_assigned_at ?? row.created_at;
-  const endedAt = row.closed_at ?? now;
+  // A closed or cancelled file stops counting on the day it left the working queue.
+  const endedAt = row.closed_at ?? row.cancelled_at ?? now;
   const daysOpen = Math.max(0, calendarDay(endedAt) - calendarDay(startedAt));
 
   if (row.insurer_id === null || row.file_classification_id === null) {

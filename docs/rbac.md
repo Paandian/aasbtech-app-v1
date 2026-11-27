@@ -36,6 +36,11 @@ never a role name.
 
 Query parameters are never consulted. A branch user can therefore only transfer, edit or accept files inside their branch.
 
+**Detail-Search exception (2026-11-28):** `/casefiles/search`, `/casefiles/search/:id`, `/casefiles/search/export` and
+`/documents/:id/final-report-download` are deliberately tenant-wide for every signed-in user, because the result is a
+read-only dialog and not the casefile page. Tenant isolation still applies; every normal list, detail, document and
+download route keeps the scope above.
+
 ## 3. Assignee-only actions
 
 `ACCEPT_ASSIGNMENT`, `ACCEPT_EDITING`, `ACCEPT_FORMATTING` require the caller to be the **active holder** of the matching

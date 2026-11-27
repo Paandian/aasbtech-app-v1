@@ -15,6 +15,12 @@ export async function listAssignees(role: AssignmentRole, branchId: number | nul
   return body.data;
 }
 
+/** Detail-Search adjuster picker; available to any signed-in user. */
+export async function listAdjusters(branchId: number): Promise<Assignee[]> {
+  const body = await apiFetch<{ data: Assignee[] }>(`/reference/adjusters?branch_id=${String(branchId)}`);
+  return body.data;
+}
+
 export async function listDocumentTypes(): Promise<DocumentTypeRef[]> {
   const body = await apiFetch<{ data: DocumentTypeRef[] }>('/reference/document-types');
   return body.data;

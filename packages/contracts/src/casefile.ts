@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { BusinessDateSchema, IdSchema, IsoDateTimeSchema, PageQuerySchema } from './common.js';
+import { DocumentSchema } from './documents.js';
 import { CaseActionCodeSchema, LegacyStageCodeSchema, PhaseCodeSchema, WorkStateCodeSchema } from './workflow.js';
 
 /** Query-string ids arrive as text; coerce them here rather than loosening the shared body `IdSchema`. */
@@ -25,6 +26,16 @@ export const CasefileListQuerySchema = z.strictObject({
   received_to: BusinessDateSchema.optional(),
   /** Active adjuster's username or full name. */
   adjuster: z.string().trim().min(1).max(120).optional(),
+  /** Exact active adjuster user id, used by the Detail-Search picker. */
+  adjuster_id: QueryIdSchema.optional(),
+  /** Detail-Search direct fields. */
+  vehicle_no: z.string().trim().min(1).max(32).optional(),
+  reference: z.string().trim().min(1).max(120).optional(),
+  /** Export only: apply the current page window instead of the whole filtered set. */
+  page_only: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
   /** FREE-TEXT search on claim no, vehicle no, insured name and AASB reference. Server-side only. */
   q: z.string().trim().min(1).max(120).optional(),
   archived: z
@@ -77,7 +88,7 @@ export const CasefileStatsSchema = z.object({
   active: z.number().int().min(0),
   archived: z.number().int().min(0),
   tat_due_today: z.number().int().min(0),
-  unassigned: z.number().int().min(0),
+  new_pending: z.number().int().min(0),
 });
 export type CasefileStats = z.infer<typeof CasefileStatsSchema>;
 
@@ -201,6 +212,16 @@ export const CasefileDetailSchema = CasefileSummarySchema.extend({
   document_counts: z.record(z.string(), z.number().int().min(0)),
 });
 export type CasefileDetail = z.infer<typeof CasefileDetailSchema>;
+
+/**
+ * Detail-Search is a tenant-wide read-only lookup. It carries the final-report documents so the dialog can list and
+ * download them without a second scoped document request.
+ */
+export const CasefileSearchDetailSchema = CasefileDetailSchema.extend({
+  created_by_name: z.string().nullable(),
+  final_reports: z.array(DocumentSchema),
+});
+export type CasefileSearchDetail = z.infer<typeof CasefileSearchDetailSchema>;
 
 /**
  * `POST /casefiles` — the V3 Add Case dialog.

@@ -46,6 +46,11 @@ function store(overrides: Partial<DocumentStore> = {}): DocumentStore {
       original_name: 'adjuster report.pdf',
       mime_type: 'application/pdf',
     }),
+    getFinalReportForDownload: async () => ({
+      storage_key: '12345/004/final report.pdf',
+      original_name: 'final report.pdf',
+      mime_type: 'application/pdf',
+    }),
     create: async () => documentRow,
     delete: async () => ({ casefile_id: 12345, storage_key: '12345/abc.pdf' }),
     ...overrides,
@@ -163,6 +168,16 @@ describe('DELETE /documents/:id', () => {
     const noDelete: AuthContext = { ...auth, permissions: ['casefile.read.all', 'document.read'] };
     const response = await request(appWith(store(), storage(streamOf('x')), noDelete)).delete('/documents/900');
     expect(response.status).toBe(403);
+  });
+});
+
+describe('GET /documents/:id/final-report-download', () => {
+  it('streams a FINAL report without the document.read permission', async () => {
+    const response = await request(appWith(store(), storage(streamOf('pdf-bytes')))).get(
+      '/documents/900/final-report-download',
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers['content-disposition']).toContain('final report.pdf');
   });
 });
 

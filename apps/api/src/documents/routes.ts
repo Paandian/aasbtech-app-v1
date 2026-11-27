@@ -209,5 +209,38 @@ export function documentRouter(store: DocumentStore, storage: DocumentStorage): 
     read.stream.pipe(res);
   });
 
+  /**
+   * Detail-Search final reports: any signed-in user may download a FINAL report from any file in the tenant. The
+   * regular download above keeps `document.read` and the casefile scope.
+   */
+  router.get('/documents/:id/final-report-download', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const document = await store.getFinalReportForDownload(auth, parseId(req.params['id']));
+    if (!document) throw AppError.notFound('Final report not found');
+
+    const read = await storage.read(document.storage_key);
+    if (!read) {
+      throw new AppError(
+        'DOCUMENT_FILE_MISSING',
+        'The file for this document is not on this server. The metadata is retained; the bytes are not available.',
+      );
+    }
+
+    res.setHeader('content-type', document.mime_type ?? 'application/octet-stream');
+    res.setHeader('content-disposition', disposition(document.original_name));
+    res.setHeader('cache-control', 'private, no-store');
+
+    if (read.kind === 'redirect') {
+      res.setHeader('x-accel-redirect', read.header);
+      res.status(200).end();
+      return;
+    }
+
+    if (read.size !== null) res.setHeader('content-length', String(read.size));
+    read.stream.pipe(res);
+  });
+
   return router;
 }

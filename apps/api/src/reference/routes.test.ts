@@ -72,6 +72,23 @@ describe('reference routes', () => {
     expect(response.body.data.states).toEqual([]);
   });
 
+  it('lets any signed-in user read master lookups for Detail-Search', async () => {
+    const reader = { ...manager, permissions: ['casefile.read.assigned'] as const };
+    const response = await request(appWith({ ...reader, permissions: [...reader.permissions] })).get(
+      '/reference/master',
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('lists branch adjusters without an assignment permission', async () => {
+    const reader = { ...manager, permissions: ['casefile.read.assigned'] as const };
+    const response = await request(appWith({ ...reader, permissions: [...reader.permissions] })).get(
+      '/reference/adjusters?branch_id=2',
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({ id: 7, username: 'aa_jankins' });
+  });
+
   it('rejects an unknown assignment role', async () => {
     const response = await request(appWith(manager)).get('/reference/assignees?role=PIRATE');
     expect(response.status).toBe(400);

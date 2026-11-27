@@ -12,6 +12,7 @@ import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
 import type { CasefileStore } from './store.js';
+import type { CasefileTransferService } from './transfers.js';
 import type { TransitionService } from './transitions.js';
 import type { CasefileActivity, CasefileComment, CasefileSummary } from '@aasb/contracts';
 
@@ -115,6 +116,9 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
   const creation: CasefileCreateService = {
     create: async () => ({ id: 12345, reference: 'AA/TPBI/BI/12345/26/KL' }),
   };
+  const transfers: CasefileTransferService = {
+    transfer: async (_auth, id) => ({ id: Number(id), row_version: 4 }),
+  };
 
   app.use(
     '/casefiles',
@@ -125,6 +129,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       comments,
       activity,
       creation,
+      transfers,
     ),
   );
   app.use(errorHandler);
@@ -288,6 +293,24 @@ describe('casefile creation', () => {
     const response = await request(appWith(store()))
       .post('/casefiles')
       .send({ ...valid, phase: 'CLOSED' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('casefile transfers', () => {
+  it('transfers an adjuster without a workflow action', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/transfers')
+      .send({ role: 'ADJUSTER', assignee_user_id: 9, expected_version: 3 });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ id: 12345, row_version: 4 });
+  });
+
+  it('refuses a branch transfer role', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/12345/transfers')
+      .send({ role: 'BRANCH', assignee_user_id: 9, expected_version: 3 });
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });

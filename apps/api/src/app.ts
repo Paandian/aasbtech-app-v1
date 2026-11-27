@@ -24,6 +24,7 @@ import { createCasefileCommentService } from './casefiles/comments.js';
 import { createCasefileCreateService } from './casefiles/create.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
+import { createCasefileTransferService } from './casefiles/transfers.js';
 import { createTransitionService } from './casefiles/transitions.js';
 import { createCasefileUpdateService } from './casefiles/update.js';
 import { env } from './config.js';
@@ -116,6 +117,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileCommentService(prisma),
       createCasefileActivityService(prisma),
       createCasefileCreateService(prisma),
+      createCasefileTransferService(prisma),
     ),
   );
 

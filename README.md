@@ -9,7 +9,7 @@ production V3 system (Vue 2 + Express + MySQL), specified in the `srs` repositor
 scripts (P3-01 … P3-15; first staging run pending a host). The V3→V4 ETL loads every V3 slice from `v3_raw`: reference
 data, 191 users, 45,626 casefiles with holders and timeline, 193,618 document rows reconciled against the 194,638-file
 volume (193,569 size+SHA-256 verified), 43,013 archived claims, 2,307 monthly groups, settings and 171 pending Merimen
-rows. Phase 5 already has HQ-only casefile registration, branch handoff, list/detail/edit, document download/upload/delete,
+rows. Phase 5 already has HQ-only casefile registration, branch handoff, adjuster/clerk transfer, list/detail/edit, document download/upload/delete,
 the 20 workflow actions, claim capture at complete investigation, comments and the per-file audit feed. The final UI
 direction is the ADJors corporate
 shell (Design-05: Design-03 hero + Design-02 body), now ported into Vue with the shared header/footer, sortable queue,

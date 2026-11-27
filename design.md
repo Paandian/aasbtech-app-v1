@@ -193,7 +193,7 @@ optional "Open the casefile after saving" checkbox opens the detail immediately 
 
 Composition:
 
-1. Breadcrumb: `Casefiles / {insured name}` (or `Casefiles / File <id>` when the name is missing). The full AASB reference appears once, in the page head.
+1. Breadcrumb: `Casefiles / <id>` (the short numeric reference). The full AASB reference is the prominent line immediately below the status pills, at 15px mono, and appears once.
 2. Page head: stage pill(s), flagged pill, reference, title (insured + vehicle), subtitle (department / classification /
    insurer). The “…” menu holds Edit and Cancel; it closes on Escape/outside.
 3. Case ribbon: branch, handler (initials), received, loss date/place, document count; **Open documents**.
@@ -218,8 +218,12 @@ quietly states assignment count and claim-captured state.
 The fields, branch, `INTAKE` / `ASSIGNED` position and the `BRANCH_ASSIGNED` event are one write. A branch is a
 destination field, not a person: there is no BRANCH assignment row. The branch manager or clerk then uses **Accept
 branch** to choose an adjuster from that branch; that is the first person assignment. A branch-scoped caller can only
-accept a file in their own branch, and the adjuster must belong to it. A branch can never transfer the file to another
-branch.
+accept a file in their own branch, and the adjuster must belong to it. A branch can never transfer the file to another branch.
+
+**Adjuster/clerk transfer.** An active adjuster or clerk assignment shows a small **Transfer** action. The dialog picks
+another person in the same branch, optionally records a reason, ends the old assignment as `TRANSFERRED`, opens the new
+one and writes `ADJUSTER_TRANSFERRED` / `CLERK_TRANSFERRED`. The phase and work state do not change. The new assignee
+keeps an acceptance that already happened; an unaccepted role still has to accept.
 
 **Documents.** One entry point: the ribbon's **Open documents** button. It opens the Documents `<details>` and scrolls
 it into view with an 84px sticky-header offset; it is not a hash anchor, so a second click or an existing `#documents`
@@ -588,7 +592,7 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Casefile lifecycle | Remaining transfer actions and the upload confirmation enhancement; creation and branch handoff are done                                                     |
+| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff and adjuster/clerk transfer are done                                                           |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
@@ -596,8 +600,10 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 dialog are live. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
 the success toast and the optional detail handoff are live. **Branch handoff is complete:** Assign branch is a full
 record write with a mandatory branch, no Assign TO and a `BRANCH_ASSIGNED` event; Accept branch assigns the adjuster
-from that branch. Branch roles cannot create or move the branch. Also live: fixed admin table geometry, a global toast
-host, relative detail breadcrumbs, a reliable Open documents button and grouped Active sessions. **Admin ADM-0 through
+from that branch. Branch roles cannot create or move the branch. **Adjuster/clerk transfer is live:** the active
+assignment ends as `TRANSFERRED`, a new one opens in the same branch and the stage does not change. Also live: fixed
+admin table geometry, a global toast host, short numeric breadcrumbs with a prominent full reference, a reliable Open
+documents button and grouped Active sessions. **Admin ADM-0 through
 ADM-8 are complete:** the admin area, overview, users/roles, master data, global audit, system operations, integrations,
 tenant profile and bulletins are usable, and the committed Playwright flow in CI proves the admin write path, casefile
 registration, notice board, audit record and super-only boundary. The queue/TAT cards remain deferred as requested.

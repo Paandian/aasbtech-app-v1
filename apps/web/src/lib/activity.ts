@@ -15,6 +15,8 @@ const LABELS: Record<string, string> = {
   REINVESTIGATED: 'Re-investigation requested',
   REEDITED: 'Re-edit requested',
   CLERK_ASSIGNED: 'Formatting clerk assigned',
+  ADJUSTER_TRANSFERRED: 'Adjuster transferred',
+  CLERK_TRANSFERRED: 'Formatting clerk transferred',
   FORMATTING_ASSIGNED: 'Formatting clerk assigned',
   FORMATTING_ACCEPTED: 'Formatting accepted',
   FORMATTING_COMPLETED: 'Formatting completed',

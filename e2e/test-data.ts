@@ -6,6 +6,8 @@ export const E2E_PREFIX = 'zz_e2e_';
 export const E2E_PASSWORD = process.env['E2E_PASSWORD'] ?? 'E2eCheck!2026';
 
 export const E2E_BRANCH = { code: 'E2E-HQ', name: 'E2E HQ' } as const;
+export const E2E_DEPARTMENT = { code: 'E2E-DEPT', name: 'E2E Department' } as const;
+export const E2E_INSURER = { code: 'E2E-INS', name: 'E2E Insurer' } as const;
 
 export const E2E_USERS = {
   super: {

@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router';
 
 import type {
   AvailableTransition,
+  CasefileAssignment,
   CasefileComment,
   Document,
   DocumentSectionCode,
@@ -14,7 +15,7 @@ import type {
 } from '@aasb/contracts';
 
 import { listActivity } from '../api/activity';
-import { getCasefile } from '../api/casefiles';
+import { getCasefile, transferCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { createComment, deleteComment, listComments } from '../api/comments';
 import { deleteDocument, downloadDocument, listDocuments, uploadDocument } from '../api/documents';
@@ -274,12 +275,8 @@ const assignments = computed(() =>
   }),
 );
 
-/** The full reference already sits in the page head; the breadcrumb uses a relative label instead of repeating it. */
-const breadcrumbLabel = computed(() => {
-  const record = detail.value;
-  if (!record) return 'Casefile';
-  return record.insured_name?.trim() || `File ${record.id}`;
-});
+/** The breadcrumb is the short numeric reference; the full AASB reference is the prominent line below it. */
+const breadcrumbLabel = computed(() => (detail.value ? String(detail.value.id) : ''));
 
 const documentCount = computed(() =>
   Object.values(detail.value?.document_counts ?? {}).reduce((total, count) => total + count, 0),
@@ -520,6 +517,75 @@ const cancelTransition = computed(
   () => (transitions.value ?? []).find((transition) => transition.action === 'CANCEL') ?? null,
 );
 
+const canTransfer = computed(() => auth.hasPermission('casefile.transfer'));
+const transferTarget = ref<CasefileAssignment | null>(null);
+const transferUser = ref<number | ''>('');
+const transferComment = ref('');
+const transferError = ref('');
+const transferring = ref(false);
+
+const transferRole = computed<'ADJUSTER' | 'CLERK'>(() =>
+  transferTarget.value?.role_type === 'CLERK' ? 'CLERK' : 'ADJUSTER',
+);
+
+const { data: transferAssignees, isPending: transferAssigneesPending } = useQuery({
+  queryKey: computed(() => ['assignees', transferRole.value, detail.value?.branch_id ?? 'any', 'transfer']),
+  queryFn: () => listAssignees(transferRole.value, detail.value?.branch_id ?? null),
+  enabled: computed(() => transferTarget.value !== null),
+});
+
+function canTransferAssignment(assignment: CasefileAssignment): boolean {
+  return canTransfer.value && assignment.ended_at === null && ['ADJUSTER', 'CLERK'].includes(assignment.role_type);
+}
+
+function openTransfer(assignment: CasefileAssignment): void {
+  transferTarget.value = assignment;
+  transferUser.value = '';
+  transferComment.value = '';
+  transferError.value = '';
+}
+
+function closeTransfer(): void {
+  if (transferring.value) return;
+  transferTarget.value = null;
+}
+
+async function submitTransfer(): Promise<void> {
+  const target = transferTarget.value;
+  const record = detail.value;
+  if (!target || !record) return;
+  if (transferUser.value === '') {
+    transferError.value = 'Choose the person taking over.';
+    return;
+  }
+
+  transferring.value = true;
+  transferError.value = '';
+  const nextName =
+    transferAssignees.value?.find((person) => person.id === Number(transferUser.value))?.full_name ?? 'the new person';
+  try {
+    await transferCasefile(record.id, {
+      role: target.role_type as 'ADJUSTER' | 'CLERK',
+      assignee_user_id: Number(transferUser.value),
+      expected_version: record.row_version,
+      ...(transferComment.value.trim() ? { comment: transferComment.value.trim() } : {}),
+    });
+    transferTarget.value = null;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['casefile', record.id] }),
+      queryClient.invalidateQueries({ queryKey: ['casefile', record.id, 'activity'] }),
+      queryClient.invalidateQueries({ queryKey: ['casefile', record.id, 'transitions'] }),
+      queryClient.invalidateQueries({ queryKey: ['casefiles'] }),
+    ]);
+    toast.push(`${target.role_type === 'CLERK' ? 'Clerk' : 'Adjuster'} transferred to ${nextName}.`, 'success');
+  } catch (caught) {
+    transferError.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not transfer the assignment.';
+  } finally {
+    transferring.value = false;
+  }
+}
+
 const chosen = ref<AvailableTransition | null>(null);
 const comment = ref('');
 const assigneeId = ref<number | ''>('');
@@ -686,8 +752,10 @@ async function submitAction(): Promise<void> {
 <template>
   <AppShell>
     <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink><span class="sep">/</span
-      ><span>{{ breadcrumbLabel }}</span>
+      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
+      <template v-if="breadcrumbLabel"
+        ><span class="sep">/</span><span class="mono">{{ breadcrumbLabel }}</span></template
+      >
     </nav>
 
     <div v-if="isPending" class="state">Loading casefile…</div>
@@ -705,8 +773,8 @@ async function submitAction(): Promise<void> {
             <span v-if="detail.is_flagged" class="pill pill-warning" :title="detail.flag_reason ?? undefined"
               >Flagged</span
             >
-            <span class="reference">{{ detail.reference }}</span>
           </div>
+          <p class="case-reference">{{ detail.reference }}</p>
           <h1 class="page-title">
             {{ detail.insured_name ?? 'Unnamed file' }}
             <span v-if="detail.vehicle_no" class="quiet">· {{ detail.vehicle_no.toUpperCase() }}</span>
@@ -1311,6 +1379,14 @@ async function submitAction(): Promise<void> {
                     </template>
                     <template v-else> · <span class="timeline-active">active</span></template>
                   </span>
+                  <button
+                    v-if="canTransferAssignment(assignment)"
+                    class="btn btn-secondary btn-xs transfer-btn"
+                    type="button"
+                    @click.stop.prevent="openTransfer(assignment)"
+                  >
+                    Transfer
+                  </button>
                 </span>
               </li>
             </ol>
@@ -1390,6 +1466,45 @@ async function submitAction(): Promise<void> {
         @close="assigning = false"
         @saved="onAssigned"
       />
+
+      <AppDialog
+        v-if="transferTarget"
+        :title="transferTarget.role_type === 'CLERK' ? 'Transfer clerk' : 'Transfer adjuster'"
+        tone="info"
+        @close="closeTransfer"
+      >
+        <p class="form-note">
+          Move this {{ transferTarget.role_type === 'CLERK' ? 'clerk' : 'adjuster' }} role to another person in the file
+          branch. The stage does not change.
+        </p>
+        <label class="field">
+          <span class="field-label">New {{ transferTarget.role_type === 'CLERK' ? 'clerk' : 'adjuster' }}</span>
+          <select v-model="transferUser" class="input" :disabled="transferAssigneesPending">
+            <option value="" disabled>{{ transferAssigneesPending ? 'Loading...' : 'Choose a person' }}</option>
+            <option v-for="person in transferAssignees ?? []" :key="person.id" :value="person.id">
+              {{ person.username }} — {{ person.full_name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Reason (optional)</span>
+          <textarea v-model="transferComment" class="input transfer-note" rows="2"></textarea>
+        </label>
+        <p v-if="transferError" class="form-error" role="alert">{{ transferError }}</p>
+        <template #footer>
+          <button class="btn btn-secondary" type="button" :disabled="transferring" @click="closeTransfer">
+            Cancel
+          </button>
+          <button
+            class="btn btn-primary"
+            type="button"
+            :disabled="transferring || transferAssigneesPending"
+            @click="submitTransfer"
+          >
+            {{ transferring ? 'Transferring...' : 'Transfer' }}
+          </button>
+        </template>
+      </AppDialog>
 
       <AppDialog
         v-if="chosen"
@@ -1634,14 +1749,17 @@ async function submitAction(): Promise<void> {
   gap: var(--space-8);
 }
 
-.reference {
-  color: var(--color-ash-gray);
+.case-reference {
+  margin-top: var(--space-8);
+  color: var(--color-ink);
   font-family: var(--font-mono);
-  font-size: var(--text-date);
+  font-size: 15px;
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.1px;
 }
 
 .page-title {
-  margin-top: var(--space-8);
+  margin-top: var(--space-4);
   font-size: var(--text-heading);
   letter-spacing: -0.28px;
 }
@@ -2666,6 +2784,18 @@ async function submitAction(): Promise<void> {
 .timeline-when {
   color: var(--color-ash-gray);
   font-size: 11px;
+}
+
+.transfer-btn {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+.transfer-note {
+  height: auto;
+  min-height: 60px;
+  padding: var(--space-10) var(--space-12);
+  resize: vertical;
 }
 
 .timeline-active {

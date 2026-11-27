@@ -6,6 +6,8 @@ import type {
   CasefileDetail,
   CasefilePatch,
   CasefileSummary,
+  CasefileTransfer,
+  CasefileTransferResult,
   LegacyStageCode,
   PhaseCode,
 } from '@aasb/contracts';
@@ -50,6 +52,15 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
 /** The V3 Add Case path. Password/phase are absent by contract: the server fixes INTAKE/UNASSIGNED and writes REGISTERED. */
 export async function createCasefile(input: CasefileCreate): Promise<CasefileCreateResult> {
   const body = await apiFetch<{ data: CasefileCreateResult }>('/casefiles', { method: 'POST', body: input });
+  return body.data;
+}
+
+/** Adjuster/clerk transfer. The branch and workflow position do not change. */
+export async function transferCasefile(id: number, input: CasefileTransfer): Promise<CasefileTransferResult> {
+  const body = await apiFetch<{ data: CasefileTransferResult }>(`/casefiles/${String(id)}/transfers`, {
+    method: 'POST',
+    body: input,
+  });
   return body.data;
 }
 

@@ -52,10 +52,9 @@ test('a super admin registers a new casefile from the queue', async ({ page }) =
   await page.getByRole('button', { name: 'New casefile' }).click();
   const dialog = page.getByRole('dialog', { name: 'Register casefile' });
 
-  await dialog.getByLabel('Department *').selectOption({ index: 1 });
-  await dialog.getByLabel('File classification').selectOption({ index: 1 });
-  await dialog.getByLabel('Branch').selectOption({ label: 'E2E-HQ — E2E HQ' });
-  await dialog.getByLabel('Insurer *').selectOption({ index: 1 });
+  await dialog.getByLabel('Department *').selectOption({ label: 'E2E Department' });
+  await dialog.getByLabel('Branch').selectOption({ index: 1 });
+  await dialog.getByLabel('Insurer *').selectOption({ label: 'E2E Insurer' });
   await dialog.getByLabel('Claim number *').fill('E2E-CREATE-UI');
   await dialog.getByLabel('Date of assignment *').fill('2026-11-27');
   await dialog.getByLabel('Date of loss *').fill('2026-11-20');
@@ -69,9 +68,11 @@ test('a super admin registers a new casefile from the queue', async ({ page }) =
   await toast.getByRole('link', { name: 'Open' }).click();
 
   await expect(page).toHaveURL(/\/casefiles\/\d+/, { timeout: 20_000 });
+  const casefileId = page.url().split('/').pop() ?? '';
   await expect(page.getByText('File registered')).toBeVisible();
   await expect(page.getByText('E2E Created File · WXY 1234')).toBeVisible();
-  await expect(page.locator('.breadcrumb')).toContainText('E2E Created File');
+  await expect(page.locator('.breadcrumb')).toContainText(casefileId);
+  await expect(page.locator('.case-reference')).toContainText('AA/');
 
   await signOut(page);
 });

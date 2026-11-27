@@ -2,7 +2,15 @@ import 'dotenv/config';
 
 import { hashPassword } from '../../apps/api/src/auth/password.js';
 import { createPrismaClient } from '../../apps/api/src/db/prisma.js';
-import { E2E_BRANCH, E2E_BULLETINS, E2E_PASSWORD, E2E_PREFIX, E2E_USERS } from '../../e2e/test-data.js';
+import {
+  E2E_BRANCH,
+  E2E_BULLETINS,
+  E2E_DEPARTMENT,
+  E2E_INSURER,
+  E2E_PASSWORD,
+  E2E_PREFIX,
+  E2E_USERS,
+} from '../../e2e/test-data.js';
 
 import type { PrismaClient } from '../../apps/api/src/generated/prisma/client.js';
 
@@ -61,6 +69,8 @@ async function cleanup(prisma: PrismaClient): Promise<void> {
 
   for (const tenantId of tenantIds) {
     await prisma.branch.deleteMany({ where: { tenant_id: tenantId, code: E2E_BRANCH.code } });
+    await prisma.insurer.deleteMany({ where: { tenant_id: tenantId, code: E2E_INSURER.code } });
+    await prisma.department.deleteMany({ where: { tenant_id: tenantId, code: E2E_DEPARTMENT.code } });
   }
 }
 
@@ -91,6 +101,18 @@ async function seed(prisma: PrismaClient): Promise<void> {
     update: { name: E2E_BRANCH.name, is_active: true, deleted_at: null },
     create: { tenant_id: tenant.id, code: E2E_BRANCH.code, name: E2E_BRANCH.name, is_active: true },
     select: { id: true },
+  });
+
+  // The casefile registration flow needs a department and an insurer; CI does not run the V3 ETL.
+  await prisma.department.upsert({
+    where: { tenant_id_code: { tenant_id: tenant.id, code: E2E_DEPARTMENT.code } },
+    update: { name: E2E_DEPARTMENT.name, is_active: true, deleted_at: null },
+    create: { tenant_id: tenant.id, code: E2E_DEPARTMENT.code, name: E2E_DEPARTMENT.name, is_active: true },
+  });
+  await prisma.insurer.upsert({
+    where: { tenant_id_code: { tenant_id: tenant.id, code: E2E_INSURER.code } },
+    update: { name: E2E_INSURER.name, is_active: true, deleted_at: null },
+    create: { tenant_id: tenant.id, code: E2E_INSURER.code, name: E2E_INSURER.name, is_active: true },
   });
 
   const passwordHash = await hashPassword(E2E_PASSWORD);

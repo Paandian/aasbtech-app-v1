@@ -4,6 +4,7 @@ import {
   CasefileCreateSchema,
   CasefileListQuerySchema,
   CasefilePatchSchema,
+  CasefileTransferSchema,
   TransitionRequestSchema,
 } from '@aasb/contracts';
 import { Router } from 'express';
@@ -14,6 +15,7 @@ import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
 import type { CasefileStore } from './store.js';
+import type { CasefileTransferService } from './transfers.js';
 import type { TransitionService } from './transitions.js';
 import type { CasefileUpdateService } from './update.js';
 
@@ -36,6 +38,7 @@ export function casefileRouter(
   comments: CasefileCommentService,
   activity: CasefileActivityService,
   creation: CasefileCreateService,
+  transfers: CasefileTransferService,
 ): Router {
   const router = Router();
 
@@ -79,6 +82,16 @@ export function casefileRouter(
   });
 
   /** The per-casefile audit feed. The UI shows a short list and offers a larger admin view. */
+  /** Adjuster or clerk transfer; the phase and branch do not change. */
+  router.post('/:id/transfers', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params['id']);
+    const input = CasefileTransferSchema.parse(req.body);
+    res.json({ data: await transfers.transfer(auth, id, input, req.requestId) });
+  });
+
   router.get('/:id/activity', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

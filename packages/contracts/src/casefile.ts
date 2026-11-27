@@ -283,6 +283,24 @@ export const CasefilePatchSchema = z.strictObject({
 });
 export type CasefilePatch = z.infer<typeof CasefilePatchSchema>;
 
+/**
+ * `POST /casefiles/:id/transfers` — move an adjuster or clerk to another person without changing the phase. A branch
+ * cannot be transferred here; branch assignment is the HQ handoff and is deliberately absent.
+ */
+export const CasefileTransferSchema = z.strictObject({
+  role: z.enum(['ADJUSTER', 'CLERK']),
+  assignee_user_id: IdSchema,
+  comment: z.string().max(2000).optional(),
+  expected_version: z.number().int().positive(),
+});
+export type CasefileTransfer = z.infer<typeof CasefileTransferSchema>;
+
+export const CasefileTransferResultSchema = z.object({
+  id: IdSchema,
+  row_version: z.number().int().positive(),
+});
+export type CasefileTransferResult = z.infer<typeof CasefileTransferResultSchema>;
+
 /** `POST /casefiles/:id/transitions` — the only workflow write. */
 export const TransitionRequestSchema = z.strictObject({
   action: CaseActionCodeSchema,

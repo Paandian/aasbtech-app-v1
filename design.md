@@ -32,7 +32,9 @@ AppShell
 └─ AppFooter      AASB bottom-left · Merit Techlab bottom-right
 ```
 
-- `AppHeader.vue` owns the global destinations. Reports/Admin become config entries when their routes exist.
+- `AppHeader.vue` owns the global destinations: **Casefiles**, **Detail search** (every signed-in page) and **Admin**
+  (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right. Below
+  760px the menu moves to a second row instead of squeezing the account.
 - `SideNav.vue` is the contextual menu for a section with sub-pages. The admin dashboard (Users, Reference data,
   Settings, Jobs) uses it through `AppShell`'s `sidenav` slot; the shell does not need another layout.
 - `AppFooter.vue` is shared by the app and the auth pages (`narrow` on auth).
@@ -173,10 +175,10 @@ Table columns (7):
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
 - **No hover underline on the reference.** Hover washes the whole row; the TAT accent stays red or amber.
-- All sort keys are server-side (`sort` query parameter). Home starts on **Days open**, largest first, so it also lists
-  files with no TAT threshold; Detail-Search starts on **Updated**. Stage, adjuster, TAT and days are computed sorts;
-  the server appends `id` as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then
-  files with no threshold; selecting it again reverses the order.
+- All sort keys are server-side (`sort` query parameter). Home and Detail-Search start on **Days open**, largest first, so
+  they also list files with no TAT threshold. Stage, adjuster, TAT and days are computed sorts; the server appends `id`
+  as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then files with no threshold;
+  selecting it again reverses the order.
 - TAT colouring is a 6px left accent on the reference cell plus the days-open pill: dark red at or past maximum, amber
   in the alert band, green within TAT. Files with **no threshold for their insurer × classification are never due**,
   however many days have passed; they carry no accent and a neutral pill. Closed and cancelled files stop counting on
@@ -272,8 +274,9 @@ Search by visibility and recorded the client-side scope as defect SRCH-04.
 - Clicking a row opens the read-only dialog. It shows the file, loss/parties, representation, timeline/invoice fields,
   the active adjuster/editor/clerk, and a **Final reports (N)** list at the top-left. Each report downloads on click.
   A toast says `N final report(s) available`, or `NONE` when there are none.
-- **Export current page** and **Export all (filtered)** post the same filters; the server writes the full set by
-  default (as V3 did) with a UTF-8 BOM and formula-safe cells.
+- **Export current page** and **Export all (filtered)** post the same filters and return the V3 **File Report** `.xlsx`:
+  the same 20 columns, title and `FILTERED BY` rows, frozen header, `DDEEFF` header fill, thin borders, exact column
+  widths and days-descending rows. Current-page export uses the same page window; all-filtered has no row cap.
 - The Active/Archive tabs are not repeated; the status filter is the one scope control.
 
 ### 4.4 Admin
@@ -638,7 +641,7 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
 dialog are live. **P5-05 is complete:** the four Home queue cards load from one scoped aggregate, TAT is computed from
 the effective-dated threshold (sorted and coloured without painting the row), and `/casefiles/search` carries the
-advanced filters and scoped CSV export. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
+advanced filters and the tenant-wide V3 File Report Excel export. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
 the success toast and the optional detail handoff are live. **Branch handoff is complete:** Assign branch is a full
 record write with a mandatory branch, no Assign TO and a `BRANCH_ASSIGNED` event; Accept branch assigns the adjuster
 from that branch. Branch roles cannot create or move the branch. **Adjuster/clerk transfer is live:** the active

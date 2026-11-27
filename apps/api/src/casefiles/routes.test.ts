@@ -58,7 +58,7 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
     search: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
     searchDetail: async (_auth, id) =>
       id === 12345n ? ({ id: 12345, created_by_name: 'Manager', final_reports: [] } as never) : null,
-    searchExportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
+    searchExportXlsx: async () => Buffer.from('xlsx-bytes'),
     stats: async () => ({ active: 1, archived: 0, tat_due_today: 0, new_pending: 0 }),
     exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
@@ -230,7 +230,7 @@ describe('GET /casefiles/search', () => {
   it('exports the tenant-wide filtered set', async () => {
     const response = await request(appWith(store())).get('/casefiles/search/export?sort=tat');
     expect(response.status).toBe(200);
-    expect(response.headers['content-type']).toContain('text/csv');
+    expect(response.headers['content-type']).toContain('spreadsheetml.sheet');
   });
 });
 

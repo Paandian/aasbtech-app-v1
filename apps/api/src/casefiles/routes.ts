@@ -75,13 +75,10 @@ export function casefileRouter(
     if (!auth) throw AppError.unauthenticated();
 
     const query = CasefileListQuerySchema.parse(req.query);
-    const csv = await store.searchExportCsv(auth, query);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="casefiles-${new Date().toISOString().slice(0, 10)}.csv"`,
-    );
-    res.send(csv);
+    const workbook = await store.searchExportXlsx(auth, query);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Report_${new Date().toISOString().slice(0, 10)}.xlsx"`);
+    res.send(workbook);
   });
 
   router.get('/search/:id', async (req, res) => {

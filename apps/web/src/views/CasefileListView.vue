@@ -50,12 +50,12 @@ const exportError = ref('');
 const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
-const sort = ref(props.advanced ? '-updated' : '-days');
+const sort = ref('-days');
 
 watch(
   () => props.advanced,
-  (isAdvanced) => {
-    sort.value = isAdvanced ? '-updated' : '-days';
+  () => {
+    sort.value = '-days';
     stages.value = [];
     statusFilter.value = '';
     page.value = 1;
@@ -289,7 +289,7 @@ function clearAdvanced(): void {
   referenceNo.value = '';
 }
 
-async function exportCsv(pageOnly = false): Promise<void> {
+async function exportExcel(pageOnly = false): Promise<void> {
   if (exportBusy.value) return;
   exportBusy.value = true;
   exportError.value = '';
@@ -298,7 +298,7 @@ async function exportCsv(pageOnly = false): Promise<void> {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `casefiles-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
     link.rel = 'noopener';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
@@ -456,10 +456,10 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
             Updating
           </span>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearAdvanced">Clear</button>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv(true)">
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="exportBusy" @click="exportExcel(true)">
             {{ exportBusy ? 'Preparing…' : 'Export current page' }}
           </button>
-          <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv(false)">
+          <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportExcel(false)">
             {{ exportBusy ? 'Preparing…' : 'Export all (filtered)' }}
           </button>
         </div>

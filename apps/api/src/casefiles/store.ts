@@ -4,6 +4,7 @@ import { documentSelect, toDocument } from '../documents/store.js';
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
+import { buildCasefileWorkbook, exportStageLabel, type ExportRow } from './excel.js';
 import { loadTatRules, tatFor, type TatRule } from './tat.js';
 
 import type { AuthContext } from '../auth/context.js';
@@ -79,6 +80,36 @@ const SUMMARY_SELECT = {
 } as const;
 
 type SummaryRow = Prisma.CasefileGetPayload<{ select: typeof SUMMARY_SELECT }>;
+
+/** The V3 File Report columns need a few fields the list does not: handler, loss date and invoice values. */
+const EXPORT_SELECT = {
+  id: true,
+  created_at: true,
+  phase: true,
+  work_state: true,
+  received_at: true,
+  insurer_assigned_at: true,
+  date_of_loss: true,
+  closed_at: true,
+  cancelled_at: true,
+  insurer_id: true,
+  file_classification_id: true,
+  claim_no: true,
+  insured_name: true,
+  vehicle_no: true,
+  invoice_no: true,
+  invoice_total: true,
+  branch: { select: { name: true, code: true } },
+  department: { select: { name: true } },
+  file_classification: { select: { code: true } },
+  insurer: { select: { name: true } },
+  handler: { select: { name: true } },
+  assignments: {
+    where: { role_type: 'ADJUSTER', ended_at: null },
+    select: { user_id: true },
+    take: 1,
+  },
+} as const;
 
 /**
  * The client-facing reference, exactly as V3 formatted it (`CaseDetail.vue`: `AA/{deptName}/{subRefCode}/{id}/{year}/{brCode}`).
@@ -430,6 +461,105 @@ async function adjusterIdsFor(prisma: PrismaClient, tenantId: bigint, term: stri
   return users.map((user) => user.id);
 }
 
+function businessDateText(value: Date | null): string {
+  if (!value) return '';
+  const year = String(value.getUTCFullYear());
+  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(value.getUTCDate()).padStart(2, '0');
+  return `${day}/${month}/${year}`;
+}
+
+const KL_DATE = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function klDateText(value: Date | null): string {
+  return value ? KL_DATE.format(value) : '';
+}
+
+function chunks<T>(values: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < values.length; index += size) result.push(values.slice(index, index + size));
+  return result;
+}
+
+/** V3's REPORT SUBMISSION DATE is the completion of investigation. V4 stores it as an event, not a column. */
+async function completionDates(
+  prisma: PrismaClient,
+  tenantId: bigint,
+  ids: readonly bigint[],
+): Promise<Map<string, Date>> {
+  const dates = new Map<string, Date>();
+  for (const group of chunks(ids, 5_000)) {
+    const rows = await prisma.casefileEvent.groupBy({
+      by: ['casefile_id'],
+      where: { tenant_id: tenantId, casefile_id: { in: [...group] }, event_code: 'INVESTIGATION_COMPLETED' },
+      _min: { occurred_at: true },
+    });
+    for (const row of rows) {
+      if (row._min.occurred_at) dates.set(String(row.casefile_id), row._min.occurred_at);
+    }
+  }
+  return dates;
+}
+
+async function describeSearchFilters(
+  prisma: PrismaClient,
+  tenantId: bigint,
+  query: CasefileListQuery,
+): Promise<string> {
+  const stageCodes = query.stage === undefined ? [] : Array.isArray(query.stage) ? query.stage : [query.stage];
+  const [insurer, branch, department, classification, adjuster] = await Promise.all([
+    query.insurer_id
+      ? prisma.insurer.findFirst({
+          where: { id: BigInt(query.insurer_id), tenant_id: tenantId },
+          select: { name: true },
+        })
+      : null,
+    query.branch_id
+      ? prisma.branch.findFirst({ where: { id: BigInt(query.branch_id), tenant_id: tenantId }, select: { name: true } })
+      : null,
+    query.department_id
+      ? prisma.department.findFirst({
+          where: { id: BigInt(query.department_id), tenant_id: tenantId },
+          select: { name: true },
+        })
+      : null,
+    query.file_classification_id
+      ? prisma.fileClassification.findFirst({
+          where: { id: BigInt(query.file_classification_id), department: { tenant_id: tenantId } },
+          select: { code: true },
+        })
+      : null,
+    query.adjuster_id
+      ? prisma.user.findFirst({
+          where: { id: BigInt(query.adjuster_id), tenant_id: tenantId },
+          select: { username: true, full_name: true },
+        })
+      : null,
+  ]);
+
+  const parts: string[] = [];
+  if (query.q) parts.push(`Keyword: ${query.q}`);
+  if (insurer) parts.push(`Insurer: ${insurer.name}`);
+  if (branch) parts.push(`Branch: ${branch.name}`);
+  if (department) parts.push(`Department: ${department.name}`);
+  if (classification) parts.push(`File Classification: ${classification.code}`);
+  if (query.adjuster) parts.push(`Adjuster: ${query.adjuster}`);
+  else if (adjuster) parts.push(`Adjuster: ${adjuster.username?.trim() || adjuster.full_name}`);
+  if (stageCodes.length > 0) parts.push(`Status: ${stageCodes.map(exportStageLabel).join(', ')}`);
+  if (query.vehicle_no) parts.push(`Vehicle No: ${query.vehicle_no.toUpperCase()}`);
+  if (query.reference) parts.push(`AASB Ref: ${query.reference}`);
+  if (query.received_from || query.received_to) {
+    parts.push(`Assignment Date FROM: ${query.received_from ?? '-'} TO: ${query.received_to ?? '-'}`);
+  }
+
+  return `FILTERED BY: ${parts.length > 0 ? parts.join(' | ') : 'None'}`;
+}
+
 export type CasefileStore = {
   list(
     auth: AuthContext,
@@ -447,8 +577,8 @@ export type CasefileStore = {
     meta: { page: number; page_size: number; total: number };
   }>;
   searchDetail(auth: AuthContext, id: bigint): Promise<CasefileSearchDetail | null>;
-  /** Detail-Search export: tenant-wide and all phases by default. */
-  searchExportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
+  /** Detail-Search Excel export, in the V3 File Report layout. */
+  searchExportXlsx(auth: AuthContext, query: CasefileListQuery): Promise<Buffer>;
   stats(auth: AuthContext): Promise<CasefileStats>;
   exportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   get(auth: AuthContext, id: bigint): Promise<CasefileDetail | null>;
@@ -720,9 +850,63 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       return exportCsvWith(prisma, auth, query);
     },
 
-    async searchExportCsv(auth, query) {
-      // Same tenant-wide decision as Detail-Search.
-      return exportCsvWith(prisma, detailSearchAuth(auth), query, { allScope: true, allPhases: true });
+    async searchExportXlsx(auth, query) {
+      // Same tenant-wide decision as Detail-Search. V3 orders its File Report by days, largest first.
+      const elevated = detailSearchAuth(auth);
+      const exportQuery: CasefileListQuery = { ...query, sort: '-days' };
+      const adjusterIds = exportQuery.adjuster
+        ? await adjusterIdsFor(prisma, auth.tenant_id, exportQuery.adjuster)
+        : [];
+      const where = buildCasefileWhere(elevated, exportQuery, adjusterIds, { allScope: true, allPhases: true });
+      const [rows, rules] = await Promise.all([
+        prisma.casefile.findMany({ where, select: EXPORT_SELECT }),
+        loadTatRules(prisma, auth.tenant_id),
+      ]);
+      const now = new Date();
+      const ids = rows.map((row) => row.id);
+      const [adjusters, completions] = await Promise.all([
+        adjusterNamesForIds(prisma, ids),
+        completionDates(prisma, auth.tenant_id, ids),
+      ]);
+
+      const sorted = rows
+        .map((row) => ({ row, tat: tatFor(row, rules, now) }))
+        .sort((left, right) => right.tat.days_open - left.tat.days_open || compareIds(left.row.id, right.row.id));
+
+      const pageOnly = query.page_only === true;
+      const skip = (query.page - 1) * query.page_size;
+      const selected = pageOnly ? sorted.slice(skip, skip + query.page_size) : sorted;
+
+      const exportRows: ExportRow[] = selected.map(({ row, tat }) => ({
+        handler: row.handler?.name ?? '',
+        claimNo: row.claim_no ?? '',
+        insuredName: row.insured_name ?? '',
+        vehicleNo: row.vehicle_no?.toUpperCase() ?? '',
+        insurer: row.insurer?.name ?? '',
+        claimType: row.department?.name ?? '',
+        branch: row.branch?.name ?? '',
+        department: row.department?.name ?? '',
+        fileClassification: row.file_classification?.code ?? '',
+        adjuster: adjusters.get(String(row.id)) ?? '',
+        aasbRef: buildReference({
+          id: row.id,
+          created_at: row.created_at,
+          departmentName: row.department?.name ?? null,
+          classificationCode: row.file_classification?.code ?? null,
+          branchCode: row.branch?.code ?? null,
+        }),
+        dateOfAssign: businessDateText(row.received_at),
+        dateOfLoss: businessDateText(row.date_of_loss),
+        days: tat.days_open,
+        acknowledgementDate: klDateText(row.created_at),
+        submissionDate: klDateText(completions.get(String(row.id)) ?? null),
+        status: exportStageLabel(legacyStageFor(row.phase, row.work_state)),
+        invoiceNo: row.invoice_no ?? '',
+        invoiceTotal: row.invoice_total === null ? '' : Number(row.invoice_total),
+      }));
+
+      const filterLine = await describeSearchFilters(prisma, auth.tenant_id, query);
+      return buildCasefileWorkbook(exportRows, filterLine, new Date());
     },
 
     async get(auth, id) {

@@ -25,7 +25,10 @@ type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix
  * data, system) belong in the SideNav inside the section, not in this global menu.
  */
 const navItems = computed<NavItem[]>(() => {
-  const items: NavItem[] = [{ label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] }];
+  const items: NavItem[] = [
+    { label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] },
+    { label: 'Detail search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
+  ];
 
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
@@ -54,6 +57,8 @@ async function signOut(): Promise<void> {
       <RouterLink class="brand-link" :to="{ name: 'casefiles' }" aria-label="ADJors casefiles">
         <ProductBrand />
       </RouterLink>
+
+      <span class="nav-divider" aria-hidden="true"></span>
 
       <nav class="nav" aria-label="Primary">
         <RouterLink
@@ -93,7 +98,7 @@ async function signOut(): Promise<void> {
 .topbar-inner {
   display: flex;
   align-items: center;
-  gap: var(--space-24);
+  gap: var(--space-12);
   width: min(var(--page-max), 100% - 48px);
   height: 64px;
   margin-inline: auto;
@@ -104,18 +109,24 @@ async function signOut(): Promise<void> {
   text-decoration: none;
 }
 
+.nav-divider {
+  width: 1px;
+  height: 22px;
+  flex: none;
+  background: var(--color-hairline-strong);
+}
+
 .nav {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-inline: auto;
+  gap: 4px;
 }
 
 .nav-link {
   display: inline-flex;
   align-items: center;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: var(--radius-nav);
   color: var(--color-graphite);
   font-size: var(--text-nav);
@@ -132,14 +143,15 @@ async function signOut(): Promise<void> {
 }
 
 .nav-link.is-current {
-  background: var(--color-chip-gray);
-  color: var(--color-ink);
+  background: var(--color-info-wash);
+  color: var(--color-primary);
 }
 
 .account {
   display: flex;
   align-items: center;
   gap: var(--space-10);
+  margin-left: auto;
 }
 
 .account-name {
@@ -168,8 +180,33 @@ async function signOut(): Promise<void> {
 
 @media (max-width: 760px) {
   .topbar-inner {
+    flex-wrap: wrap;
     width: calc(100% - 32px);
-    gap: var(--space-12);
+    height: auto;
+    gap: 8px 12px;
+    padding-block: 10px;
+  }
+
+  .brand-link {
+    flex: 1;
+  }
+
+  .nav-divider {
+    display: none;
+  }
+
+  .nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .nav-link {
+    flex: none;
+  }
+
+  .account {
+    margin-left: auto;
   }
 
   .account-name,

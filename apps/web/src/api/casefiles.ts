@@ -93,7 +93,7 @@ export async function searchCasefileDetail(id: number): Promise<CasefileSearchDe
   return body.data;
 }
 
-/** Detail-Search export. `pageOnly` sends the current page window; otherwise the full tenant-wide set. */
+/** Detail-Search Excel export in the V3 File Report layout. `pageOnly` limits it to the current page window. */
 export function exportCasefiles(filters: CasefileFilters, pageOnly = false): Promise<Blob> {
   const params = filterParams(filters, pageOnly);
   if (pageOnly) params.set('page_only', 'true');

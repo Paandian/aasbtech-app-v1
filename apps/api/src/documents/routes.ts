@@ -133,6 +133,9 @@ export function documentRouter(store: DocumentStore, storage: DocumentStorage): 
       documentTypeId = parsed;
     }
 
+    const remarkRaw: unknown = req.body?.remark;
+    const remark = typeof remarkRaw === 'string' && remarkRaw.trim().length > 0 ? remarkRaw.trim().slice(0, 255) : null;
+
     if (!req.file) throw new AppError('INVALID_REQUEST', 'Choose a file to upload.');
     const originalName = cleanName(req.file.originalname);
     if (!isAllowedFile(originalName, req.file.mimetype)) {
@@ -156,6 +159,7 @@ export function documentRouter(store: DocumentStore, storage: DocumentStorage): 
       mime_type: req.file.mimetype || null,
       size_bytes: req.file.size,
       sha256,
+      remark,
     });
     if (!created) throw AppError.notFound('Casefile not found');
 

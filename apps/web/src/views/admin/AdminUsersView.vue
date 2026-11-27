@@ -32,6 +32,8 @@ const isSuper = computed(() => auth.user?.roles.includes('super_admin') ?? false
 const searchInput = ref('');
 const search = ref('');
 const roleFilter = ref<RoleCode | ''>('');
+const branchFilter = ref<number | ''>('');
+const departmentFilter = ref<number | ''>('');
 const statusFilter = ref<'all' | 'true' | 'false'>('all');
 const page = ref(1);
 const pageSize = ref(25);
@@ -46,7 +48,7 @@ watch(searchInput, (value) => {
   }, 250);
 });
 
-watch([roleFilter, statusFilter], () => {
+watch([roleFilter, branchFilter, departmentFilter, statusFilter], () => {
   page.value = 1;
 });
 
@@ -102,6 +104,8 @@ const filters = computed<AdminUserListQuery>(() => {
   };
   if (search.value) value.q = search.value;
   if (roleFilter.value) value.role = roleFilter.value;
+  if (branchFilter.value !== '') value.branch_id = Number(branchFilter.value);
+  if (departmentFilter.value !== '') value.department_id = Number(departmentFilter.value);
   if (statusFilter.value !== 'all') value.active = statusFilter.value;
   return value;
 });
@@ -438,6 +442,20 @@ async function resetMfa(): Promise<void> {
         <option v-for="role in roleOptions" :key="role.code" :value="role.code">{{ role.name_en }}</option>
       </select>
 
+      <select v-model="branchFilter" class="input admin-select" aria-label="Filter by branch">
+        <option value="">All branches</option>
+        <option v-for="branch in branches" :key="branch.id" :value="branch.id">
+          {{ branch.code }} - {{ branch.name }}
+        </option>
+      </select>
+
+      <select v-model="departmentFilter" class="input admin-select" aria-label="Filter by department">
+        <option value="">All departments</option>
+        <option v-for="department in departments" :key="department.id" :value="department.id">
+          {{ department.name }}
+        </option>
+      </select>
+
       <select v-model="statusFilter" class="input admin-select" aria-label="Filter by status">
         <option value="all">All statuses</option>
         <option value="true">Active</option>
@@ -549,13 +567,17 @@ async function resetMfa(): Promise<void> {
               <td colspan="6" class="admin-empty">
                 No users match these filters.
                 <button
-                  v-if="search || roleFilter || statusFilter !== 'all'"
+                  v-if="
+                    search || roleFilter || branchFilter !== '' || departmentFilter !== '' || statusFilter !== 'all'
+                  "
                   class="btn-link"
                   type="button"
                   @click="
                     searchInput = '';
                     search = '';
                     roleFilter = '';
+                    branchFilter = '';
+                    departmentFilter = '';
                     statusFilter = 'all';
                   "
                 >

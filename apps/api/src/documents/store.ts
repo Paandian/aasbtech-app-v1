@@ -12,6 +12,7 @@ export type CreateDocumentInput = {
   mime_type: string | null;
   size_bytes: number;
   sha256: string;
+  remark: string | null;
 };
 
 export type DeletedDocument = { casefile_id: number; storage_key: string };
@@ -39,6 +40,7 @@ type DocumentRow = {
   mime_type: string | null;
   size_bytes: bigint | null;
   sha256: string | null;
+  remark: string | null;
   uploaded_by: bigint | null;
   uploaded_at: Date;
   document_type: { name_en: string } | null;
@@ -55,6 +57,7 @@ function toDocument(row: DocumentRow): Document {
     mime_type: row.mime_type,
     size_bytes: row.size_bytes === null ? null : Number(row.size_bytes),
     sha256: row.sha256,
+    remark: row.remark,
     uploaded_by: row.uploaded_by === null ? null : Number(row.uploaded_by),
     uploaded_at: row.uploaded_at.toISOString(),
     // The migration left size and hash NULL exactly where the file was never on the volume (decision 28).
@@ -71,6 +74,7 @@ const documentSelect = {
   mime_type: true,
   size_bytes: true,
   sha256: true,
+  remark: true,
   uploaded_by: true,
   uploaded_at: true,
   document_type: { select: { name_en: true } },
@@ -144,6 +148,7 @@ export function createDocumentStore(prisma: PrismaClient): DocumentStore {
             mime_type: input.mime_type,
             size_bytes: BigInt(input.size_bytes),
             sha256: input.sha256,
+            remark: input.remark,
             uploaded_by: auth.user_id,
             uploaded_at: now,
           },
@@ -167,6 +172,7 @@ export function createDocumentStore(prisma: PrismaClient): DocumentStore {
               original_name: input.original_name,
               size_bytes: input.size_bytes,
               sha256: input.sha256,
+              ...(input.remark ? { remark: input.remark } : {}),
             },
             occurred_at: now,
           },

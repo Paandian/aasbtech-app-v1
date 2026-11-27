@@ -343,11 +343,27 @@ export function createAuthService({
       }
 
       const refreshToken = generateRefreshToken();
+      const userAgent = clip(context.user_agent, 255);
+      const ip = clip(context.ip, 45);
 
       await prisma.user.update({
         where: { id: user.id },
         data: { failed_attempts: 0, locked_until: null, last_seen_at: at },
       });
+
+      // A new sign-in from the same browser/device replaces the old one. Without this, every sign-in left another
+      // active family behind until its refresh expiry, which made one device appear as many sessions.
+      if (userAgent !== null || ip !== null) {
+        await prisma.refreshToken.updateMany({
+          where: {
+            user_id: user.id,
+            revoked_at: null,
+            ...(userAgent === null ? {} : { user_agent: userAgent }),
+            ...(ip === null ? {} : { ip }),
+          },
+          data: { revoked_at: at },
+        });
+      }
 
       await prisma.refreshToken.create({
         data: {
@@ -355,8 +371,8 @@ export function createAuthService({
           token_hash: hashRefreshToken(refreshToken),
           family_id: generateFamilyId(),
           expires_at: addDays(at, settings.refreshTtlDays),
-          user_agent: clip(context.user_agent, 255),
-          ip: clip(context.ip, 45),
+          user_agent: userAgent,
+          ip,
         },
       });
 

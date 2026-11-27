@@ -32,9 +32,12 @@ export function createCasefileTransferService(prisma: PrismaClient): CasefileTra
           deleted_at: null,
           ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
         },
-        select: { id: true, branch_id: true, row_version: true },
+        select: { id: true, phase: true, branch_id: true, row_version: true },
       });
       if (!casefile) throw AppError.notFound('Casefile not found');
+      if (casefile.phase === 'CLOSED' || casefile.phase === 'CANCELLED') {
+        throw AppError.businessRule('A closed or cancelled casefile cannot be transferred.');
+      }
       if (casefile.row_version !== input.expected_version) throw AppError.staleVersion();
 
       const current = await prisma.casefileAssignment.findFirst({

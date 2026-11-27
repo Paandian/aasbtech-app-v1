@@ -10,6 +10,8 @@ export const DocumentSectionCodeSchema = z.enum(DOCUMENT_SECTION_CODES);
 export const DocumentUploadRequestSchema = z.strictObject({
   section_code: DocumentSectionCodeSchema,
   document_type_id: IdSchema.optional(),
+  /** Optional free-text note carried from V3's Document Remark field. */
+  remark: z.string().trim().max(255).optional(),
 });
 export type DocumentUploadRequest = z.infer<typeof DocumentUploadRequestSchema>;
 
@@ -24,6 +26,7 @@ export const DocumentSchema = z.object({
   mime_type: z.string().nullable(),
   size_bytes: z.number().int().nonnegative().nullable(),
   sha256: z.string().length(64).nullable(),
+  remark: z.string().nullable(),
   uploaded_by: IdSchema.nullable(),
   uploaded_at: IsoDateTimeSchema,
   /**

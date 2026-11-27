@@ -268,13 +268,15 @@ describe('admin routes', () => {
 
   it('lists users for an account manager', async () => {
     const users = makeUsers();
-    const response = await request(appWith(superAdmin, users)).get('/admin/users?role=adjuster&active=true');
+    const response = await request(appWith(superAdmin, users)).get(
+      '/admin/users?role=adjuster&active=true&branch_id=2&department_id=3',
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.data[0]).toMatchObject({ id: 9, username: 'aa_new' });
     expect(users.list).toHaveBeenCalledWith(
       expect.objectContaining({ user_id: 1n }),
-      expect.objectContaining({ role: 'adjuster', active: 'true' }),
+      expect.objectContaining({ role: 'adjuster', active: 'true', branch_id: 2, department_id: 3 }),
     );
   });
 

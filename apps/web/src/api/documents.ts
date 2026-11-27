@@ -10,6 +10,7 @@ export async function listDocuments(casefileId: number): Promise<Document[]> {
 export type UploadDocumentInput = {
   section_code: DocumentSectionCode;
   document_type_id: number | null;
+  remark: string | null;
   file: File;
 };
 
@@ -17,6 +18,7 @@ export async function uploadDocument(casefileId: number, input: UploadDocumentIn
   const form = new FormData();
   form.set('section_code', input.section_code);
   if (input.document_type_id !== null) form.set('document_type_id', String(input.document_type_id));
+  if (input.remark) form.set('remark', input.remark);
   form.set('file', input.file);
 
   const body = await apiFetchForm<{ data: Document }>(`/casefiles/${String(casefileId)}/documents`, form);

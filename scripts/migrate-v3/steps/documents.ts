@@ -45,11 +45,11 @@ export async function loadDocuments(connection: EtlConnection, config: EtlConfig
   await connection.query(
     `INSERT INTO ${target('document')} (
        id, tenant_id, casefile_id, section_code, document_type_id, original_name, storage_key,
-       mime_type, size_bytes, sha256, uploaded_by, uploaded_at, deleted_at
+       mime_type, size_bytes, sha256, remark, uploaded_by, uploaded_at, deleted_at
      )
      SELECT d.id, ?, d.caseId, CASE d.docStageId ${sectionCases()} ELSE 'INITIAL' END,
             CASE TRIM(d.Type) ${typeCases} ELSE ${String(unknownTypeId)} END,
-            d.name, d.name, ${mimeCase('d.name')}, NULL, NULL,
+            d.name, d.name, ${mimeCase('d.name')}, NULL, NULL, NULLIF(TRIM(d.Remark), ''),
             CASE WHEN d.createdBy IS NULL OR d.createdBy = 0 THEN NULL ELSE d.createdBy END,
             CONVERT_TZ(d.createdAt, ${tz}, '+00:00'), NULL
      FROM ${source('documents')} d

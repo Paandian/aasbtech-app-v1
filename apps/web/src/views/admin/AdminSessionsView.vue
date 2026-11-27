@@ -98,7 +98,7 @@ async function confirmRevoke(): Promise<void> {
     <AdminPanel
       v-else
       title="Sessions"
-      subtitle="One row per refresh-token family. Revoke a device that is no longer trusted."
+      subtitle="One row per user, device and address. Revoke a device that is no longer trusted."
       icon="monitor"
       tone="slate"
       flush

@@ -145,6 +145,7 @@ const canDelete = computed(() => auth.hasPermission('document.delete'));
 
 const uploadSection = ref<DocumentSectionCode | null>(null);
 const uploadTypeId = ref<number | ''>('');
+const uploadRemark = ref('');
 const uploadFile = ref<File | null>(null);
 const uploading = ref(false);
 const uploadError = ref<string | null>(null);
@@ -166,6 +167,7 @@ function sectionTitle(section: DocumentSectionCode): string {
 function openUpload(section: DocumentSectionCode): void {
   uploadSection.value = section;
   uploadTypeId.value = '';
+  uploadRemark.value = '';
   uploadFile.value = null;
   uploadError.value = null;
 }
@@ -206,12 +208,14 @@ async function submitUpload(): Promise<void> {
     await uploadDocument(id.value, {
       section_code: section,
       document_type_id: uploadTypeId.value === '' ? null : Number(uploadTypeId.value),
+      remark: uploadRemark.value.trim() || null,
       file,
     });
     await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'documents'] });
     await queryClient.invalidateQueries({ queryKey: ['casefile', id.value] });
     uploadSection.value = null;
     uploadFile.value = null;
+    uploadRemark.value = '';
     toast.push('Document uploaded.', 'success');
   } catch (error) {
     uploadError.value = error instanceof ApiError || error instanceof Error ? error.message : 'Upload failed.';
@@ -540,7 +544,14 @@ const { data: transferAssignees, isPending: transferAssigneesPending } = useQuer
 });
 
 function canTransferAssignment(assignment: CasefileAssignment): boolean {
-  return canTransfer.value && assignment.ended_at === null && ['ADJUSTER', 'CLERK'].includes(assignment.role_type);
+  const phase = detail.value?.phase;
+  return (
+    canTransfer.value &&
+    phase !== 'CLOSED' &&
+    phase !== 'CANCELLED' &&
+    assignment.ended_at === null &&
+    ['ADJUSTER', 'CLERK'].includes(assignment.role_type)
+  );
 }
 
 function openTransfer(assignment: CasefileAssignment): void {
@@ -635,10 +646,10 @@ const claimAllZero = computed(() => CLAIM_FIELDS.every((field) => Number(claim[f
 const needsAssignee = computed(() => chosen.value?.requires_assignee === true && chosen.value.assigns_role !== null);
 const needsBranch = computed(() => chosen.value?.action === 'ASSIGN_BRANCH');
 
-/** Adjusters and clerks are branch people; editors and managers are not branch-scoped in V3. */
+/** Adjusters, clerks and editors inherit the file branch: branch managers may act as editors. */
 const pickerBranchId = computed(() => {
   const role = chosen.value?.assigns_role;
-  return role === 'ADJUSTER' || role === 'CLERK' ? (detail.value?.branch_id ?? null) : null;
+  return role === 'ADJUSTER' || role === 'CLERK' || role === 'EDITOR' ? (detail.value?.branch_id ?? null) : null;
 });
 
 const { data: assignees } = useQuery({
@@ -1297,6 +1308,7 @@ async function submitAction(): Promise<void> {
                       <span>·</span>
                       <span>{{ formatBusinessDate(file.uploaded_at.slice(0, 10)) }}</span>
                     </span>
+                    <span v-if="file.remark" class="doc-remark">{{ file.remark }}</span>
                     <span v-if="fileError?.id === file.id" class="doc-error">{{ fileError.message }}</span>
                   </span>
                   <span class="doc-actions">
@@ -1637,6 +1649,17 @@ async function submitAction(): Promise<void> {
               @change="onUploadFile"
             />
           </span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Document remark</span>
+          <input
+            v-model="uploadRemark"
+            class="input"
+            type="text"
+            maxlength="255"
+            placeholder="Optional note for this document"
+          />
         </label>
 
         <p v-if="uploadFile" class="dialog-hint">{{ uploadFile.name }} · {{ formatBytes(uploadFile.size) }}</p>
@@ -2550,6 +2573,14 @@ async function submitAction(): Promise<void> {
   gap: 4px;
   color: var(--color-ash-gray);
   font-size: 11px;
+}
+
+.doc-remark {
+  display: block;
+  margin-top: 1px;
+  color: var(--color-graphite);
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .doc-actions {

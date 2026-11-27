@@ -230,7 +230,14 @@ function makeFake(
           where,
           data,
         }: {
-          where: { family_id?: string | { not: string }; revoked_at?: Date | null; id?: bigint; user_id?: bigint };
+          where: {
+            family_id?: string | { not: string };
+            revoked_at?: Date | null;
+            id?: bigint;
+            user_id?: bigint;
+            user_agent?: string;
+            ip?: string;
+          };
           data: Partial<FakeToken>;
         }) => {
           let count = 0;
@@ -239,6 +246,8 @@ function makeFake(
             if (where.revoked_at === null && row.revoked_at !== null) continue;
             if (where.id !== undefined && row.id !== where.id) continue;
             if (where.user_id !== undefined && row.user_id !== where.user_id) continue;
+            if (where.user_agent !== undefined && row.user_agent !== where.user_agent) continue;
+            if (where.ip !== undefined && row.ip !== where.ip) continue;
             Object.assign(row, data);
             count += 1;
           }
@@ -399,6 +408,27 @@ describe('sign in', () => {
       service.signIn({ email: 'manager@aasb.local', password: 'correct-password', tenant_slug: 'ghost' }, context),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 403 });
     expect(tokens).toHaveLength(0);
+  });
+
+  it('replaces the previous family for the same browser and address', async () => {
+    const user = await makeUser();
+    const oldFamily = makeToken(user.id, 'old-family', {
+      family_id: 'old-family',
+      user_agent: context.user_agent ?? null,
+      ip: context.ip ?? null,
+    });
+    const otherDevice = makeToken(user.id, 'other-device', {
+      family_id: 'other-device',
+      user_agent: 'another-device',
+      ip: context.ip ?? null,
+    });
+    const { service, tokens } = serviceFor(user, [oldFamily, otherDevice]);
+
+    await service.signIn({ email: 'manager@aasb.local', password: 'correct-password' }, context);
+
+    expect(oldFamily.revoked_at).toEqual(NOW);
+    expect(otherDevice.revoked_at).toBeNull();
+    expect(tokens).toHaveLength(3);
   });
 
   it('answers an unknown email like a wrong password', async () => {

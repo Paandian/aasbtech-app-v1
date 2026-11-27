@@ -32,6 +32,7 @@ const documentRow: Document = {
   mime_type: 'application/pdf',
   size_bytes: 2048,
   sha256: 'a'.repeat(64),
+  remark: null,
   uploaded_by: 5,
   uploaded_at: '2026-01-02T03:04:05.000Z',
   has_file: true,
@@ -108,6 +109,7 @@ describe('POST /casefiles/:id/documents', () => {
       .post('/casefiles/12345/documents')
       .field('section_code', 'INITIAL')
       .field('document_type_id', '3')
+      .field('remark', '  Initial report from the adjuster  ')
       .attach('file', Buffer.from('abc'), { filename: 'report.pdf', contentType: 'application/pdf' });
 
     expect(response.status).toBe(201);
@@ -120,6 +122,7 @@ describe('POST /casefiles/:id/documents', () => {
         original_name: 'report.pdf',
         size_bytes: 3,
         sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+        remark: 'Initial report from the adjuster',
         storage_key: expect.stringMatching(/^12345\/[0-9a-f]{64}$/),
       }),
     );

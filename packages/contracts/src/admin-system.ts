@@ -213,7 +213,9 @@ export type AdminOutboxRetryResult = z.infer<typeof AdminOutboxRetryResultSchema
 /* Active sessions ---------------------------------------------------------------------------------------------- */
 
 export const AdminSessionRowSchema = z.object({
-  family_id: z.string(),
+  /** Every live refresh-token family for this user/device/address. One admin row = one device, not one sign-in. */
+  family_ids: z.array(z.string()).min(1),
+  families: z.number().int().positive(),
   user_id: IdSchema,
   username: z.string(),
   full_name: z.string(),

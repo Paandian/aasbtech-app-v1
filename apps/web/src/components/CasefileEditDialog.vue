@@ -2,18 +2,21 @@
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 
-import type { CasefileDetail } from '@aasb/contracts';
+import type { CasefileAssignFields, CasefileDetail } from '@aasb/contracts';
 
 import { updateCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { getMasterReference } from '../api/reference';
+import { applyTransition } from '../api/transitions';
 import AppDialog from './AppDialog.vue';
 
 /**
  * The V3 "Edit casefile" field set, in V3's order: department, classification, branch, insurer, handler, reference,
  * dates, vehicle, place of loss, insured, comment. Saves fields only — the stage never changes here.
  */
-const props = defineProps<{ casefile: CasefileDetail }>();
+const props = withDefaults(defineProps<{ casefile: CasefileDetail; assignBranch?: boolean }>(), {
+  assignBranch: false,
+});
 const emit = defineEmits<{ close: []; saved: [] }>();
 
 const {
@@ -40,6 +43,7 @@ const vehicleNo = ref(text(props.casefile.vehicle_no));
 const dateOfLoss = ref(text(props.casefile.date_of_loss));
 const stateId = ref<number | ''>(id(props.casefile.state?.id));
 const districtId = ref<number | ''>(id(props.casefile.district?.id));
+const placeOfLoss = ref(text(props.casefile.place_of_loss));
 const insuredName = ref(text(props.casefile.insured_name));
 const insurerComment = ref(text(props.casefile.insurer_comment));
 
@@ -81,6 +85,7 @@ function buildPatch(): Record<string, unknown> {
   compareText('received_at', receivedAt.value, props.casefile.received_at);
   compareText('vehicle_no', vehicleNo.value, props.casefile.vehicle_no);
   compareText('date_of_loss', dateOfLoss.value, props.casefile.date_of_loss);
+  compareText('place_of_loss', placeOfLoss.value, props.casefile.place_of_loss);
   compareText('insured_name', insuredName.value, props.casefile.insured_name);
   compareText('insurer_comment', insurerComment.value, props.casefile.insurer_comment);
 
@@ -90,7 +95,67 @@ function buildPatch(): Record<string, unknown> {
 const saving = ref(false);
 const error = ref<string | null>(null);
 
+async function saveAssign(): Promise<void> {
+  if (branchId.value === '') {
+    error.value = 'Choose the branch that will receive the file.';
+    return;
+  }
+  if (departmentId.value === '' || insurerId.value === '') {
+    error.value = 'The department and insurer are required.';
+    return;
+  }
+  if (claimNo.value.trim() === '' || receivedAt.value === '' || dateOfLoss.value === '') {
+    error.value = 'The claim number, date of assignment and date of loss are required.';
+    return;
+  }
+  if (insurerComment.value.trim() === '') {
+    error.value = "Enter the insurer's comment.";
+    return;
+  }
+
+  const fields: CasefileAssignFields = {
+    department_id: Number(departmentId.value),
+    insurer_id: Number(insurerId.value),
+    claim_no: claimNo.value.trim(),
+    date_of_assignment: receivedAt.value,
+    date_of_loss: dateOfLoss.value,
+    insurer_comment: insurerComment.value.trim(),
+    file_classification_id: classificationId.value === '' ? null : Number(classificationId.value),
+    handler_id: handlerId.value === '' ? null : Number(handlerId.value),
+    state_id: stateId.value === '' ? null : Number(stateId.value),
+    ...(vehicleNo.value.trim() === '' ? {} : { vehicle_no: vehicleNo.value.trim() }),
+    ...(placeOfLoss.value.trim() === '' ? {} : { place_of_loss: placeOfLoss.value.trim() }),
+    ...(insuredName.value.trim() === '' ? {} : { insured_name: insuredName.value.trim() }),
+  };
+
+  saving.value = true;
+  error.value = null;
+  try {
+    await applyTransition(
+      props.casefile.id,
+      {
+        action: 'ASSIGN_BRANCH',
+        branch_id: Number(branchId.value),
+        casefile: fields,
+        expected_version: props.casefile.row_version,
+      },
+      crypto.randomUUID(),
+    );
+    emit('saved');
+  } catch (caught) {
+    error.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not assign the branch.';
+  } finally {
+    saving.value = false;
+  }
+}
+
 async function save(): Promise<void> {
+  if (props.assignBranch) {
+    await saveAssign();
+    return;
+  }
+
   const patch = buildPatch();
   if (Object.keys(patch).length === 0) {
     error.value = 'Nothing has changed.';
@@ -126,7 +191,16 @@ function onStateChange(): void {
 </script>
 
 <template>
-  <AppDialog title="Edit casefile" tone="warning" wide @close="emit('close')">
+  <AppDialog
+    :title="assignBranch ? 'Assign to branch' : 'Edit casefile'"
+    :tone="assignBranch ? 'info' : 'warning'"
+    wide
+    @close="emit('close')"
+  >
+    <p v-if="assignBranch" class="note">
+      Review the file, choose the receiving branch, and send it. The branch manager or clerk will accept it and assign
+      an adjuster from that branch.
+    </p>
     <p v-if="masterPending" class="note">Loading reference data…</p>
     <p v-else-if="masterFailed" class="note error">Could not load branches and insurers. Try again.</p>
 
@@ -149,13 +223,14 @@ function onStateChange(): void {
       </label>
 
       <label class="field">
-        <span class="field-label">Branch</span>
+        <span class="field-label">Branch{{ assignBranch ? ' *' : '' }}</span>
         <select v-model="branchId" class="input">
           <option value="">—</option>
           <option v-for="row in master?.branches ?? []" :key="row.id" :value="row.id">
             {{ row.code }} — {{ row.name }}
           </option>
         </select>
+        <span v-if="assignBranch" class="field-hint">The branch must be chosen before the file can be sent.</span>
       </label>
 
       <label class="field">
@@ -203,13 +278,18 @@ function onStateChange(): void {
         </select>
       </label>
 
-      <label class="field">
+      <label v-if="!assignBranch" class="field">
         <span class="field-label">Area of loss</span>
         <select v-model="districtId" class="input" :disabled="stateId === ''">
           <option value="">—</option>
           <option v-for="row in districts" :key="row.id" :value="row.id">{{ row.name }}</option>
         </select>
         <span v-if="stateId === ''" class="field-hint">Choose a state first</span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Place of loss</span>
+        <input v-model="placeOfLoss" class="input" type="text" autocomplete="off" />
       </label>
 
       <label class="field">
@@ -228,7 +308,7 @@ function onStateChange(): void {
     <template #footer>
       <button class="btn btn-secondary btn-sm" type="button" :disabled="saving" @click="emit('close')">Cancel</button>
       <button class="btn btn-primary btn-sm" type="button" :disabled="saving || masterPending" @click="save">
-        {{ saving ? 'Saving…' : 'Save' }}
+        {{ saving ? 'Saving…' : assignBranch ? 'Send to branch' : 'Save' }}
       </button>
     </template>
   </AppDialog>

@@ -14,7 +14,7 @@ import AppDialog from './AppDialog.vue';
  * insurer, claim number, date of assignment, date of loss and the insurer's comment. Branch and classification stay
  * optional; a branch-scoped creator must still choose one of their branches, which the API enforces.
  */
-const emit = defineEmits<{ close: []; created: [result: CasefileCreateResult] }>();
+const emit = defineEmits<{ close: []; created: [result: CasefileCreateResult, openAfterSave: boolean] }>();
 
 const {
   data: master,
@@ -62,6 +62,7 @@ function onInsurerChange(): void {
 
 const saving = ref(false);
 const error = ref<string | null>(null);
+const openAfterSave = ref(false);
 
 function validate(): string | null {
   if (departmentId.value === '') return 'Choose a department.';
@@ -100,7 +101,7 @@ async function submit(): Promise<void> {
   };
 
   try {
-    emit('created', await createCasefile(input));
+    emit('created', await createCasefile(input), openAfterSave.value);
   } catch (caught) {
     error.value =
       caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not register the casefile.';
@@ -205,6 +206,11 @@ async function submit(): Promise<void> {
       </label>
     </div>
 
+    <label class="post-save">
+      <input v-model="openAfterSave" type="checkbox" />
+      <span>Open the casefile after saving</span>
+    </label>
+
     <p v-if="error" class="note error" role="alert">{{ error }}</p>
 
     <template #footer>
@@ -238,6 +244,19 @@ async function submit(): Promise<void> {
   margin: 0;
   color: var(--color-graphite);
   font-size: var(--text-ui);
+}
+
+.post-save {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  cursor: pointer;
+}
+
+.post-save input {
+  accent-color: var(--color-primary);
 }
 
 .error {

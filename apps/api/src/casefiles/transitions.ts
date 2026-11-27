@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
+import { resolveCasefileFields } from './fields.js';
 import { decideTransition, kualaLumpurDate } from './transition-rules.js';
 import { ASSIGNMENT_ROLE_BY_ACTION } from './transition-rules.js';
 
@@ -76,7 +77,9 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           to_state: row.to_state as AvailableTransition['to_state'],
           requires_comment: row.requires_comment,
           requires_assignee_role: row.requires_assignee_role,
-          requires_assignee: row.action_code.startsWith('ASSIGN_') || row.action_code === 'BRANCH_ACCEPT',
+          requires_assignee:
+            row.action_code !== 'ASSIGN_BRANCH' &&
+            (row.action_code.startsWith('ASSIGN_') || row.action_code === 'BRANCH_ACCEPT'),
           assigns_role: ASSIGNMENT_ROLE_BY_ACTION[row.action_code as AvailableTransition['action']] ?? null,
         }));
     },
@@ -95,6 +98,18 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
         }
         return stored.response as TransitionResponse;
       }
+
+      // ASSIGN_BRANCH carries the record HQ is sending to the branch. Resolve it before the transaction so an invalid
+      // department/insurer/classification/handler fails without writing anything.
+      const assignFields =
+        request.action === 'ASSIGN_BRANCH' && request.casefile
+          ? await resolveCasefileFields(
+              prisma,
+              auth,
+              { ...request.casefile, branch_id: request.branch_id ?? null },
+              { enforceBranchScope: false },
+            )
+          : null;
 
       return prisma.$transaction(async (tx) => {
         const casefile = await tx.casefile.findFirst({
@@ -133,6 +148,15 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
         const decision = decideTransition({ auth, casefile, request, transition, liveAssignments });
         if (!decision.ok) throw new AppError(decision.error, decision.message);
 
+        // A branch-scoped caller may only accept the file into its own branch.
+        if (
+          request.action === 'BRANCH_ACCEPT' &&
+          auth.branch_ids.length > 0 &&
+          (casefile.branch_id === null || !auth.branch_ids.includes(casefile.branch_id))
+        ) {
+          throw AppError.forbidden('Only a member of the file branch can accept it');
+        }
+
         if (decision.assign) {
           const assignee = await tx.user.findFirst({
             where: {
@@ -144,6 +168,18 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             select: { id: true },
           });
           if (!assignee) throw new AppError('BUSINESS_RULE_VIOLATION', 'That user is not active.');
+
+          // The adjuster chosen at branch acceptance must belong to the file's branch; the picker already filters,
+          // but the API is the boundary.
+          if (request.action === 'BRANCH_ACCEPT' && casefile.branch_id !== null) {
+            const membership = await tx.userBranch.findFirst({
+              where: { user_id: decision.assign.user_id, branch_id: casefile.branch_id },
+              select: { user_id: true },
+            });
+            if (!membership) {
+              throw new AppError('BUSINESS_RULE_VIOLATION', 'The adjuster must belong to the file branch.');
+            }
+          }
         }
 
         const now = new Date();
@@ -155,7 +191,9 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           row_version: { increment: 1 },
         };
 
-        if (request.action === 'ASSIGN_BRANCH' && request.branch_id) {
+        if (assignFields) {
+          Object.assign(updates, assignFields.data);
+        } else if (request.action === 'ASSIGN_BRANCH' && request.branch_id) {
           updates.branch_id = BigInt(request.branch_id);
         }
         if (request.action === 'INVOICE' && request.invoice) {
@@ -261,6 +299,8 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             source: 'API',
             payload: {
               action: request.action,
+              ...(request.branch_id ? { branch_id: request.branch_id } : {}),
+              ...(assignFields ? { fields: Object.keys(assignFields.data) } : {}),
               ...(request.comment ? { comment: request.comment } : {}),
               ...(request.claim ? { claim: request.claim } : {}),
               ...(previousClaim ? { previous_claim: previousClaim } : {}),

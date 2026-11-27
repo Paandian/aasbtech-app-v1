@@ -64,9 +64,9 @@ async function confirmRevoke(): Promise<void> {
   revokeBusy.value = true;
   revokeError.value = '';
   try {
-    await revokeAdminSession(row.family_id);
+    await Promise.all(row.family_ids.map((familyId) => revokeAdminSession(familyId)));
     revoking.value = null;
-    banner.value = `Session for ${row.username} revoked. Their next refresh will require sign-in.`;
+    banner.value = `${row.families === 1 ? 'Session' : `${String(row.families)} sessions`} for ${row.username} revoked. Their next refresh will require sign-in.`;
     await queryClient.invalidateQueries({ queryKey: ['admin', 'sessions'] });
   } catch (value) {
     revokeError.value = value instanceof Error ? value.message : 'Could not revoke the session.';
@@ -127,14 +127,15 @@ async function confirmRevoke(): Promise<void> {
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table sessions-table">
           <colgroup>
-            <col style="width: 18%" />
-            <col style="width: 24%" />
-            <col style="width: 9%" />
+            <col style="width: 17%" />
+            <col style="width: 22%" />
+            <col style="width: 8%" />
             <col style="width: 11%" />
             <col style="width: 11%" />
             <col style="width: 11%" />
-            <col style="width: 6%" />
-            <col style="width: 10%" />
+            <col style="width: 8%" />
+            <col style="width: 5%" />
+            <col style="width: 7%" />
           </colgroup>
           <thead>
             <tr>
@@ -144,26 +145,27 @@ async function confirmRevoke(): Promise<void> {
               <th scope="col">Started</th>
               <th scope="col">Expires</th>
               <th scope="col">Last seen</th>
+              <th scope="col">Sessions</th>
               <th scope="col">MFA</th>
               <th scope="col"></th>
             </tr>
           </thead>
           <tbody v-if="isPending">
             <tr v-for="index in 5" :key="index" aria-hidden="true">
-              <td colspan="8"><span class="admin-skeleton" style="width: 70%"></span></td>
+              <td colspan="9"><span class="admin-skeleton" style="width: 70%"></span></td>
             </tr>
           </tbody>
           <tbody v-else-if="rows.length === 0">
             <tr>
-              <td colspan="8" class="admin-empty">No active sessions match this search.</td>
+              <td colspan="9" class="admin-empty">No active sessions match this search.</td>
             </tr>
           </tbody>
           <tbody v-else>
-            <tr v-for="row in rows" :key="row.family_id">
+            <tr v-for="row in rows" :key="row.family_ids.join('-')">
               <td data-label="User">
                 <div class="cell-strong">{{ row.username }}</div>
                 <div class="cell-sub">
-                  {{ row.full_name }}<template v-if="row.email"> · {{ row.email }}</template>
+                  {{ row.full_name }}<template v-if="row.email"> - {{ row.email }}</template>
                 </div>
               </td>
               <td data-label="Device" class="session-agent">{{ row.user_agent ?? 'Unknown device' }}</td>
@@ -173,9 +175,14 @@ async function confirmRevoke(): Promise<void> {
               <td data-label="Started">{{ formatTimestamp(row.created_at) }}</td>
               <td data-label="Expires">{{ formatTimestamp(row.expires_at) }}</td>
               <td data-label="Last seen">{{ row.last_seen_at ? formatTimestamp(row.last_seen_at) : 'Never' }}</td>
+              <td data-label="Sessions">
+                <span class="admin-chip">{{ row.families }}</span>
+              </td>
               <td data-label="MFA">{{ row.mfa_enabled ? 'On' : 'Off' }}</td>
               <td data-label="Action">
-                <button class="btn btn-danger btn-xs" type="button" @click="openRevoke(row)">Revoke</button>
+                <button class="btn btn-danger btn-xs" type="button" @click="openRevoke(row)">
+                  {{ row.families > 1 ? 'Revoke all' : 'Revoke' }}
+                </button>
               </td>
             </tr>
           </tbody>
@@ -225,13 +232,16 @@ async function confirmRevoke(): Promise<void> {
 
   <AppDialog
     v-if="revoking"
-    title="Revoke session"
+    :title="revoking.families > 1 ? `Revoke ${String(revoking.families)} sessions` : 'Revoke session'"
     subtitle="The next refresh will require the user to sign in again."
     tone="danger"
     @close="closeRevoke"
   >
     <p>
-      End the session for <strong>{{ revoking.username }}</strong> on
+      End
+      <template v-if="revoking.families > 1">{{ revoking.families }} sessions</template>
+      <template v-else>the session</template>
+      for <strong>{{ revoking.username }}</strong> on
       <strong>{{ revoking.user_agent ?? 'unknown device' }}</strong> from {{ revoking.ip ?? 'an unknown address' }}?
     </p>
     <p class="form-note">
@@ -242,7 +252,13 @@ async function confirmRevoke(): Promise<void> {
     <template #footer>
       <button class="btn btn-secondary" type="button" :disabled="revokeBusy" @click="closeRevoke">Cancel</button>
       <button class="btn btn-danger" type="button" :disabled="revokeBusy" @click="confirmRevoke">
-        {{ revokeBusy ? 'Revoking…' : 'Revoke session' }}
+        {{
+          revokeBusy
+            ? 'Revoking.'
+            : revoking.families > 1
+              ? `Revoke ${String(revoking.families)} sessions`
+              : 'Revoke session'
+        }}
       </button>
     </template>
   </AppDialog>

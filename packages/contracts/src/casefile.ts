@@ -204,6 +204,13 @@ export const CasefileCreateSchema = z.strictObject({
 });
 export type CasefileCreate = z.infer<typeof CasefileCreateSchema>;
 
+/**
+ * The editable record HQ sends with `ASSIGN_BRANCH`. It is the create field set without the destination branch, which
+ * travels as `branch_id` on the transition itself.
+ */
+export const CasefileAssignFieldsSchema = CasefileCreateSchema.omit({ branch_id: true });
+export type CasefileAssignFields = z.infer<typeof CasefileAssignFieldsSchema>;
+
 export const CasefileCreateResultSchema = z.object({
   id: IdSchema,
   reference: z.string(),
@@ -279,10 +286,12 @@ export type CasefilePatch = z.infer<typeof CasefilePatchSchema>;
 /** `POST /casefiles/:id/transitions` — the only workflow write. */
 export const TransitionRequestSchema = z.strictObject({
   action: CaseActionCodeSchema,
-  /** Required by the actions that hand the file to a person (branch, adjuster, editor, clerk). */
+  /** Required by the actions that hand the file to a person (adjuster, editor, clerk). */
   assignee_user_id: IdSchema.optional(),
   /** Required by `ASSIGN_BRANCH`: the branch the file moves into. */
   branch_id: IdSchema.optional(),
+  /** `ASSIGN_BRANCH` only: the full record HQ is sending to the branch, applied with the branch change in one write. */
+  casefile: CasefileAssignFieldsSchema.optional(),
   comment: z.string().max(2000).optional(),
   /** Required by `COMPLETE_INVESTIGATION`: the eight amounts V3 captures before editing starts. */
   claim: TransitionClaimSchema.optional(),

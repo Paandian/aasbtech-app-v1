@@ -64,9 +64,14 @@ test('a super admin registers a new casefile from the queue', async ({ page }) =
   await dialog.getByLabel("Insurer's comment *").fill('Registered by the committed Playwright flow.');
   await dialog.getByRole('button', { name: 'Register casefile' }).click();
 
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('created', { timeout: 20_000 });
+  await toast.getByRole('link', { name: 'Open' }).click();
+
   await expect(page).toHaveURL(/\/casefiles\/\d+/, { timeout: 20_000 });
   await expect(page.getByText('File registered')).toBeVisible();
   await expect(page.getByText('E2E Created File · WXY 1234')).toBeVisible();
+  await expect(page.locator('.breadcrumb')).toContainText('E2E Created File');
 
   await signOut(page);
 });

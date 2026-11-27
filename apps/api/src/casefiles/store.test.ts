@@ -162,12 +162,9 @@ describe('buildOrderBy', () => {
     expect(buildOrderBy('updated')).toEqual({ updated_at: 'asc' });
   });
 
-  it('builds the reference sort from its stored parts', () => {
-    expect(buildOrderBy('reference')).toEqual([
-      { department: { name: 'asc' } },
-      { file_classification: { code: 'asc' } },
-      { id: 'asc' },
-    ]);
+  it('sorts the reference by its numeric id, not the department prefix', () => {
+    expect(buildOrderBy('reference')).toEqual([{ id: 'asc' }]);
+    expect(buildOrderBy('-reference')).toEqual([{ id: 'desc' }]);
   });
 
   it('leaves the computed stage and adjuster keys to the store', () => {

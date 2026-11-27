@@ -24,7 +24,8 @@ export type AdminSessionsService = {
 };
 
 type SessionRow = {
-  family_id: string;
+  family_ids: string;
+  families: number | bigint;
   user_id: bigint;
   username: string;
   full_name: string;
@@ -47,7 +48,7 @@ export function createAdminSessionsService(prisma: PrismaClient, logger: Logger)
 
       const [countRows, rows] = await Promise.all([
         prisma.$queryRaw<Array<{ total: bigint | number }>>`
-          SELECT COUNT(DISTINCT rt.family_id) AS total
+          SELECT COUNT(DISTINCT CONCAT(rt.user_id, '|', COALESCE(rt.user_agent, ''), '|', COALESCE(rt.ip, ''))) AS total
           FROM refresh_token rt
           JOIN \`user\` u ON u.id = rt.user_id
           WHERE rt.revoked_at IS NULL
@@ -56,14 +57,20 @@ export function createAdminSessionsService(prisma: PrismaClient, logger: Logger)
             AND u.deleted_at IS NULL
             AND (${pattern} IS NULL OR u.username LIKE ${pattern} OR u.full_name LIKE ${pattern})
         `,
+        /**
+         * One row per user + device + address. A repeated sign-in creates a new refresh-token family with the same
+         * signature; grouping makes that visible as "2 sessions" instead of two indistinguishable rows. Revoking the
+         * row revokes every family in it.
+         */
         prisma.$queryRaw<SessionRow[]>`
-          SELECT rt.family_id,
-                 rt.user_id,
+          SELECT rt.user_id,
                  u.username,
                  u.full_name,
                  u.email,
                  MAX(rt.user_agent) AS user_agent,
                  MAX(rt.ip) AS ip,
+                 COUNT(DISTINCT rt.family_id) AS families,
+                 GROUP_CONCAT(DISTINCT rt.family_id ORDER BY rt.family_id SEPARATOR ',') AS family_ids,
                  MIN(rt.created_at) AS created_at,
                  MAX(rt.expires_at) AS expires_at,
                  u.last_seen_at,
@@ -75,15 +82,16 @@ export function createAdminSessionsService(prisma: PrismaClient, logger: Logger)
             AND u.tenant_id = ${auth.tenant_id}
             AND u.deleted_at IS NULL
             AND (${pattern} IS NULL OR u.username LIKE ${pattern} OR u.full_name LIKE ${pattern})
-          GROUP BY rt.family_id, rt.user_id, u.username, u.full_name, u.email, u.last_seen_at, u.mfa_enabled
-          ORDER BY created_at DESC
+          GROUP BY rt.user_id, u.username, u.full_name, u.email, rt.user_agent, rt.ip, u.last_seen_at, u.mfa_enabled
+          ORDER BY MIN(rt.created_at) DESC
           LIMIT ${query.page_size} OFFSET ${skip}
         `,
       ]);
 
       const total = Number(countRows[0]?.total ?? 0);
       const data: AdminSessionRow[] = rows.map((row) => ({
-        family_id: row.family_id,
+        family_ids: row.family_ids.split(',').filter((id) => id.length > 0),
+        families: Number(row.families),
         user_id: Number(row.user_id),
         username: row.username,
         full_name: row.full_name,

@@ -28,6 +28,7 @@ import StagePill from '../components/StagePill.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { actionLabel } from '../lib/actions';
 import { useAuthStore } from '../stores/auth';
+import { useToastStore } from '../stores/toast';
 import { formatBusinessDate, formatBytes, formatMoment, formatMoney, formatTimestamp, stageLabel } from '../lib/format';
 
 const route = useRoute();
@@ -47,6 +48,8 @@ const {
   queryKey: computed(() => ['casefile', id.value]),
   queryFn: () => getCasefile(id.value),
   enabled: computed(() => Number.isSafeInteger(id.value) && id.value > 0),
+  // A file outside the caller's branch is a clean 404, not a transient failure; do not retry it into a long spinner.
+  retry: (failureCount, failure) => !(failure instanceof ApiError && failure.status === 404) && failureCount < 2,
 });
 
 const errorMessage = computed(() => {
@@ -271,6 +274,13 @@ const assignments = computed(() =>
   }),
 );
 
+/** The full reference already sits in the page head; the breadcrumb uses a relative label instead of repeating it. */
+const breadcrumbLabel = computed(() => {
+  const record = detail.value;
+  if (!record) return 'Casefile';
+  return record.insured_name?.trim() || `File ${record.id}`;
+});
+
 const documentCount = computed(() =>
   Object.values(detail.value?.document_counts ?? {}).reduce((total, count) => total + count, 0),
 );
@@ -390,7 +400,9 @@ const additionalFacts = computed(() => {
 
 const queryClient = useQueryClient();
 const auth = useAuthStore();
+const toast = useToastStore();
 const editing = ref(false);
+const assigning = ref(false);
 const headMenu = ref<HTMLDetailsElement | null>(null);
 
 useDismissableDetails(headMenu);
@@ -468,10 +480,30 @@ const canEdit = computed(() => {
   );
 });
 
+/** The hash link was a no-op when the URL already carried `#documents`; the button always opens and scrolls. */
+function openDocuments(): void {
+  const target = document.getElementById('documents');
+  if (!target) return;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 async function onEdited(): Promise<void> {
   const record = detail.value;
   editing.value = false;
   if (record) await queryClient.invalidateQueries({ queryKey: ['casefile', record.id] });
+}
+
+async function onAssigned(): Promise<void> {
+  const record = detail.value;
+  assigning.value = false;
+  if (!record) return;
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['casefile', record.id] }),
+    queryClient.invalidateQueries({ queryKey: ['casefile', record.id, 'transitions'] }),
+    queryClient.invalidateQueries({ queryKey: ['casefiles'] }),
+  ]);
+  toast.push(`Casefile sent to ${detail.value?.branch?.name ?? 'the branch'}.`, 'success');
 }
 
 const { data: transitions } = useQuery({
@@ -562,6 +594,12 @@ const canSubmit = computed(() => {
 });
 
 function openAction(action: AvailableTransition): void {
+  // Branch assignment is a record handoff, not a person assignment: use the full edit dialog.
+  if (action.action === 'ASSIGN_BRANCH') {
+    assigning.value = true;
+    return;
+  }
+
   chosen.value = action;
   comment.value = '';
   assigneeId.value = '';
@@ -649,7 +687,7 @@ async function submitAction(): Promise<void> {
   <AppShell>
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink><span class="sep">/</span
-      ><span class="mono">{{ detail?.reference ?? '…' }}</span>
+      ><span>{{ breadcrumbLabel }}</span>
     </nav>
 
     <div v-if="isPending" class="state">Loading casefile…</div>
@@ -761,7 +799,7 @@ async function submitAction(): Promise<void> {
             >
           </div>
         </div>
-        <a class="btn btn-secondary btn-sm" href="#documents">Open documents</a>
+        <button class="btn btn-secondary btn-sm" type="button" @click="openDocuments">Open documents</button>
       </section>
 
       <section class="stage-panel" aria-label="Case progression">
@@ -1345,6 +1383,13 @@ async function submitAction(): Promise<void> {
       </section>
 
       <CasefileEditDialog v-if="editing" :casefile="detail" @close="editing = false" @saved="onEdited" />
+      <CasefileEditDialog
+        v-if="assigning && detail"
+        :casefile="detail"
+        assign-branch
+        @close="assigning = false"
+        @saved="onAssigned"
+      />
 
       <AppDialog
         v-if="chosen"
@@ -1535,6 +1580,11 @@ async function submitAction(): Promise<void> {
 </template>
 
 <style scoped>
+/* The sticky header must not cover the documents card after "Open documents". */
+#documents {
+  scroll-margin-top: 84px;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;

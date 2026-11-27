@@ -149,8 +149,8 @@ export function parseSort(sort: string | undefined): { field: string; descending
 }
 
 /**
- * Direct sorts map to a column or a to-one relation. `reference` is the client's composite string: the stored parts
- * that make it are department name, classification code and the numeric id, in that order.
+ * Direct sorts map to a column or a to-one relation. `reference` sorts by the numeric id (the ordinal in the printed
+ * reference); department and classification are separate sort keys.
  *
  * `stage` and `adjuster` are computed values (the legacy stage comes from phase + work_state; the adjuster comes from
  * the active assignment), so the store handles them by sorting ids first.
@@ -182,7 +182,9 @@ export function buildOrderBy(sort: string | undefined): CasefileOrderBy {
     case 'branch':
       return { branch: { name: dir } };
     case 'reference':
-      return [{ department: { name: dir } }, { file_classification: { code: dir } }, { id: dir }];
+      // The reference's meaningful ordinal is the casefile id. Sorting by department first made a newly created file
+      // appear in the middle of the list, which is not what "Reference" means to the queue. Department has its own key.
+      return [{ id: dir }];
     case 'stage':
     case 'adjuster':
       throw new AppError('INVALID_REQUEST', `${field} is sorted by the casefile store`);

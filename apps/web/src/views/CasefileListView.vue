@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
-import { keepPreviousData, useQuery } from '@tanstack/vue-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
@@ -12,11 +12,14 @@ import StagePill from '../components/StagePill.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
+import { useToastStore } from '../stores/toast';
 
 import type { CasefileCreateResult } from '@aasb/contracts';
 
 const auth = useAuthStore();
 const router = useRouter();
+const queryClient = useQueryClient();
+const toast = useToastStore();
 
 const searchInput = ref('');
 const search = ref('');
@@ -40,7 +43,7 @@ type SortKey =
 const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDesc?: boolean }> = [
   { key: 'updated', label: 'Updated', defaultDesc: true },
   { key: 'received', label: 'Received', defaultDesc: true },
-  { key: 'reference', label: 'Reference' },
+  { key: 'reference', label: 'Reference', defaultDesc: true },
   { key: 'department', label: 'Department' },
   { key: 'insured', label: 'Insured' },
   { key: 'vehicle', label: 'Vehicle' },
@@ -188,9 +191,15 @@ function open(id: number): void {
 const canCreate = computed(() => auth.hasPermission('casefile.create'));
 const showCreate = ref(false);
 
-function onCreated(result: CasefileCreateResult): void {
+function onCreated(result: CasefileCreateResult, openAfterSave: boolean): void {
   showCreate.value = false;
-  void router.push({ name: 'casefile', params: { id: result.id } });
+  // Feedback first; the list refresh must not delay or swallow the toast.
+  toast.push(`Casefile ${result.reference} created.`, 'success', {
+    label: 'Open',
+    to: { name: 'casefile', params: { id: result.id } },
+  });
+  void queryClient.invalidateQueries({ queryKey: ['casefiles'] });
+  if (openAfterSave) void router.push({ name: 'casefile', params: { id: result.id } });
 }
 
 const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 10);
@@ -214,15 +223,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           appear in the archive.
         </p>
       </div>
-      <button
-        class="btn btn-primary"
-        type="button"
-        :disabled="!canCreate"
-        :title="canCreate ? 'Register a new casefile' : 'Your role cannot create casefiles'"
-        @click="showCreate = true"
-      >
-        New casefile
-      </button>
+      <button v-if="canCreate" class="btn btn-primary" type="button" @click="showCreate = true">New casefile</button>
     </header>
 
     <div class="list-toolbar">

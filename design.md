@@ -152,7 +152,7 @@ Composition, top to bottom:
 
 1. Breadcrumb.
 2. Page head: "Working queue" / "Archive" pill, total in scope, **Casefiles** title, one-sentence description,
-   `New casefile` (opens the Register casefile dialog; disabled for a role without `casefile.create`).
+   `New casefile` (opens the Register casefile dialog; hidden for a role without `casefile.create`).
 3. **Queue summary — approved, pending data** (see §7).
 4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
 5. Table card and pager.
@@ -184,15 +184,16 @@ Table columns (7):
 department, classification, branch, insurer, claim handler, claim number, date of assignment, date of loss, vehicle,
 state, place of loss, insured name and the insurer's comment. Required: department, insurer, claim number, both dates
 and the comment. The server fixes `INTAKE` / `UNASSIGNED`, stores the assignment date in `received_at` and
-`insurer_assigned_at`, records `REGISTERED`, builds the AASB reference and returns it. A branch-scoped creator must pick
-one of their branches; classification follows the department and the handler follows the insurer. On success the queue
-opens the new casefile detail.
+`insurer_assigned_at`, records `REGISTERED`, builds the AASB reference and returns it. Classification follows the
+department and the handler follows the insurer. **Only HQ roles (admin, manager, clerk) may register a file**; branch
+roles take over after handoff. On success the queue stays open and shows a success toast with an **Open** action; an
+optional "Open the casefile after saving" checkbox opens the detail immediately for the occasional single-file case.
 
 ### 4.2 Casefile detail
 
 Composition:
 
-1. Breadcrumb.
+1. Breadcrumb: `Casefiles / {insured name}` (or `Casefiles / File <id>` when the name is missing). The full AASB reference appears once, in the page head.
 2. Page head: stage pill(s), flagged pill, reference, title (insured + vehicle), subtitle (department / classification /
    insurer). The “…” menu holds Edit and Cancel; it closes on Escape/outside.
 3. Case ribbon: branch, handler (initials), received, loss date/place, document count; **Open documents**.
@@ -210,12 +211,20 @@ value is “On file” or “Not on file”. “Not on file” means the source 
 The actual number is never sent to the browser until P5-02 adds the permission-gated decrypt view (see §6).
 
 **Workflow card.** Show every available forward transition as a button in one row: the first is `btn-primary`, the rest
-are `btn-secondary`. Do not add a “More actions” disclosure for transitions. Cancel is not in this row. The footer
+are `btn-secondary`. Do not add a "More actions" disclosure for transitions. Cancel is not in this row. The footer
 quietly states assignment count and claim-captured state.
 
-**Documents.** One entry point: the ribbon’s **Open documents**. Do not add a second “View documents” link in the
-workflow footer. The Documents card is collapsible and keeps its tinted green header, four groups and role-gated
-upload/download/delete.
+**Assign branch (HQ handoff).** Opens the full record editor prefilled, with **branch mandatory** and no "Assign TO".
+The fields, branch, `INTAKE` / `ASSIGNED` position and the `BRANCH_ASSIGNED` event are one write. A branch is a
+destination field, not a person: there is no BRANCH assignment row. The branch manager or clerk then uses **Accept
+branch** to choose an adjuster from that branch; that is the first person assignment. A branch-scoped caller can only
+accept a file in their own branch, and the adjuster must belong to it. A branch can never transfer the file to another
+branch.
+
+**Documents.** One entry point: the ribbon's **Open documents** button. It opens the Documents `<details>` and scrolls
+it into view with an 84px sticky-header offset; it is not a hash anchor, so a second click or an existing `#documents`
+hash cannot turn it into a no-op. Do not add a second "View documents" link in the workflow footer. The Documents card is
+collapsible and keeps its tinted green header, four groups and role-gated upload/download/delete.
 
 **Comments.** A collapsible blue card after the four detail cards. It shows the thread oldest-first with author
 (username, falling back to full name), timestamp and body. **Any reader may post**; management (`casefile.update`) may
@@ -313,7 +322,8 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
     that uses the deployment transport.
   - **Claim settings** — typed manager/payroll review windows stored for the monthly-claim slice.
   - **Jobs & outbox** — `job_run` history with stats/error, outbox totals, and requeue for a failed email.
-  - **Active sessions** — refresh-token families by user, device, IP and expiry, with revoke.
+  - **Active sessions** - one row per user + device + IP, with the number of live refresh-token families, earliest
+    start, latest expiry and **Revoke all**. A repeated sign-in from the same browser is a count, not two identical rows.
   - **Storage health** — read-only document totals, missing bytes, duplicate hashes and counts by section and type.
   - **System status** — API uptime, DB latency, worker last run, outbox backlog and release.
 - **Audit.** The global audit page (`admin.audit`) is ADM-3; the per-file feed is already live. Bulletin changes appear
@@ -528,6 +538,7 @@ for firm-wide trends and different KPIs.
 | `StagePill.vue`          | `apps/web/src/components`          | Workflow stage pill palette                 |
 | `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)   |
 | `AdminPageHeader.vue`    | `apps/web/src/components`          | Admin page head + super-admin pill          |
+| `ToastHost.vue`          | `apps/web/src/components`          | Global success/info/error toast + action    |
 | `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)    |
 | `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide) |
 | `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus          |
@@ -577,13 +588,16 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Casefile lifecycle | Remaining lifecycle actions (transfers) and the upload confirmation enhancement; new casefile creation is done                                               |
+| Casefile lifecycle | Remaining transfer actions and the upload confirmation enhancement; creation and branch handoff are done                                                     |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event and
-the new-detail handoff are live. **Admin ADM-0 through ADM-8 are complete:** the admin area, overview, users/roles,
-master data, global audit, system operations, integrations, tenant profile and bulletins are usable, and the committed
-Playwright flow in CI proves the admin write path, casefile registration, notice board, audit record and super-only
-boundary. The queue/TAT cards remain deferred as requested.
+dialog are live. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event,
+the success toast and the optional detail handoff are live. **Branch handoff is complete:** Assign branch is a full
+record write with a mandatory branch, no Assign TO and a `BRANCH_ASSIGNED` event; Accept branch assigns the adjuster
+from that branch. Branch roles cannot create or move the branch. Also live: fixed admin table geometry, a global toast
+host, relative detail breadcrumbs, a reliable Open documents button and grouped Active sessions. **Admin ADM-0 through
+ADM-8 are complete:** the admin area, overview, users/roles, master data, global audit, system operations, integrations,
+tenant profile and bulletins are usable, and the committed Playwright flow in CI proves the admin write path, casefile
+registration, notice board, audit record and super-only boundary. The queue/TAT cards remain deferred as requested.

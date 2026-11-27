@@ -74,6 +74,15 @@ const managerBundle = [
 const branchScoped = (codes: ReadonlyArray<string>): string[] =>
   codes.map((c) => (c === 'casefile.read.all' ? 'casefile.read.branch' : c));
 
+/**
+ * HQ-only registration and branch handoff. A branch takes the file over after HQ has sent it: it may accept and
+ * transfer an adjuster/clerk, but it may not create a file or move it to another branch. This is an owner decision
+ * that deliberately narrows the V3/SRS role matrix.
+ */
+const BRANCH_ROLE_EXCLUDED = ['casefile.create', 'casefile.assign.branch'] as const;
+const branchRoleBundle = (codes: ReadonlyArray<string>): string[] =>
+  branchScoped(codes).filter((code) => !(BRANCH_ROLE_EXCLUDED as readonly string[]).includes(code));
+
 const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: ReadonlyArray<string> }> = [
   {
     code: 'adjuster',
@@ -93,14 +102,14 @@ const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: Readonl
     permissions: ['casefile.read.assigned', 'casefile.transition.edit', 'document.read', 'document.upload'],
   },
   { code: 'clerk', name_en: 'Clerk', permissions: clerkBundle },
-  { code: 'branchclerk', name_en: 'Branch Clerk', permissions: branchScoped(clerkBundle) },
+  { code: 'branchclerk', name_en: 'Branch Clerk', permissions: branchRoleBundle(clerkBundle) },
   { code: 'manager', name_en: 'Manager', permissions: managerBundle },
   {
     code: 'branchmanager',
     name_en: 'Branch Manager',
     // V3 only let ADMIN/MANAGER delete a document from the documents tab; branch managers may approve later through
     // the deferred delete-request flow, but cannot delete directly.
-    permissions: branchScoped(managerBundle).filter((code) => code !== 'document.delete'),
+    permissions: branchRoleBundle(managerBundle).filter((code) => code !== 'document.delete'),
   },
   { code: 'director', name_en: 'Director', permissions: ['casefile.read.all', 'report.view'] },
   { code: 'account', name_en: 'Account', permissions: ['report.view'] },

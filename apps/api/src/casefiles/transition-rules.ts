@@ -22,6 +22,8 @@ export type CasefilePosition = {
   phase: string;
   work_state: string;
   row_version: number;
+  /** Present on the transition service's row; optional so the pure rule tests need not fabricate it. */
+  branch_id?: bigint | null;
 };
 
 export type LiveAssignment = {
@@ -31,8 +33,9 @@ export type LiveAssignment = {
 };
 
 /** Actions that hand the file to a person, and the assignment role they create. */
-export const ASSIGNMENT_ROLE_BY_ACTION: Partial<Record<CaseActionCode, 'BRANCH' | 'ADJUSTER' | 'EDITOR' | 'CLERK'>> = {
-  ASSIGN_BRANCH: 'BRANCH',
+export const ASSIGNMENT_ROLE_BY_ACTION: Partial<Record<CaseActionCode, 'ADJUSTER' | 'EDITOR' | 'CLERK'>> = {
+  // ASSIGN_BRANCH is deliberately absent: a branch is a destination field, not a person. The BRANCH_ASSIGNED event is
+  // its history; BRANCH_ACCEPT is the first person assignment (the adjuster).
   BRANCH_ACCEPT: 'ADJUSTER',
   ASSIGN_EDITOR: 'EDITOR',
   ASSIGN_CLERK: 'CLERK',
@@ -140,13 +143,12 @@ export function decideTransition(input: DecideInput): TransitionDecision | Trans
   const assignRole = ASSIGNMENT_ROLE_BY_ACTION[action] ?? null;
   const actorRole = ACTOR_ROLE_BY_ACTION[action] ?? null;
 
-  if (assignRole) {
-    if (!request.assignee_user_id) {
-      return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'Choose the person to assign this to.' };
-    }
-    if (action === 'ASSIGN_BRANCH' && !request.branch_id) {
-      return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'Choose the branch.' };
-    }
+  if (action === 'ASSIGN_BRANCH' && !request.branch_id) {
+    return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'Choose the branch.' };
+  }
+
+  if (assignRole && !request.assignee_user_id) {
+    return { ok: false, error: 'BUSINESS_RULE_VIOLATION', message: 'Choose the person to assign this to.' };
   }
 
   if (action === 'COMPLETE_INVESTIGATION' && !request.claim) {
@@ -177,7 +179,7 @@ export function decideTransition(input: DecideInput): TransitionDecision | Trans
         ? {
             role: assignRole,
             user_id: BigInt(request.assignee_user_id),
-            branch_id: action === 'ASSIGN_BRANCH' && request.branch_id ? BigInt(request.branch_id) : null,
+            branch_id: casefile.branch_id ?? null,
           }
         : null,
     stamp: active

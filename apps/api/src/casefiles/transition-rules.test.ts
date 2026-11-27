@@ -30,7 +30,7 @@ const approve: TransitionRow = {
   requires_assignee_role: null,
 };
 
-const casefile = { id: 1n, phase: 'APPROVAL', work_state: 'ON_HOLD', row_version: 3 };
+const casefile = { id: 1n, phase: 'APPROVAL', work_state: 'ON_HOLD', row_version: 3, branch_id: null };
 
 function input(overrides: Partial<DecideInput> = {}): DecideInput {
   return {
@@ -233,6 +233,50 @@ describe('decideTransition', () => {
         }),
       ).ok,
     ).toBe(true);
+  });
+
+  it('assigns a branch as a destination, not a person', () => {
+    const assignBranch: TransitionRow = {
+      ...approve,
+      action_code: 'ASSIGN_BRANCH',
+      from_phase: 'INTAKE',
+      from_state: 'UNASSIGNED',
+      to_phase: 'INTAKE',
+      to_state: 'ASSIGNED',
+      required_permission: 'casefile.assign.branch',
+    };
+    const intake = { ...casefile, phase: 'INTAKE', work_state: 'UNASSIGNED', branch_id: 6n };
+
+    const decision = decideTransition(
+      input({
+        transition: assignBranch,
+        casefile: intake,
+        request: { action: 'ASSIGN_BRANCH', branch_id: 6 },
+      }),
+    );
+
+    expect(decision.ok).toBe(true);
+    if (decision.ok) {
+      expect(decision.assign).toBeNull();
+      expect(decision.toState).toBe('ASSIGNED');
+    }
+  });
+
+  it('refuses a branch assignment without a branch', () => {
+    const assignBranch: TransitionRow = {
+      ...approve,
+      action_code: 'ASSIGN_BRANCH',
+      from_phase: 'INTAKE',
+      from_state: 'UNASSIGNED',
+      to_phase: 'INTAKE',
+      to_state: 'ASSIGNED',
+      required_permission: 'casefile.assign.branch',
+    };
+    const intake = { ...casefile, phase: 'INTAKE', work_state: 'UNASSIGNED', branch_id: null };
+    const decision = decideTransition(
+      input({ transition: assignBranch, casefile: intake, request: { action: 'ASSIGN_BRANCH' } }),
+    );
+    expect(decision.ok).toBe(false);
   });
 
   it('marks the file for closing all assignments on cancel and close', () => {

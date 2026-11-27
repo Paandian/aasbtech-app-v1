@@ -278,6 +278,9 @@ Search by visibility and recorded the client-side scope as defect SRCH-04.
   the same 20 columns, title and `FILTERED BY` rows, frozen header, `DDEEFF` header fill, thin borders, exact column
   widths and days-descending rows. Current-page export uses the same page window; all-filtered has no row cap.
 - The Active/Archive tabs are not repeated; the status filter is the one scope control.
+- **Scope isolation:** the scoped Home list and tenant-wide Detail-Search use separate query keys. Previous-page data is
+  reused within one scope only, never across the two, and entering either surface clears the other's filters and
+  keyword. A tenant-wide result set can neither flash on the scoped Home nor filter it.
 
 ### 4.4 Admin
 

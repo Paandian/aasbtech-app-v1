@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
@@ -55,11 +55,17 @@ const sort = ref('-days');
 watch(
   () => props.advanced,
   () => {
+    // Home and Detail-Search are separate surfaces; never carry their filters or keyword across.
     sort.value = '-days';
     stages.value = [];
     statusFilter.value = '';
+    searchInput.value = '';
+    search.value = '';
+    exportError.value = '';
+    clearAdvanced();
     page.value = 1;
   },
+  { flush: 'sync' },
 );
 
 type SortKey =
@@ -215,18 +221,21 @@ function revealChecked(): void {
 const filters = computed<CasefileFilters>(() => {
   const value: CasefileFilters = { page: page.value, page_size: pageSize.value, sort: sort.value };
   if (search.value) value.q = search.value;
-  if (stages.value.length > 0) value.stage = [...stages.value];
-  if (statusFilter.value) value.stage = statusFilter.value;
-  if (branchFilter.value !== '') value.branch_id = Number(branchFilter.value);
-  if (departmentFilter.value !== '') value.department_id = Number(departmentFilter.value);
-  if (classificationFilter.value !== '') value.file_classification_id = Number(classificationFilter.value);
-  if (insurerFilter.value !== '') value.insurer_id = Number(insurerFilter.value);
-  if (receivedFrom.value) value.received_from = receivedFrom.value;
-  if (receivedTo.value) value.received_to = receivedTo.value;
-  if (adjusterId.value !== '') value.adjuster_id = Number(adjusterId.value);
-  if (adjusterFilter.value.trim()) value.adjuster = adjusterFilter.value.trim();
-  if (vehicleNo.value.trim()) value.vehicle_no = vehicleNo.value.trim();
-  if (referenceNo.value.trim()) value.reference = referenceNo.value.trim();
+  if (props.advanced) {
+    if (statusFilter.value) value.stage = statusFilter.value;
+    if (branchFilter.value !== '') value.branch_id = Number(branchFilter.value);
+    if (departmentFilter.value !== '') value.department_id = Number(departmentFilter.value);
+    if (classificationFilter.value !== '') value.file_classification_id = Number(classificationFilter.value);
+    if (insurerFilter.value !== '') value.insurer_id = Number(insurerFilter.value);
+    if (receivedFrom.value) value.received_from = receivedFrom.value;
+    if (receivedTo.value) value.received_to = receivedTo.value;
+    if (adjusterId.value !== '') value.adjuster_id = Number(adjusterId.value);
+    if (adjusterFilter.value.trim()) value.adjuster = adjusterFilter.value.trim();
+    if (vehicleNo.value.trim()) value.vehicle_no = vehicleNo.value.trim();
+    if (referenceNo.value.trim()) value.reference = referenceNo.value.trim();
+  } else if (stages.value.length > 0) {
+    value.stage = [...stages.value];
+  }
   return value;
 });
 
@@ -313,7 +322,12 @@ async function exportExcel(pageOnly = false): Promise<void> {
 const { data, isPending, isError, error, refetch, isFetching } = useQuery({
   queryKey: computed(() => ['casefiles', props.advanced ? 'search' : 'list', filters.value]),
   queryFn: () => (props.advanced ? searchCasefiles(filters.value) : listCasefiles(filters.value)),
-  placeholderData: keepPreviousData,
+  /**
+   * Keep the previous page while a filter/page changes, but never carry the tenant-wide search rows into the scoped
+   * Home list (or the reverse). A flash of out-of-scope rows is a data leak even when the next request is correct.
+   */
+  placeholderData: (previousData, previousQuery) =>
+    previousQuery?.queryKey[1] === (props.advanced ? 'search' : 'list') ? previousData : undefined,
 });
 
 const rows = computed(() => data.value?.data ?? []);

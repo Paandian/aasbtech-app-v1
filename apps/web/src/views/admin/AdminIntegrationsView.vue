@@ -246,6 +246,14 @@ async function confirmAction(): Promise<void> {
 
         <div class="admin-table-wrap" :class="{ 'is-busy': batchesQuery.isFetching.value }">
           <table class="admin-table integration-batches">
+            <colgroup>
+              <col style="width: 10%" />
+              <col style="width: 24%" />
+              <col style="width: 14%" />
+              <col style="width: 8%" />
+              <col style="width: 10%" />
+              <col style="width: 34%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Source</th>
@@ -380,6 +388,13 @@ async function confirmAction(): Promise<void> {
 
         <div class="admin-table-wrap" :class="{ 'is-busy': isBusy }">
           <table class="admin-table integration-rows">
+            <colgroup>
+              <col style="width: 22%" />
+              <col style="width: 16%" />
+              <col style="width: 10%" />
+              <col style="width: 26%" />
+              <col style="width: 26%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">External case</th>

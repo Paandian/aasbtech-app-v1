@@ -157,6 +157,14 @@ async function confirmRetry(): Promise<void> {
         <div v-if="failedRows.length === 0" class="admin-empty">No failed email rows. The worker's queue is clear.</div>
         <div v-else class="admin-table-wrap">
           <table class="admin-table">
+            <colgroup>
+              <col style="width: 22%" />
+              <col style="width: 15%" />
+              <col style="width: 9%" />
+              <col style="width: 26%" />
+              <col style="width: 15%" />
+              <col style="width: 13%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Recipient</th>
@@ -224,6 +232,13 @@ async function confirmRetry(): Promise<void> {
 
         <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
           <table class="admin-table">
+            <colgroup>
+              <col style="width: 24%" />
+              <col style="width: 11%" />
+              <col style="width: 19%" />
+              <col style="width: 10%" />
+              <col style="width: 36%" />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Job</th>

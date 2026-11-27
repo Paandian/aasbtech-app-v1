@@ -101,6 +101,11 @@ const metrics = computed(() => {
         >
           <div class="admin-table-wrap">
             <table class="admin-table storage-table">
+              <colgroup>
+                <col style="width: 50%" />
+                <col style="width: 25%" />
+                <col style="width: 25%" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">Section</th>
@@ -124,6 +129,11 @@ const metrics = computed(() => {
         <AdminPanel title="By type" subtitle="Document types, including untyped rows." icon="tags" tone="teal" flush>
           <div class="admin-table-wrap">
             <table class="admin-table storage-table">
+              <colgroup>
+                <col style="width: 50%" />
+                <col style="width: 25%" />
+                <col style="width: 25%" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">Type</th>

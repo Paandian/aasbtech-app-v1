@@ -151,8 +151,8 @@ Respect `prefers-reduced-motion`.
 Composition, top to bottom:
 
 1. Breadcrumb.
-2. Page head: “Working queue” / “Archive” pill, total in scope, **Casefiles** title, one-sentence description,
-   `New casefile` (disabled until the create slice).
+2. Page head: "Working queue" / "Archive" pill, total in scope, **Casefiles** title, one-sentence description,
+   `New casefile` (opens the Register casefile dialog; disabled for a role without `casefile.create`).
 3. **Queue summary — approved, pending data** (see §7).
 4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
 5. Table card and pager.
@@ -176,9 +176,17 @@ Table columns (7):
   the server appends `id` as a stable tiebreaker.
 - Below 720px the table becomes one card per file; the toolbar’s Sort menu is the mobile sort path. Card order:
   reference, insured/vehicle, insurer/branch, stage, then Adjuster / Received / Updated.
-- The pager carries rows-per-page (25/50/100), first/previous/next/last and “Page X of Y”.
+- The pager carries rows-per-page (25/50/100), first/previous/next/last and "Page X of Y".
 - The reference/department and insured/vehicle and insurer/branch headers expose two sort keys each, separated by a
   hairline.
+
+**Register casefile.** The New casefile button opens the wide, info-toned `AppDialog` with V3's Add Case field order:
+department, classification, branch, insurer, claim handler, claim number, date of assignment, date of loss, vehicle,
+state, place of loss, insured name and the insurer's comment. Required: department, insurer, claim number, both dates
+and the comment. The server fixes `INTAKE` / `UNASSIGNED`, stores the assignment date in `received_at` and
+`insurer_assigned_at`, records `REGISTERED`, builds the AASB reference and returns it. A branch-scoped creator must pick
+one of their branches; classification follows the department and the handler follows the insurer. On success the queue
+opens the new casefile detail.
 
 ### 4.2 Casefile detail
 
@@ -256,7 +264,9 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
 - **Page head.** `AdminPageHeader` is the one admin head: an “Administration” pill, the optional Super pill, title and
   one-sentence lede, with the page action on the right.
 - **Tables.** The admin table uses the casefile vocabulary: hairline table, server-side sort, search, filters, pager and
-  one card per row below 820px. Static columns are not used for admin lists.
+  one card per row below 820px. Static columns are not used for admin lists. Every admin table carries an explicit
+  `<colgroup>` with `table-layout: fixed`, so empty and populated states share the same column geometry; header cells use
+  the same 12px rail as data cells, and `.admin-sort` fills the header cell so the whole header remains clickable.
 - **Overview.** One aggregate call, real counts only (users, branches, departments, insurers, casefiles, integration
   rows, failed jobs, documents missing bytes) plus the worker’s last run. It is not the directors dashboard and does not
   carry the queue cards.
@@ -542,7 +552,8 @@ one. Design-05 HTML remains the visual record; do not copy its superseded footer
 
 ## 11. Current implementation and pending phases
 
-**Implemented:** ADJors shell, AASB/Merit footer, login branding, casefile list with 7 columns and whole-row
+**Implemented:** ADJors shell, AASB/Merit footer, login branding, **new casefile registration from the queue**, casefile
+list with 7 columns and whole-row
 navigation, all ten server-side sort keys, tabs/search/stage filter/Sort menu with Escape/outside dismissal, mobile
 cards, V4 pager; detail hero/ribbon/stage track/workflow with all transitions visible, four collapsible case cards,
 additional details, documents, claim, **comments with add/management delete**, assignments, **Recent activity (last 6,
@@ -566,12 +577,13 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                                                                     |
 | P5-08              | Monthly claims and claim-group workflow                                                                                                                      |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                                                                      |
-| Casefile lifecycle | New casefile creation and the remaining lifecycle slice; upload confirmation enhancement                                                                     |
+| Casefile lifecycle | Remaining lifecycle actions (transfers) and the upload confirmation enhancement; new casefile creation is done                                               |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                                                                         |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                                                                                   |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
-dialog are live. **Admin ADM-0 through ADM-8 are complete:** the admin area, overview, users/roles, master data, global
-audit, system operations, integrations, tenant profile and bulletins are usable, and the committed Playwright flow in CI
-proves the admin write path, notice board, audit record and super-only boundary. The queue/TAT cards remain deferred as
-requested.
+dialog are live. **New casefile creation is complete:** the queue dialog, `POST /casefiles`, the `REGISTERED` event and
+the new-detail handoff are live. **Admin ADM-0 through ADM-8 are complete:** the admin area, overview, users/roles,
+master data, global audit, system operations, integrations, tenant profile and bulletins are usable, and the committed
+Playwright flow in CI proves the admin write path, casefile registration, notice board, audit record and super-only
+boundary. The queue/TAT cards remain deferred as requested.

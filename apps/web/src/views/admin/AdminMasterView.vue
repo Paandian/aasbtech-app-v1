@@ -480,6 +480,14 @@ async function toggleStatus(): Promise<void> {
 
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table master-table">
+          <colgroup>
+            <col style="width: 26%" />
+            <col v-if="config.parent" style="width: 16%" />
+            <col v-if="showDetails" style="width: 18%" />
+            <col v-if="showUsage" style="width: 18%" />
+            <col style="width: 10%" />
+            <col style="width: 12%" />
+          </colgroup>
           <thead>
             <tr>
               <th scope="col">{{ primaryLabel }}</th>

@@ -357,6 +357,14 @@ async function exportCsv(): Promise<void> {
 
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table audit-table">
+          <colgroup>
+            <col style="width: 16%" />
+            <col style="width: 14%" />
+            <col style="width: 18%" />
+            <col style="width: 20%" />
+            <col style="width: 26%" />
+            <col style="width: 6%" />
+          </colgroup>
           <thead>
             <tr>
               <th scope="col">Occurred</th>
@@ -624,10 +632,6 @@ async function exportCsv(): Promise<void> {
 
 .audit-table {
   min-width: 900px;
-}
-
-.audit-table thead th {
-  padding: 9px 12px;
 }
 
 .audit-when {

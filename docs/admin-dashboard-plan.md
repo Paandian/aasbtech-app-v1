@@ -617,11 +617,12 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
 - `playwright.config.ts` starts/reuses the API and Vite dev server, seeds fixtures through global setup and cleans up in
   global teardown. Locally it reuses running servers; CI starts both.
 - `scripts/e2e/fixtures.ts` creates `zz_e2e_super`, `zz_e2e_admin`, `zz_e2e_manager`, the dedicated `E2E-HQ` branch and
-  three notices (everyone / manager / adjuster). Cleanup removes them, their tokens, roles, branch links, notices and
-  audit rows.
+  three notices (everyone / manager / adjuster). Cleanup removes them, their tokens, roles, branch links, notices,
+  `E2E-` casefiles, casefile events and audit rows.
 - `e2e/admin-dashboard.spec.ts` covers: super admin creates a user and notice; the audit feed shows the notice create;
   the public board shows only tenant-wide notices; a manager gets the role-scoped workspace feed and no Admin nav; a
-  manager and an ordinary admin are refused a super-only endpoint; the ordinary admin can still list users.
+  manager and an ordinary admin are refused a super-only endpoint; the ordinary admin can still list users; and a super
+  admin registers a new casefile from the queue and lands on its detail with the `File registered` event.
 - CI installs Chromium, runs `pnpm test:e2e` after the unit/API suites and uploads the Playwright report on failure.
 - README, design, progress and parity updated; no pending admin feature remains.
 
@@ -664,8 +665,11 @@ All recommendations adopted; D4 changed to “keep bulletins”. The table recor
   notices but not the adjuster one; the public payload had no author or audience. The scheduled status filter worked, a
   foreign branch returned 422, an unknown tenant 404, and dialog deactivation removed the notice from the workspace.
   Audit rows appeared. Temporary notices, users and audit rows were removed afterwards.
-- Live ADM-8: `pnpm test:e2e` passed all 3 Playwright specs against the real API, Vue app and MySQL, then global teardown
-  left no `zz_e2e_` users, `E2E ` notices or `E2E-HQ` branch.
+- Live ADM-8: `pnpm test:e2e` passed all 4 Playwright specs against the real API, Vue app and MySQL, then global
+  teardown left no `zz_e2e_` users, `E2E ` notices, `E2E-` casefiles or `E2E-HQ` branch.
+- Housekeeping 2026-11-27: all eleven admin tables now use `table-layout: fixed` with an explicit `<colgroup>` and the
+  same 12px header rail as data cells. The empty Job runs table, populated Users/Sessions/Audit/Integrations/Master Data
+  tables and the 390px card layout were verified; header and body columns match exactly and no header clips.
 
 ### Pending
 

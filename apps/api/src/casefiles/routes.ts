@@ -1,6 +1,7 @@
 import {
   CasefileActivityQuerySchema,
   CasefileCommentCreateSchema,
+  CasefileCreateSchema,
   CasefileListQuerySchema,
   CasefilePatchSchema,
   TransitionRequestSchema,
@@ -11,6 +12,7 @@ import { AppError } from '../http/errors.js';
 
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
+import type { CasefileCreateService } from './create.js';
 import type { CasefileStore } from './store.js';
 import type { TransitionService } from './transitions.js';
 import type { CasefileUpdateService } from './update.js';
@@ -33,6 +35,7 @@ export function casefileRouter(
   updates: CasefileUpdateService,
   comments: CasefileCommentService,
   activity: CasefileActivityService,
+  creation: CasefileCreateService,
 ): Router {
   const router = Router();
 
@@ -42,6 +45,14 @@ export function casefileRouter(
 
     const query = CasefileListQuerySchema.parse(req.query);
     res.json(await store.list(auth, query));
+  });
+
+  router.post('/', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = CasefileCreateSchema.parse(req.body);
+    res.status(201).json({ data: await creation.create(auth, input, req.requestId) });
   });
 
   /** The actions this caller may take from the file's current position. Drives the buttons on the detail screen. */

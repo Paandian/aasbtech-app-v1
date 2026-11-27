@@ -470,6 +470,14 @@ async function resetMfa(): Promise<void> {
 
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table">
+          <colgroup>
+            <col style="width: 22%" />
+            <col style="width: 22%" />
+            <col style="width: 18%" />
+            <col style="width: 18%" />
+            <col style="width: 10%" />
+            <col style="width: 10%" />
+          </colgroup>
           <caption class="visually-hidden">
             Users. Sortable columns; the current sort is
             {{

@@ -7,10 +7,13 @@ import { RouterLink, useRouter } from 'vue-router';
 import { listCasefiles, type CasefileFilters } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import AppShell from '../components/AppShell.vue';
+import NewCasefileDialog from '../components/NewCasefileDialog.vue';
 import StagePill from '../components/StagePill.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { formatBusinessDate, formatQuantity, formatTimestamp, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
+
+import type { CasefileCreateResult } from '@aasb/contracts';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -183,6 +186,12 @@ function open(id: number): void {
 }
 
 const canCreate = computed(() => auth.hasPermission('casefile.create'));
+const showCreate = ref(false);
+
+function onCreated(result: CasefileCreateResult): void {
+  showCreate.value = false;
+  void router.push({ name: 'casefile', params: { id: result.id } });
+}
 
 const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 10);
 </script>
@@ -208,8 +217,9 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
       <button
         class="btn btn-primary"
         type="button"
-        disabled
-        :title="canCreate ? 'Casefile creation arrives with the lifecycle slice' : 'Your role cannot create casefiles'"
+        :disabled="!canCreate"
+        :title="canCreate ? 'Register a new casefile' : 'Your role cannot create casefiles'"
+        @click="showCreate = true"
       >
         New casefile
       </button>
@@ -580,6 +590,8 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
         </footer>
       </template>
     </div>
+
+    <NewCasefileDialog v-if="showCreate" @close="showCreate = false" @created="onCreated" />
   </AppShell>
 </template>
 

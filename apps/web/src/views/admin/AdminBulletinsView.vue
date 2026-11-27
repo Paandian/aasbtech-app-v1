@@ -366,6 +366,14 @@ async function toggleStatus(): Promise<void> {
 
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table">
+          <colgroup>
+            <col style="width: 30%" />
+            <col style="width: 10%" />
+            <col style="width: 20%" />
+            <col style="width: 18%" />
+            <col style="width: 10%" />
+            <col style="width: 12%" />
+          </colgroup>
           <caption class="visually-hidden">
             Bulletins, newest update first.
           </caption>

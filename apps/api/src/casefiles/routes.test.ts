@@ -10,6 +10,7 @@ import { casefileRouter } from './routes.js';
 import type { AuthContext } from '../auth/context.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
+import type { CasefileCreateService } from './create.js';
 import type { CasefileStore } from './store.js';
 import type { TransitionService } from './transitions.js';
 import type { CasefileActivity, CasefileComment, CasefileSummary } from '@aasb/contracts';
@@ -111,6 +112,9 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
     remove: async () => undefined,
   };
   const activity: CasefileActivityService = { list: async () => [activityEvent] };
+  const creation: CasefileCreateService = {
+    create: async () => ({ id: 12345, reference: 'AA/TPBI/BI/12345/26/KL' }),
+  };
 
   app.use(
     '/casefiles',
@@ -120,6 +124,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       { update: async (_auth, id) => ({ id: Number(id), row_version: 2 }) },
       comments,
       activity,
+      creation,
     ),
   );
   app.use(errorHandler);
@@ -252,6 +257,39 @@ describe('GET /casefiles/:id/activity', () => {
   it('requires authentication', async () => {
     const response = await request(appWith(store(), null)).get('/casefiles/12345/activity');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('casefile creation', () => {
+  const valid = {
+    department_id: 1,
+    insurer_id: 2,
+    claim_no: 'CLM-2026-001',
+    date_of_assignment: '2026-11-27',
+    date_of_loss: '2026-11-20',
+    insurer_comment: 'Please investigate.',
+  };
+
+  it('creates a file and returns its reference', async () => {
+    const response = await request(appWith(store())).post('/casefiles').send(valid);
+    expect(response.status).toBe(201);
+    expect(response.body.data).toEqual({ id: 12345, reference: 'AA/TPBI/BI/12345/26/KL' });
+  });
+
+  it('rejects a create without the required V3 fields', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles')
+      .send({ department_id: 1, insurer_id: 2, claim_no: 'CLM-2026-001' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('rejects an unknown field rather than ignoring it', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles')
+      .send({ ...valid, phase: 'CLOSED' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
 });
 

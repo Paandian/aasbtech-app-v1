@@ -21,6 +21,7 @@ import { bulletinRouter } from './bulletins/routes.js';
 import { createBulletinService } from './bulletins/service.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
 import { createCasefileCommentService } from './casefiles/comments.js';
+import { createCasefileCreateService } from './casefiles/create.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
 import { createTransitionService } from './casefiles/transitions.js';
@@ -114,6 +115,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileUpdateService(prisma),
       createCasefileCommentService(prisma),
       createCasefileActivityService(prisma),
+      createCasefileCreateService(prisma),
     ),
   );
 

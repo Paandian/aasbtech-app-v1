@@ -181,6 +181,36 @@ export const CasefileDetailSchema = CasefileSummarySchema.extend({
 export type CasefileDetail = z.infer<typeof CasefileDetailSchema>;
 
 /**
+ * `POST /casefiles` — the V3 Add Case dialog.
+ *
+ * Required fields match V3 (`Home.vue`): department, insurer, claim number, date of assignment, date of loss and the
+ * insurer's comment. Branch and classification stay optional. The service stores the assignment date in both
+ * `received_at` and `insurer_assigned_at` for an organic file, the same split the migration applies (CMP-11).
+ */
+export const CasefileCreateSchema = z.strictObject({
+  department_id: IdSchema,
+  file_classification_id: IdSchema.nullable().optional(),
+  branch_id: IdSchema.nullable().optional(),
+  insurer_id: IdSchema,
+  handler_id: IdSchema.nullable().optional(),
+  claim_no: z.string().trim().min(1).max(60),
+  date_of_assignment: BusinessDateSchema,
+  date_of_loss: BusinessDateSchema,
+  vehicle_no: z.string().trim().max(40).optional(),
+  state_id: IdSchema.nullable().optional(),
+  place_of_loss: z.string().trim().max(255).optional(),
+  insured_name: z.string().trim().max(160).optional(),
+  insurer_comment: z.string().trim().min(1).max(5000),
+});
+export type CasefileCreate = z.infer<typeof CasefileCreateSchema>;
+
+export const CasefileCreateResultSchema = z.object({
+  id: IdSchema,
+  reference: z.string(),
+});
+export type CasefileCreateResult = z.infer<typeof CasefileCreateResultSchema>;
+
+/**
  * `PATCH /casefiles/:id` — fields only. `phase` and `work_state` are deliberately absent: the only workflow write is
  * `POST /casefiles/:id/transitions`. `.strictObject` makes an attempt to patch them a 400, not a silent no-op.
  */

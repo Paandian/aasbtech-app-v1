@@ -1,6 +1,14 @@
 import { apiFetch } from './client';
 
-import type { CasefileDetail, CasefilePatch, CasefileSummary, LegacyStageCode, PhaseCode } from '@aasb/contracts';
+import type {
+  CasefileCreate,
+  CasefileCreateResult,
+  CasefileDetail,
+  CasefilePatch,
+  CasefileSummary,
+  LegacyStageCode,
+  PhaseCode,
+} from '@aasb/contracts';
 
 export type CasefilePage = {
   data: CasefileSummary[];
@@ -37,6 +45,12 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
 
   const query = params.toString();
   return apiFetch<CasefilePage>(`/casefiles${query ? `?${query}` : ''}`);
+}
+
+/** The V3 Add Case path. Password/phase are absent by contract: the server fixes INTAKE/UNASSIGNED and writes REGISTERED. */
+export async function createCasefile(input: CasefileCreate): Promise<CasefileCreateResult> {
+  const body = await apiFetch<{ data: CasefileCreateResult }>('/casefiles', { method: 'POST', body: input });
+  return body.data;
 }
 
 export async function getCasefile(id: number): Promise<CasefileDetail> {

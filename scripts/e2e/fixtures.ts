@@ -12,6 +12,9 @@ import type { PrismaClient } from '../../apps/api/src/generated/prisma/client.js
  */
 
 async function cleanup(prisma: PrismaClient): Promise<void> {
+  // Casefiles registered by the browser flow. Cascades remove their events, assignments and document rows.
+  await prisma.casefile.deleteMany({ where: { claim_no: { startsWith: 'E2E-' } } });
+
   const users = await prisma.user.findMany({
     where: { username: { startsWith: E2E_PREFIX } },
     select: { id: true, tenant_id: true },

@@ -21,6 +21,12 @@ const manager: AuthContext = {
 const prisma = {
   branch: { findMany: async () => [{ id: 2n, code: 'KL', name: 'HQKL' }] },
   user: { findMany: async () => [{ id: 7n, username: 'aa_jankins', full_name: 'Jankins Pereira' }] },
+  department: { findMany: async () => [] },
+  fileClassification: { findMany: async () => [] },
+  insurer: { findMany: async () => [] },
+  handler: { findMany: async () => [] },
+  state: { findMany: async () => [] },
+  district: { findMany: async () => [] },
 } as unknown as PrismaClient;
 
 function appWith(auth: AuthContext | null): Express {
@@ -55,6 +61,15 @@ describe('reference routes', () => {
     );
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('lets a creator read the master lookups without an assignment permission', async () => {
+    const creator = { ...manager, permissions: ['casefile.create'] as const };
+    const response = await request(appWith({ ...creator, permissions: [...creator.permissions] })).get(
+      '/reference/master',
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.data.states).toEqual([]);
   });
 
   it('rejects an unknown assignment role', async () => {

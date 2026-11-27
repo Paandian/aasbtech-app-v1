@@ -27,6 +27,18 @@ const canAssign: RequestHandler = (req, _res, next) => {
   next();
 };
 
+/** The create and edit dialogs need the master lookups, so their permissions open the same endpoint. */
+const canUseMaster: RequestHandler = (req, _res, next) => {
+  const auth: AuthContext | undefined = req.auth;
+  if (!auth) throw AppError.unauthenticated();
+  const permitted =
+    auth.permissions.some((permission) => permission.startsWith('casefile.assign.')) ||
+    auth.permissions.includes('casefile.create') ||
+    auth.permissions.includes('casefile.update');
+  if (!permitted) throw AppError.forbidden('You cannot read the casefile reference data');
+  next();
+};
+
 /** The upload dialog needs the document-type list; uploaders and deleters may read it. */
 const canUploadDocument: RequestHandler = (req, _res, next) => {
   const auth: AuthContext | undefined = req.auth;
@@ -107,7 +119,7 @@ export function referenceRouter(prisma: PrismaClient): Router {
     });
   });
 
-  router.get('/master', canAssign, async (req, res) => {
+  router.get('/master', canUseMaster, async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();
 

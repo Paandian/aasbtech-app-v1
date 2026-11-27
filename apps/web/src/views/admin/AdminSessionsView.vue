@@ -126,6 +126,16 @@ async function confirmRevoke(): Promise<void> {
 
       <div class="admin-table-wrap" :class="{ 'is-busy': isFetching }">
         <table class="admin-table sessions-table">
+          <colgroup>
+            <col style="width: 18%" />
+            <col style="width: 24%" />
+            <col style="width: 9%" />
+            <col style="width: 11%" />
+            <col style="width: 11%" />
+            <col style="width: 11%" />
+            <col style="width: 6%" />
+            <col style="width: 10%" />
+          </colgroup>
           <thead>
             <tr>
               <th scope="col">User</th>
@@ -241,10 +251,6 @@ async function confirmRevoke(): Promise<void> {
 <style scoped>
 .sessions-table {
   min-width: 980px;
-}
-
-.sessions-table thead th {
-  padding: 9px 12px;
 }
 
 .session-agent {

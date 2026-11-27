@@ -7,13 +7,17 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { RequestHandler } from 'express';
 
-/** The permission that makes a user eligible for each assignment type. A manager who may edit is eligible as an editor. */
-const PERMISSION_BY_ASSIGNMENT = {
-  BRANCH: 'casefile.assign.adjuster',
-  ADJUSTER: 'casefile.transition.investigate',
-  EDITOR: 'casefile.transition.edit',
-  CLERK: 'casefile.transition.format',
-} as const;
+/**
+ * The role vocabulary for each assignment, not a permission. AASB's branch process is narrower than "can do the next
+ * action": only an adjuster can be assigned as adjuster, only a branch clerk/manager as clerk, and an editor or branch
+ * manager as editor. Branch managers are also branch-scoped for the editor picker.
+ */
+const ROLES_BY_ASSIGNMENT: Record<string, readonly string[]> = {
+  BRANCH: ['branchmanager', 'branchclerk'],
+  ADJUSTER: ['adjuster'],
+  EDITOR: ['editor', 'branchmanager'],
+  CLERK: ['branchclerk', 'branchmanager'],
+};
 
 const AssignmentRoleQuery = AssignmentRoleCodeSchema.optional();
 
@@ -91,23 +95,45 @@ export function referenceRouter(prisma: PrismaClient): Router {
     const parsed = AssignmentRoleQuery.safeParse(req.query['role']);
     if (!parsed.success) throw new AppError('INVALID_REQUEST', 'role must be BRANCH, ADJUSTER, EDITOR or CLERK');
     const assignmentRole = parsed.data ?? 'ADJUSTER';
-    const permission = PERMISSION_BY_ASSIGNMENT[assignmentRole];
-
-    /** Adjusters and clerks belong to branches; when the file has one, only people in it are eligible. */
     const branchParam = req.query['branch_id'];
     const branchId = typeof branchParam === 'string' && /^\d{1,12}$/.test(branchParam) ? BigInt(branchParam) : null;
-    const filterByBranch = branchId !== null && (assignmentRole === 'ADJUSTER' || assignmentRole === 'CLERK');
+
+    // Adjusters and clerks must come from the file's branch. Without a branch there is no valid person to offer.
+    if (
+      branchId === null &&
+      (assignmentRole === 'ADJUSTER' || assignmentRole === 'CLERK' || assignmentRole === 'BRANCH')
+    ) {
+      res.json({ data: [] });
+      return;
+    }
+
+    const roles = ROLES_BY_ASSIGNMENT[assignmentRole] ?? [];
+    const where =
+      assignmentRole === 'EDITOR'
+        ? {
+            OR: [
+              { user_roles: { some: { role: { code: 'editor' } } } },
+              ...(branchId === null
+                ? []
+                : [
+                    {
+                      user_roles: { some: { role: { code: 'branchmanager' } } },
+                      user_branches: { some: { branch_id: branchId } },
+                    },
+                  ]),
+            ],
+          }
+        : {
+            user_roles: { some: { role: { code: { in: [...roles] } } } },
+            ...(branchId === null ? {} : { user_branches: { some: { branch_id: branchId } } }),
+          };
 
     const users = await prisma.user.findMany({
       where: {
         tenant_id: auth.tenant_id,
         is_active: true,
         deleted_at: null,
-        // Eligible means "holds a role that grants the permission this stage needs", not "has this role name".
-        user_roles: {
-          some: { role: { role_permissions: { some: { permission: { code: permission } } } } },
-        },
-        ...(filterByBranch ? { user_branches: { some: { branch_id: branchId } } } : {}),
+        ...where,
       },
       orderBy: [{ full_name: 'asc' }],
       select: { id: true, username: true, full_name: true },

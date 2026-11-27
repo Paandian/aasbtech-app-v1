@@ -79,7 +79,12 @@ const branchScoped = (codes: ReadonlyArray<string>): string[] =>
  * transfer an adjuster/clerk, but it may not create a file or move it to another branch. This is an owner decision
  * that deliberately narrows the V3/SRS role matrix.
  */
-const BRANCH_ROLE_EXCLUDED = ['casefile.create', 'casefile.assign.branch'] as const;
+const BRANCH_ROLE_EXCLUDED = [
+  'casefile.create',
+  'casefile.assign.branch',
+  'casefile.update',
+  'casefile.cancel',
+] as const;
 const branchRoleBundle = (codes: ReadonlyArray<string>): string[] =>
   branchScoped(codes).filter((code) => !(BRANCH_ROLE_EXCLUDED as readonly string[]).includes(code));
 

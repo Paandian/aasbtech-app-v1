@@ -4,7 +4,7 @@ import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
 import { resolveCasefileFields } from './fields.js';
-import { decideTransition, kualaLumpurDate } from './transition-rules.js';
+import { decideTransition, isBranchAcceptor, kualaLumpurDate } from './transition-rules.js';
 import { ASSIGNMENT_ROLE_BY_ACTION } from './transition-rules.js';
 
 import type { AuthContext } from '../auth/context.js';
@@ -63,6 +63,7 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
 
       return rows
         .filter((row) => auth.permissions.includes(row.required_permission as never))
+        .filter((row) => row.action_code !== 'BRANCH_ACCEPT' || isBranchAcceptor(auth))
         .filter(
           (row) =>
             !row.requires_assignee_role ||
@@ -165,19 +166,39 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
               is_active: true,
               deleted_at: null,
             },
-            select: { id: true },
+            select: {
+              id: true,
+              user_roles: { select: { role: { select: { code: true } } } },
+              user_branches: { select: { branch_id: true } },
+            },
           });
           if (!assignee) throw new AppError('BUSINESS_RULE_VIOLATION', 'That user is not active.');
 
-          // The adjuster chosen at branch acceptance must belong to the file's branch; the picker already filters,
-          // but the API is the boundary.
-          if (request.action === 'BRANCH_ACCEPT' && casefile.branch_id !== null) {
-            const membership = await tx.userBranch.findFirst({
-              where: { user_id: decision.assign.user_id, branch_id: casefile.branch_id },
-              select: { user_id: true },
-            });
-            if (!membership) {
-              throw new AppError('BUSINESS_RULE_VIOLATION', 'The adjuster must belong to the file branch.');
+          const roleCodes = new Set(assignee.user_roles.map((entry) => entry.role.code));
+          const inFileBranch =
+            casefile.branch_id !== null &&
+            assignee.user_branches.some((entry) => entry.branch_id === casefile.branch_id);
+
+          // The picker filters these too, but the API is the boundary. AASB assigns by role and branch, not just by
+          // "has the permission to do the next action".
+          if (request.action === 'BRANCH_ACCEPT') {
+            if (!roleCodes.has('adjuster') || !inFileBranch) {
+              throw new AppError('BUSINESS_RULE_VIOLATION', 'Choose an adjuster from the file branch.');
+            }
+          } else if (request.action === 'ASSIGN_CLERK') {
+            if (!(roleCodes.has('branchclerk') || roleCodes.has('branchmanager')) || !inFileBranch) {
+              throw new AppError(
+                'BUSINESS_RULE_VIOLATION',
+                'Choose a branch clerk or branch manager from the file branch.',
+              );
+            }
+          } else if (request.action === 'ASSIGN_EDITOR') {
+            const allowed = roleCodes.has('editor') || (roleCodes.has('branchmanager') && inFileBranch);
+            if (!allowed) {
+              throw new AppError(
+                'BUSINESS_RULE_VIOLATION',
+                'Choose an editor or a branch manager from the file branch.',
+              );
             }
           }
         }

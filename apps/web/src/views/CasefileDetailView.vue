@@ -212,6 +212,7 @@ async function submitUpload(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ['casefile', id.value] });
     uploadSection.value = null;
     uploadFile.value = null;
+    toast.push('Document uploaded.', 'success');
   } catch (error) {
     uploadError.value = error instanceof ApiError || error instanceof Error ? error.message : 'Upload failed.';
   } finally {
@@ -241,6 +242,7 @@ async function confirmDelete(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ['casefile', id.value, 'documents'] });
     await queryClient.invalidateQueries({ queryKey: ['casefile', id.value] });
     deleteTarget.value = null;
+    toast.push('Document deleted.', 'success');
   } catch (error) {
     deleteError.value = error instanceof ApiError || error instanceof Error ? error.message : 'Delete failed.';
   } finally {
@@ -429,6 +431,7 @@ async function submitComment(): Promise<void> {
     await createComment(id.value, body);
     commentBody.value = '';
     await refreshCommentsAndActivity();
+    toast.push('Comment added.', 'success');
   } catch (error) {
     commentError.value =
       error instanceof ApiError || error instanceof Error ? error.message : 'Could not post the comment.';
@@ -458,6 +461,7 @@ async function confirmDeleteComment(): Promise<void> {
     await deleteComment(id.value, target.id);
     await refreshCommentsAndActivity();
     commentToDelete.value = null;
+    toast.push('Comment deleted.', 'success');
   } catch (error) {
     commentDeleteError.value =
       error instanceof ApiError || error instanceof Error ? error.message : 'Could not delete the comment.';
@@ -489,6 +493,7 @@ async function onEdited(): Promise<void> {
   const record = detail.value;
   editing.value = false;
   if (record) await queryClient.invalidateQueries({ queryKey: ['casefile', record.id] });
+  toast.push('Casefile details updated.', 'success');
 }
 
 async function onAssigned(): Promise<void> {
@@ -740,6 +745,10 @@ async function submitAction(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ['casefile', record.id] });
     await queryClient.invalidateQueries({ queryKey: ['casefiles'] });
     chosen.value = null;
+    toast.push(
+      action.action === 'CANCEL' ? 'Casefile cancelled.' : `${actionLabel(action.action)} recorded.`,
+      'success',
+    );
   } catch (error) {
     submitError.value =
       error instanceof ApiError || error instanceof Error ? error.message : 'Could not apply the action.';

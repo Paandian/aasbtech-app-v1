@@ -101,6 +101,11 @@ export type DecideInput = {
   liveAssignments: LiveAssignment[];
 };
 
+/** Acceptance is a branch action: only the branch manager or branch clerk can receive the file. */
+export function isBranchAcceptor(auth: AuthContext): boolean {
+  return auth.roles.includes('branchmanager') || auth.roles.includes('branchclerk');
+}
+
 export function decideTransition(input: DecideInput): TransitionDecision | TransitionRefusal {
   const { auth, casefile, request, transition, liveAssignments } = input;
 
@@ -114,6 +119,10 @@ export function decideTransition(input: DecideInput): TransitionDecision | Trans
 
   if (!auth.permissions.includes(transition.required_permission as never)) {
     return { ok: false, error: 'FORBIDDEN', message: `Missing permission: ${transition.required_permission}` };
+  }
+
+  if (request.action === 'BRANCH_ACCEPT' && !isBranchAcceptor(auth)) {
+    return { ok: false, error: 'FORBIDDEN', message: 'Only a branch manager or branch clerk can accept a file.' };
   }
 
   // Claim capture is part of completing the investigation, not a separate screen. The adjuster role carries both.

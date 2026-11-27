@@ -225,6 +225,8 @@ another person in the same branch, optionally records a reason, ends the old ass
 one and writes `ADJUSTER_TRANSFERRED` / `CLERK_TRANSFERRED`. The phase and work state do not change. The new assignee
 keeps an acceptance that already happened; an unaccepted role still has to accept.
 
+**Acceptance and assignee roles.** Only a **branch manager or branch clerk** may accept a branch; HQ admin/manager/clerk cannot. The picker and API enforce: adjuster → **adjuster**; clerk → **branch clerk or branch manager**; editor → **editor or branch manager** (a branch manager must be in the file branch). Branch roles cannot edit or cancel a file (`casefile.update` / `casefile.cancel` are HQ-only).
+
 **Documents.** One entry point: the ribbon's **Open documents** button. It opens the Documents `<details>` and scrolls
 it into view with an 84px sticky-header offset; it is not a hash anchor, so a second click or an existing `#documents`
 hash cannot turn it into a no-op. Do not add a second "View documents" link in the workflow footer. The Documents card is
@@ -357,6 +359,13 @@ events carry real timestamps). The activity endpoint is scoped to a readable cas
 | Disabled     | 50% opacity, no pointer              | Unavailable action                            |
 
 One filled primary per area. Labels are sentence-case verbs.
+
+### Action feedback
+
+Every casefile mutation ends with a toast: register, edit, each workflow transition and cancel, assign branch, transfer,
+document upload/delete and comment add/delete. The toast is success-toned, appears bottom-right and auto-dismisses; a
+creation toast carries **Open**. Validation and failed actions stay inline in the form or dialog, not in a toast. Admin
+pages keep their page-level success banner for module actions.
 
 ### Menus
 

@@ -12,6 +12,7 @@ const auth: AuthContext = {
     'casefile.transition.approve',
     'casefile.assign.editor',
     'casefile.assign.branch',
+    'casefile.assign.adjuster',
     'casefile.transition.invoice',
     'casefile.cancel',
     'casefile.transition.edit',
@@ -277,6 +278,33 @@ describe('decideTransition', () => {
       input({ transition: assignBranch, casefile: intake, request: { action: 'ASSIGN_BRANCH' } }),
     );
     expect(decision.ok).toBe(false);
+  });
+
+  it('only a branch manager or branch clerk can accept a branch', () => {
+    const accept: TransitionRow = {
+      ...approve,
+      action_code: 'BRANCH_ACCEPT',
+      from_phase: 'INTAKE',
+      from_state: 'ASSIGNED',
+      to_phase: 'INVESTIGATION',
+      to_state: 'ASSIGNED',
+      required_permission: 'casefile.assign.adjuster',
+    };
+    const assigned = { ...casefile, phase: 'INTAKE', work_state: 'ASSIGNED', branch_id: 6n };
+    const manager = decideTransition(
+      input({ transition: accept, casefile: assigned, request: { action: 'BRANCH_ACCEPT', assignee_user_id: 9 } }),
+    );
+    expect(manager.ok).toBe(false);
+
+    const branchManager = decideTransition(
+      input({
+        auth: { ...auth, roles: ['branchmanager'], branch_ids: [6n] },
+        transition: accept,
+        casefile: assigned,
+        request: { action: 'BRANCH_ACCEPT', assignee_user_id: 9 },
+      }),
+    );
+    expect(branchManager.ok).toBe(true);
   });
 
   it('marks the file for closing all assignments on cancel and close', () => {

@@ -531,7 +531,6 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
         prisma.casefile.findMany({
           where: buildCasefileWhere(auth, query, adjusterIds),
           ...(computedField === null ? { orderBy: buildOrderBy(query.sort) } : {}),
-          take: 10_000,
           select: SUMMARY_SELECT,
         }),
         loadTatRules(prisma, auth.tenant_id),

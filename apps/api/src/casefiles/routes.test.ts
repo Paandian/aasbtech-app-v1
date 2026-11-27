@@ -150,6 +150,19 @@ describe('GET /casefiles', () => {
     expect(response.body.data[0].legacy_stage).toBe('INVE');
   });
 
+  it('accepts numeric filters as query strings', async () => {
+    const response = await request(appWith(store())).get(
+      '/casefiles?branch_id=7&department_id=1&file_classification_id=2&insurer_id=9',
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('rejects a non-positive id filter', async () => {
+    const response = await request(appWith(store())).get('/casefiles?branch_id=0');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('rejects an unknown filter instead of ignoring it', async () => {
     const response = await request(appWith(store())).get('/casefiles?roles=ADMIN');
     expect(response.status).toBe(400);

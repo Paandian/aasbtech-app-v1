@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { BusinessDateSchema, IdSchema, IsoDateTimeSchema, PageQuerySchema } from './common.js';
 import { CaseActionCodeSchema, LegacyStageCodeSchema, PhaseCodeSchema, WorkStateCodeSchema } from './workflow.js';
 
+/** Query-string ids arrive as text; coerce them here rather than loosening the shared body `IdSchema`. */
+const QueryIdSchema = z.coerce.number().int().positive();
+
 /** Offset filters for `GET /casefiles`. Strict, so an unknown filter is a 400 rather than a silent full scan. */
 export const CasefileListQuerySchema = z.strictObject({
   ...PageQuerySchema.shape,
@@ -13,10 +16,10 @@ export const CasefileListQuerySchema = z.strictObject({
    */
   stage: z.union([LegacyStageCodeSchema, z.array(LegacyStageCodeSchema)]).optional(),
   work_state: WorkStateCodeSchema.optional(),
-  branch_id: IdSchema.optional(),
-  department_id: IdSchema.optional(),
-  file_classification_id: IdSchema.optional(),
-  insurer_id: IdSchema.optional(),
+  branch_id: QueryIdSchema.optional(),
+  department_id: QueryIdSchema.optional(),
+  file_classification_id: QueryIdSchema.optional(),
+  insurer_id: QueryIdSchema.optional(),
   /** Business-date window on the received/assigned date (Kuala Lumpur calendar). */
   received_from: BusinessDateSchema.optional(),
   received_to: BusinessDateSchema.optional(),

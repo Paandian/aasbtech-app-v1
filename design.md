@@ -161,21 +161,22 @@ Composition, top to bottom:
 
 Table columns (7):
 
-| Column            | Sort keys             | Cell                                                |
-| ----------------- | --------------------- | --------------------------------------------------- |
-| Reference         | reference, department | AASB reference + flag dot                           |
-| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)                       |
-| Insurer / branch  | insurer, branch       | Insurer name + branch name                          |
-| Stage             | stage                 | `StagePill` (short label)                           |
-| Adjuster          | adjuster              | Active adjuster username/full name                  |
-| Received          | received, tat         | `DD/MM/YYYY` + days-open pill coloured by TAT state |
-| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover)              |
+| Column            | Sort keys             | Cell                                         |
+| ----------------- | --------------------- | -------------------------------------------- |
+| Reference         | reference, department | AASB reference + flag dot                    |
+| Insured / vehicle | insured, vehicle      | Insured name + vehicle (mono)                |
+| Insurer / branch  | insurer, branch       | Insurer name + branch name                   |
+| Stage             | stage                 | `StagePill` (short label)                    |
+| Adjuster          | adjuster              | Active adjuster username/full name           |
+| Received / days   | received, tat         | DOA + days-open pill, the default queue sort |
+| Updated           | updated               | `DD/MM/YYYY` (full timestamp on hover)       |
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
 - **No hover underline on the reference.** Hover uses the row wash and the 3px blue left accent.
-- All sort keys are server-side (`sort` query parameter); default `-updated`. Stage, adjuster and TAT are computed
-  sorts; the server appends `id` as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within
-  TAT, then files with no threshold; selecting it again reverses the order.
+- All sort keys are server-side (`sort` query parameter). Home starts on **TAT due** so the highest overdue days are
+  first; Detail-Search starts on **Updated**. Stage, adjuster and TAT are computed sorts; the server appends `id` as a
+  stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then files with no threshold;
+  selecting it again reverses the order.
 - TAT colouring is a left accent on the reference cell plus the days-open pill (green within TAT, amber at alert, red
   at or past maximum). It never colours the whole row. The effective-dated `tat_threshold` for the file's insurer and
   classification is matched on the received/assignment date, and days are counted on the Kuala Lumpur calendar.
@@ -261,7 +262,8 @@ pills, pager and sort vocabulary. The header link opens it; the breadcrumb retur
 
 - Filters: free text, branch, department, classification, insurer, received-date window and active adjuster. Department
   narrows the classification list; every filter combines and resets the page to 1.
-- **Export CSV** posts the same filter set as the table, capped at 10,000 rows, with a UTF-8 BOM and formula-safe cells.
+- **Export CSV** posts the same filter set as the table and returns the full filtered set (as V3 did), with a UTF-8 BOM
+  and formula-safe cells.
   The server applies the caller's tenant and row scope exactly as it does for the table.
 - The Active/Archive tabs remain available, so the same page can search the archive without a second surface.
 

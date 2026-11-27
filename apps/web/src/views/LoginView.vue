@@ -126,10 +126,6 @@ function startOver(): void {
 <template>
   <AuthLayout title="Sign in" subtitle="Use your ADJors account. Access is recorded in the audit log.">
     <form class="form" novalidate @submit.prevent="submit">
-      <p v-if="tenant" class="workspace-note">
-        Workspace: <strong>{{ tenant.name }}</strong>
-      </p>
-
       <template v-if="step === 'credentials'">
         <div class="field">
           <label class="field-label" for="email">Email</label>
@@ -224,16 +220,6 @@ function startOver(): void {
 </template>
 
 <style scoped>
-.workspace-note {
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.workspace-note strong {
-  color: var(--color-graphite);
-  font-weight: var(--weight-medium);
-}
-
 .mfa-note {
   color: var(--color-graphite);
   font-size: var(--text-ui);

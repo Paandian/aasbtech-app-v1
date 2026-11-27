@@ -38,7 +38,15 @@ const exportError = ref('');
 const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
-const sort = ref('-updated');
+const sort = ref(props.advanced ? '-updated' : 'tat');
+
+watch(
+  () => props.advanced,
+  (isAdvanced) => {
+    sort.value = isAdvanced ? '-updated' : 'tat';
+    page.value = 1;
+  },
+);
 
 type SortKey =
   | 'reference'
@@ -355,7 +363,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           ><span class="stat-label">Archived</span></span
         >
       </div>
-      <div class="stat-card">
+      <div class="stat-card" title="Active files at or past their maximum effective TAT">
         <span class="stat-icon amber">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="8" />
@@ -367,7 +375,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           ><span class="stat-label">TAT due today</span></span
         >
       </div>
-      <div class="stat-card">
+      <div class="stat-card" title="Active files with no current holder">
         <span class="stat-icon">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="9" cy="8" r="3" />
@@ -388,6 +396,10 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           <p>Every filter combines; the export uses the same set.</p>
         </div>
         <div class="search-panel-actions">
+          <span v-if="isFetching && !isPending" class="updating" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            Updating
+          </span>
           <button class="btn btn-secondary btn-sm" type="button" @click="clearAdvanced">Clear</button>
           <button class="btn btn-primary btn-sm" type="button" :disabled="exportBusy" @click="exportCsv">
             {{ exportBusy ? 'Preparing…' : 'Export CSV' }}
@@ -468,6 +480,11 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
       </div>
 
       <div class="list-tools">
+        <span v-if="!advanced && isFetching && !isPending" class="updating" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          Updating
+        </span>
+
         <label class="input-wrap list-search">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="6" />
@@ -683,9 +700,10 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                     :class="sortClass('received')"
                     type="button"
                     aria-label="Sort by date received"
+                    title="Date of assignment (DOA) and days open"
                     @click="sortBy('received')"
                   >
-                    Received
+                    DOA / days
                     <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m6 9 6 6 6-6" />
                     </svg>
@@ -697,9 +715,10 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                     :class="sortClass('updated')"
                     type="button"
                     aria-label="Sort by last updated"
+                    title="Last time this casefile was changed"
                     @click="sortBy('updated')"
                   >
-                    Updated
+                    Last updated
                     <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m6 9 6 6 6-6" />
                     </svg>
@@ -754,7 +773,12 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 @click="open(row.id)"
               >
                 <td class="case-ref">
-                  <RouterLink class="ref-link mono" :to="{ name: 'casefile', params: { id: row.id } }" @click.stop>
+                  <RouterLink
+                    class="ref-link mono"
+                    :to="{ name: 'casefile', params: { id: row.id } }"
+                    :title="row.reference"
+                    @click.stop
+                  >
                     {{ row.reference }}
                   </RouterLink>
                   <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
@@ -1077,6 +1101,36 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
   margin-left: auto;
 }
 
+.updating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ash-gray);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-chip-gray);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
 .input-wrap {
   position: relative;
   display: inline-flex;
@@ -1380,16 +1434,12 @@ label.menu-item {
   cursor: pointer;
 }
 
-.case-table tbody tr:hover {
-  background: #fbfdff;
-}
-
-.case-table tbody tr:hover td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
 .case-table tbody tr.is-closed {
   background: #fbfdfc;
+}
+
+.case-table tbody tr:hover {
+  background: #eef5fc;
 }
 
 .case-table tbody tr:focus-within {
@@ -1448,6 +1498,7 @@ label.menu-item {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -1485,11 +1536,11 @@ label.menu-item {
 }
 
 .case-table tbody tr.is-tat-alert td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-warning);
+  box-shadow: inset 5px 0 0 var(--color-warning);
 }
 
 .case-table tbody tr.is-tat-overdue td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-danger);
+  box-shadow: inset 5px 0 0 var(--color-danger);
 }
 
 .flag {
@@ -1679,6 +1730,19 @@ label.menu-item {
 
   .case-table tbody tr.is-closed {
     background: #f7fbf8;
+  }
+
+  .case-table tbody tr.is-tat-alert {
+    border-left: 5px solid var(--color-warning);
+  }
+
+  .case-table tbody tr.is-tat-overdue {
+    border-left: 5px solid var(--color-danger);
+  }
+
+  .case-table tbody tr.is-tat-alert td:first-child,
+  .case-table tbody tr.is-tat-overdue td:first-child {
+    box-shadow: none;
   }
 
   .case-table td {

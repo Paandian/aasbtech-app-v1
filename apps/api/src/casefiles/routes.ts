@@ -58,7 +58,7 @@ export function casefileRouter(
     res.json({ data: await store.stats(auth) });
   });
 
-  /** The same filtered set as the Detail-Search table, capped at 10,000 rows. */
+  /** The same filtered set as the Detail-Search table; V3 exported the full set, so there is no row cap. */
   router.get('/export', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

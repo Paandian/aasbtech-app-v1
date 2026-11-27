@@ -851,8 +851,18 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 @click="open(row.id)"
               >
                 <td class="case-ref">
+                  <button
+                    v-if="advanced"
+                    class="ref-link mono ref-button"
+                    type="button"
+                    :title="row.reference"
+                    @click.stop="open(row.id)"
+                  >
+                    {{ row.reference }}
+                  </button>
                   <RouterLink
-                    class="ref-link mono"
+                    v-else
+                    class="ref-link ref-anchor mono"
                     :to="{ name: 'casefile', params: { id: row.id } }"
                     :title="row.reference"
                     @click.stop
@@ -1546,15 +1556,30 @@ label.menu-item {
   text-decoration: none;
 }
 
-.ref-link::after {
+.ref-anchor::after {
   position: absolute;
   z-index: 1;
   inset: 0;
   content: '';
 }
 
-.ref-link:focus-visible {
+.ref-anchor:focus-visible {
   outline: none;
+}
+
+.ref-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.ref-button:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .case-name {

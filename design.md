@@ -168,15 +168,15 @@ Table columns (7):
 | Insurer / branch  | insurer, branch       | Insurer name + branch name                      |
 | Stage             | stage                 | `StagePill` (short label)                       |
 | Adjuster          | adjuster              | Active adjuster username/full name, upper-case  |
-| DOA / days        | received, tat         | DOA, with the days-open pill stacked beneath it |
+| DOA / days        | received, days        | DOA, with the days-open pill stacked beneath it |
 | Last updated      | updated               | `DD/MM/YYYY` (full timestamp on hover)          |
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
 - **No hover underline on the reference.** Hover washes the whole row; the TAT accent stays red or amber.
-- All sort keys are server-side (`sort` query parameter). Home starts on **TAT due** so the highest overdue days are
-  first; Detail-Search starts on **Updated**. Stage, adjuster and TAT are computed sorts; the server appends `id` as a
-  stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then files with no threshold;
-  selecting it again reverses the order.
+- All sort keys are server-side (`sort` query parameter). Home starts on **Days open**, largest first, so it also lists
+  files with no TAT threshold; Detail-Search starts on **Updated**. Stage, adjuster, TAT and days are computed sorts;
+  the server appends `id` as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then
+  files with no threshold; selecting it again reverses the order.
 - TAT colouring is a 6px left accent on the reference cell plus the days-open pill: dark red at or past maximum, amber
   in the alert band, green within TAT. Files with **no threshold for their insurer × classification are never due**,
   however many days have passed; they carry no accent and a neutral pill. Closed and cancelled files stop counting on
@@ -546,7 +546,8 @@ is for firm-wide trends and different KPIs.
 - TAT uses the effective-dated `tat_threshold` rule (insurer × classification), matched on the file's received or
   assignment date. Days are counted on the Kuala Lumpur calendar. A file with no rule is never due, regardless of age.
   Closed and cancelled files stop counting on the day they left the working queue.
-- The Home keeps the "N files in scope" line alongside the cards, as a prominent chip.
+- The Home keeps the "N files in scope" line alongside the cards, as a prominent chip, and defaults to **Days open**
+  largest first so every file—including one with no TAT threshold—appears in DOA-age order.
 
 **Export** is not a Home action. It belongs to Detail-Search (§4.3).
 
@@ -581,7 +582,7 @@ is for firm-wide trends and different KPIs.
 | `ActivityFeed.vue`       | `apps/web/src/components`          | Per-file event feed (card + admin dialog)    |
 | `AdminPageHeader.vue`    | `apps/web/src/components`          | Admin page head + super-admin pill           |
 | `ToastHost.vue`          | `apps/web/src/components`          | Global success/info/error toast + action     |
-| `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/footer)     |
+| `AppDialog.vue`          | `apps/web/src/components`          | The only dialog shell (tone/wide/XL/footer)  |
 | `CasefileEditDialog.vue` | `apps/web/src/components`          | Edit form inside `AppDialog` (warning/wide)  |
 | `useDismissableDetails`  | `apps/web/src/composables`         | Escape/outside dismissal for menus           |
 | `AppDialog`/`base.css`   | `apps/web/src/styles` + components | Fields, buttons, focus, form states          |

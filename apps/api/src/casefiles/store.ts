@@ -260,6 +260,7 @@ export function buildOrderBy(sort: string | undefined): CasefileOrderBy {
     case 'stage':
     case 'adjuster':
     case 'tat':
+    case 'days':
       throw new AppError('INVALID_REQUEST', `${field} is sorted by the casefile store`);
     default:
       throw new AppError('INVALID_REQUEST', `Cannot sort by ${field}`);
@@ -321,6 +322,24 @@ function sortByTat<T extends Parameters<typeof tatFor>[0] & { id: bigint }>(
       const byState = TAT_RANK[left.tat.tat_state] - TAT_RANK[right.tat.tat_state];
       if (byState !== 0) return byState * direction;
       const byDays = right.tat.days_open - left.tat.days_open;
+      if (byDays !== 0) return byDays * direction;
+      return compareIds(left.id, right.id) * direction;
+    });
+}
+
+/** Raw DOA age, including files with no threshold. Home uses this by default. */
+function sortByDays<T extends Parameters<typeof tatFor>[0] & { id: bigint }>(
+  rows: T[],
+  rules: readonly TatRule[],
+  now: Date,
+  descending: boolean,
+): Array<T & { tat: ReturnType<typeof tatFor> }> {
+  const direction = descending ? -1 : 1;
+
+  return rows
+    .map((row) => ({ ...row, tat: tatFor(row, rules, now) }))
+    .sort((left, right) => {
+      const byDays = left.tat.days_open - right.tat.days_open;
       if (byDays !== 0) return byDays * direction;
       return compareIds(left.id, right.id) * direction;
     });
@@ -454,7 +473,7 @@ async function listWithWhere(
   const now = new Date();
   const tatRules = await loadTatRules(prisma, auth.tenant_id);
 
-  if (field === 'stage' || field === 'adjuster' || field === 'tat') {
+  if (field === 'stage' || field === 'adjuster' || field === 'tat' || field === 'days') {
     /**
      * These keys are derived: the stage from phase + work_state, the adjuster from the active assignment and TAT
      * from the effective threshold. Prisma cannot order a page by any of them, so rank the in-scope ids first and
@@ -490,7 +509,9 @@ async function listWithWhere(
     const sorted =
       field === 'tat'
         ? sortByTat(candidates, tatRules, now, descending)
-        : sortCandidates(candidates, field, descending, adjusters);
+        : field === 'days'
+          ? sortByDays(candidates, tatRules, now, descending)
+          : sortCandidates(candidates, field, descending, adjusters);
     const pageIds = sorted.slice(skip, skip + take).map((candidate) => candidate.id);
 
     if (pageIds.length === 0) return { data: [], meta: { page: query.page, page_size: take, total } };
@@ -537,7 +558,7 @@ async function exportCsvWith(
   options: CasefileWhereOptions = {},
 ): Promise<string> {
   const { field, descending } = parseSort(query.sort);
-  const computedField = field === 'stage' || field === 'adjuster' || field === 'tat' ? field : null;
+  const computedField = field === 'stage' || field === 'adjuster' || field === 'tat' || field === 'days' ? field : null;
   const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
   const pageOnly = query.page_only === true;
   const skip = (query.page - 1) * query.page_size;
@@ -557,7 +578,9 @@ async function exportCsvWith(
       ? rows
       : computedField === 'tat'
         ? (sortByTat(rows, rules, now, descending) as SummaryRow[])
-        : (sortCandidates(rows, computedField, descending, names) as SummaryRow[]);
+        : computedField === 'days'
+          ? (sortByDays(rows, rules, now, descending) as SummaryRow[])
+          : (sortCandidates(rows, computedField, descending, names) as SummaryRow[]);
   const windowed = pageOnly && computedField !== null ? ordered.slice(skip, skip + take) : ordered;
 
   const header = [

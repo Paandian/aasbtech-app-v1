@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import { searchCasefileDetail } from '../api/casefiles';
 import { downloadFinalReport } from '../api/documents';
 import AppDialog from './AppDialog.vue';
+import StagePill from './StagePill.vue';
 import { formatBusinessDate, formatTimestamp, stageLabel } from '../lib/format';
 import { useToastStore } from '../stores/toast';
 
@@ -32,7 +33,10 @@ watch(
   (value) => {
     if (!value || notified.value) return;
     const count = value.final_reports.length;
-    toast.push(count > 0 ? `${String(count)} final report(s) available` : 'NONE', count > 0 ? 'success' : 'info');
+    toast.push(
+      count > 0 ? `${String(count)} final report(s) available` : 'No final reports found for this case',
+      count > 0 ? 'success' : 'info',
+    );
     notified.value = true;
   },
   { immediate: true },
@@ -43,6 +47,19 @@ const finalReports = computed<Document[]>(() => detail.value?.final_reports ?? [
 const errorMessage = computed(() =>
   error.value instanceof Error ? error.value.message : 'Could not load the casefile.',
 );
+
+const daysClass = computed(() => `is-${detail.value?.tat_state ?? 'none'}`);
+
+const summary = computed(() => {
+  const d = detail.value;
+  if (!d) return null;
+  return {
+    doa: formatBusinessDate(d.received_at),
+    days: d.days_open,
+    branch: d.branch?.name ?? null,
+    adjuster: activeName(d, 'ADJUSTER') ?? d.adjuster_name,
+  };
+});
 
 function activeName(d: CasefileSearchDetail, role: 'ADJUSTER' | 'EDITOR' | 'CLERK'): string | null {
   return (
@@ -77,6 +94,7 @@ const groups = computed(() => {
   return [
     {
       title: 'File',
+      tone: 'blue',
       rows: rows([
         ['Status', stageLabel(d.legacy_stage)],
         ['Created on', formatTimestamp(d.created_at)],
@@ -98,6 +116,7 @@ const groups = computed(() => {
     },
     {
       title: 'Loss and parties',
+      tone: 'green',
       rows: rows([
         ['State of loss', d.state?.name],
         ['District', d.district?.name],
@@ -126,6 +145,7 @@ const groups = computed(() => {
     },
     {
       title: 'Representation',
+      tone: 'amber',
       rows: rows([
         ['Solicitor', d.solicitor_name],
         ['Solicitor phone', d.solicitor_phone],
@@ -139,6 +159,7 @@ const groups = computed(() => {
     },
     {
       title: 'Timeline and invoice',
+      tone: 'violet',
       rows: rows([
         ['Insurer assigned', date(d.insurer_assigned_at)],
         ['Invoiced', date(d.invoiced_at)],
@@ -176,7 +197,7 @@ async function download(report: Document): Promise<void> {
     :title="detail ? `Details of ${detail.reference}` : 'Casefile details'"
     subtitle="Read-only Detail-Search result. Tenant-wide access; the normal casefile page keeps its scope."
     tone="info"
-    wide
+    xl
     @close="emit('close')"
   >
     <div v-if="isPending" class="state">Loading casefile…</div>
@@ -185,42 +206,67 @@ async function download(report: Document): Promise<void> {
     </div>
 
     <template v-else-if="detail">
-      <section class="final-reports" aria-label="Final reports">
-        <div class="final-head">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 3h8l4 4v14H6z" />
-            <path d="M14 3v5h5" />
-          </svg>
-          <span>Final reports ({{ finalReports.length }})</span>
-        </div>
-        <p v-if="finalReports.length === 0" class="final-none">NONE</p>
-        <div v-else class="final-list">
-          <button
-            v-for="report in finalReports"
-            :key="report.id"
-            class="final-item"
-            type="button"
-            :disabled="downloadBusy !== null"
-            @click="download(report)"
-          >
-            <span class="final-name">{{ report.document_type_name ?? report.original_name }}</span>
-            <span class="final-meta">
-              {{ formatTimestamp(report.uploaded_at) }}<template v-if="report.remark"> · {{ report.remark }}</template>
-            </span>
-          </button>
-        </div>
-      </section>
+      <div class="search-detail">
+        <aside class="reports-rail" aria-label="Final reports">
+          <div class="rail-head">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 3h8l4 4v14H6z" />
+              <path d="M14 3v5h5" />
+            </svg>
+            <span>Final reports</span>
+            <span class="rail-count">{{ finalReports.length }}</span>
+          </div>
+          <p v-if="finalReports.length === 0" class="rail-empty">No final reports found for this case.</p>
+          <div v-else class="report-list">
+            <button
+              v-for="report in finalReports"
+              :key="report.id"
+              class="report-item"
+              type="button"
+              :disabled="downloadBusy !== null"
+              @click="download(report)"
+            >
+              <span class="report-name">{{ report.document_type_name ?? report.original_name }}</span>
+              <span class="report-meta">{{ formatTimestamp(report.uploaded_at) }}</span>
+              <span v-if="report.remark" class="report-remark">{{ report.remark }}</span>
+              <span class="report-action">Download</span>
+            </button>
+          </div>
+        </aside>
 
-      <div class="detail-groups">
-        <section v-for="group in groups" :key="group.title" class="detail-group">
-          <h3>{{ group.title }}</h3>
-          <dl>
-            <div v-for="row in group.rows" :key="row.label" class="detail-row">
-              <dt>{{ row.label }}</dt>
-              <dd>{{ row.value }}</dd>
-            </div>
-          </dl>
-        </section>
+        <div class="detail-main">
+          <div class="summary-strip">
+            <StagePill :code="detail.legacy_stage" />
+            <span class="summary-item"
+              ><span>DOA</span><strong>{{ summary?.doa ?? '—' }}</strong></span
+            >
+            <span class="summary-item">
+              <span>Days</span>
+              <strong class="days-pill" :class="daysClass">{{ summary?.days ?? 0 }} days</strong>
+            </span>
+            <span class="summary-item"
+              ><span>Branch</span><strong>{{ summary?.branch ?? '—' }}</strong></span
+            >
+            <span class="summary-item"
+              ><span>Adjuster</span><strong>{{ summary?.adjuster ?? '—' }}</strong></span
+            >
+          </div>
+
+          <div class="detail-groups">
+            <section v-for="group in groups" :key="group.title" class="detail-card" :class="`tone-${group.tone}`">
+              <header>
+                <span class="card-dot" aria-hidden="true"></span>
+                <h3>{{ group.title }}</h3>
+              </header>
+              <dl>
+                <div v-for="row in group.rows" :key="row.label" class="detail-row">
+                  <dt>{{ row.label }}</dt>
+                  <dd>{{ row.value }}</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+        </div>
       </div>
     </template>
 
@@ -239,26 +285,38 @@ async function download(report: Document): Promise<void> {
   color: var(--color-danger);
 }
 
-.final-reports {
-  margin-bottom: var(--space-16);
-  padding: var(--space-12);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-inner);
-  background: var(--color-mist-panel);
+.search-detail {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-16);
 }
 
-.final-head {
+.reports-rail {
+  position: sticky;
+  top: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.rail-head {
   display: flex;
   align-items: center;
   gap: 7px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-info-wash);
   color: var(--color-primary);
   font-size: var(--text-date);
   font-weight: var(--weight-medium);
 }
 
-.final-head svg {
+.rail-head svg {
   width: 15px;
   height: 15px;
+  flex: none;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -266,53 +324,186 @@ async function download(report: Document): Promise<void> {
   stroke-width: 1.7;
 }
 
-.final-none {
-  margin-top: var(--space-6);
+.rail-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper);
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.rail-empty {
+  padding: 12px;
   color: var(--color-ash-gray);
   font-size: var(--text-date);
+  line-height: 1.5;
 }
 
-.final-list {
+.report-list {
   display: grid;
-  gap: 6px;
-  margin-top: var(--space-8);
+  max-height: 62vh;
+  overflow: auto;
 }
 
-.final-item {
+.report-item {
   display: grid;
   gap: 2px;
-  padding: 7px 9px;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-nav);
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline);
   background: var(--color-paper);
   color: var(--color-ink);
   text-align: left;
   cursor: pointer;
 }
 
-.final-item:hover {
-  border-color: var(--color-hairline-strong);
-  background: var(--color-info-wash);
+.report-item:last-child {
+  border-bottom: 0;
 }
 
-.final-name {
+.report-item:hover {
+  background: var(--color-mist-panel);
+}
+
+.report-name {
   font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.report-meta {
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.report-remark {
+  color: var(--color-graphite);
+  font-size: 11px;
+}
+
+.report-action {
+  margin-top: 3px;
+  color: var(--color-primary);
+  font-size: 11px;
   font-weight: var(--weight-medium);
 }
 
-.final-meta {
+.detail-main {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.summary-strip {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 9px 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(4px);
+}
+
+.summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--color-ink);
+  font-size: var(--text-date);
+}
+
+.summary-item > span {
   color: var(--color-ash-gray);
   font-size: 11px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.summary-item strong {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.days-pill {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-gray);
+  color: var(--color-ash-gray);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.days-pill.is-ok {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.days-pill.is-alert {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+}
+
+.days-pill.is-overdue {
+  background: var(--color-danger-wash);
+  color: var(--color-danger-strong);
 }
 
 .detail-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-16);
+  align-items: start;
+  gap: var(--space-12);
 }
 
-.detail-group h3 {
-  margin-bottom: var(--space-6);
+.detail-card {
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.detail-card header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-mist-panel);
+}
+
+.card-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.tone-green .card-dot {
+  background: var(--color-success);
+}
+
+.tone-amber .card-dot {
+  background: var(--color-warning);
+}
+
+.tone-violet .card-dot {
+  background: #7c3aed;
+}
+
+.detail-card h3 {
   color: var(--color-ink);
   font-size: var(--text-date);
   font-weight: var(--weight-medium);
@@ -320,12 +511,20 @@ async function download(report: Document): Promise<void> {
   text-transform: uppercase;
 }
 
+.detail-card dl {
+  padding: 2px 12px 4px;
+}
+
 .detail-row {
   display: grid;
-  grid-template-columns: minmax(120px, 40%) minmax(0, 1fr);
+  grid-template-columns: minmax(90px, 40%) minmax(0, 1fr);
   gap: var(--space-8);
-  padding: 5px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--color-hairline);
+}
+
+.detail-row:last-child {
+  border-bottom: 0;
 }
 
 .detail-row dt {
@@ -337,6 +536,21 @@ async function download(report: Document): Promise<void> {
   color: var(--color-ink);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .search-detail {
+    grid-template-columns: 1fr;
+  }
+
+  .reports-rail,
+  .summary-strip {
+    position: static;
+  }
+
+  .report-list {
+    max-height: 240px;
+  }
 }
 
 @media (max-width: 640px) {

@@ -50,12 +50,12 @@ const exportError = ref('');
 const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
-const sort = ref(props.advanced ? '-updated' : 'tat');
+const sort = ref(props.advanced ? '-updated' : '-days');
 
 watch(
   () => props.advanced,
   (isAdvanced) => {
-    sort.value = isAdvanced ? '-updated' : 'tat';
+    sort.value = isAdvanced ? '-updated' : '-days';
     stages.value = [];
     statusFilter.value = '';
     page.value = 1;
@@ -73,9 +73,11 @@ type SortKey =
   | 'adjuster'
   | 'received'
   | 'tat'
+  | 'days'
   | 'updated';
 
 const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDesc?: boolean }> = [
+  { key: 'days', label: 'Days open', defaultDesc: true },
   { key: 'updated', label: 'Updated', defaultDesc: true },
   { key: 'received', label: 'Received', defaultDesc: true },
   { key: 'tat', label: 'TAT due' },
@@ -772,20 +774,34 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                     </svg>
                   </button>
                 </th>
-                <th scope="col" :aria-sort="ariaSort('received')">
-                  <button
-                    class="sort-key"
-                    :class="sortClass('received')"
-                    type="button"
-                    aria-label="Sort by date received"
-                    title="Date of assignment (DOA) and days open"
-                    @click="sortBy('received')"
-                  >
-                    DOA / days
-                    <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
+                <th scope="col" :aria-sort="thAriaSort(['received', 'days'])">
+                  <div class="th-keys">
+                    <button
+                      class="sort-key"
+                      :class="sortClass('received')"
+                      type="button"
+                      aria-label="Sort by date of assignment"
+                      @click="sortBy('received')"
+                    >
+                      DOA
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      class="sort-key"
+                      :class="sortClass('days')"
+                      type="button"
+                      aria-label="Sort by days open"
+                      title="Whole days since the date of assignment"
+                      @click="sortBy('days')"
+                    >
+                      Days
+                      <svg class="sort-caret" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
                 </th>
                 <th scope="col" :aria-sort="ariaSort('updated')">
                   <button

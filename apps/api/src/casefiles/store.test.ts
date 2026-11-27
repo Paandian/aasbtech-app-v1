@@ -228,10 +228,11 @@ describe('buildOrderBy', () => {
     expect(buildOrderBy('-reference')).toEqual([{ id: 'desc' }]);
   });
 
-  it('leaves the computed stage, adjuster and TAT keys to the store', () => {
+  it('leaves the computed stage, adjuster, TAT and days keys to the store', () => {
     expect(() => buildOrderBy('stage')).toThrowError(/sorted by the casefile store/);
     expect(() => buildOrderBy('adjuster')).toThrowError(/sorted by the casefile store/);
     expect(() => buildOrderBy('tat')).toThrowError(/sorted by the casefile store/);
+    expect(() => buildOrderBy('days')).toThrowError(/sorted by the casefile store/);
   });
 });
 

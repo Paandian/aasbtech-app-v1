@@ -11,10 +11,17 @@ import { onBeforeUnmount, onMounted } from 'vue';
  * backdrop, but never on a click inside.
  */
 withDefaults(
-  defineProps<{ title: string; subtitle?: string; tone?: 'info' | 'warning' | 'success' | 'danger'; wide?: boolean }>(),
+  defineProps<{
+    title: string;
+    subtitle?: string;
+    tone?: 'info' | 'warning' | 'success' | 'danger';
+    wide?: boolean;
+    xl?: boolean;
+  }>(),
   {
     tone: 'info',
     wide: false,
+    xl: false,
   },
 );
 
@@ -33,7 +40,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
     <div class="overlay" @click.self="emit('close')">
       <div
         class="panel"
-        :class="[`panel--${tone}`, { 'panel--wide': wide }]"
+        :class="[`panel--${tone}`, { 'panel--wide': wide, 'panel--xl': xl }]"
         role="dialog"
         aria-modal="true"
         :aria-label="title"
@@ -87,6 +94,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 .panel--wide {
   width: min(700px, 100%);
+}
+
+.panel--xl {
+  width: min(980px, 100%);
 }
 
 .head {

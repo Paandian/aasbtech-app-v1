@@ -112,6 +112,10 @@ export function claimEventLabel(code: string): string {
       return 'Lines moved to the active claim';
     case 'CLAIM_LINES_RECEIVED':
       return 'Lines received from a PENDING claim';
+    case 'CLAIM_ATTACHMENT_UPLOADED':
+      return 'Document uploaded';
+    case 'CLAIM_ATTACHMENT_DELETED':
+      return 'Document removed';
     case 'CLAIM_TRANSFERRED':
       return 'PENDING claim transferred';
     case 'CLAIM_NOTE_ADDED':

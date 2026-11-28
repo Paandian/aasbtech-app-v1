@@ -11,6 +11,7 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type {
   CancelReceiptRequest,
+  ClaimAttachment,
   ClaimCreate,
   ClaimCreateResult,
   ClaimHoldRelease,
@@ -35,6 +36,18 @@ import type {
 } from '@aasb/contracts';
 
 type Tx = Prisma.TransactionClient;
+
+/** Metadata the upload route hands to the command after it has written the bytes. */
+export type ClaimAttachmentInput = {
+  kind: 'CLAIM_DOC' | 'PAYMENT_PROOF';
+  category: string | null;
+  line_id: number | null;
+  storage_key: string;
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number;
+  sha256: string;
+};
 
 export type ClaimCommandService = {
   create(auth: AuthContext, input: ClaimCreate, correlationId: string): Promise<ClaimCreateResult>;
@@ -95,6 +108,13 @@ export type ClaimCommandService = {
     input: ClaimLineTransferRequest,
     correlationId: string,
   ): Promise<ClaimLineTransferResult>;
+  addAttachment(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimAttachmentInput,
+    correlationId: string,
+  ): Promise<ClaimAttachment>;
+  deleteAttachment(auth: AuthContext, id: bigint, attachmentId: bigint, correlationId: string): Promise<void>;
   recordReceipt(
     auth: AuthContext,
     id: bigint,
@@ -242,6 +262,17 @@ const MAX_HOLD_DAYS = 90;
 
 function canManageHold(auth: AuthContext): boolean {
   return hasClaimOverride(auth) || HOLD_PERMISSIONS.some((permission) => auth.permissions.includes(permission));
+}
+
+const PROOF_PERMISSIONS = [
+  'claim.pay',
+  'claim.review.payroll_manager',
+  'claim.review.payroll_clerk',
+  'claim.review.manager',
+] as const;
+
+function canManageProof(auth: AuthContext): boolean {
+  return hasClaimOverride(auth) || PROOF_PERMISSIONS.some((permission) => auth.permissions.includes(permission));
 }
 
 const COMPONENTS = [
@@ -1288,6 +1319,125 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           source_row_version: sourceUpdate.row_version,
           target_row_version: targetUpdate.row_version,
         };
+      });
+    },
+
+    async addAttachment(auth, id, input, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (input.kind === 'PAYMENT_PROOF') {
+          if (!canManageProof(auth)) {
+            throw AppError.forbidden('Only management or payroll can add payment proof.');
+          }
+        } else {
+          if (group.adjuster_id !== auth.user_id && !hasClaimOverride(auth)) {
+            throw AppError.forbidden('Only the owning adjuster can add claim documents.');
+          }
+          if (!EDITABLE_STATUSES.includes(group.status) && !hasClaimOverride(auth)) {
+            throw AppError.businessRule('Claim documents can only be added while the claim is a draft.');
+          }
+        }
+
+        const lineId = input.line_id === null ? null : BigInt(input.line_id);
+        if (lineId !== null) {
+          const line = await tx.monthlyClaimLine.findFirst({
+            where: { id: lineId, group_id: id },
+            select: { id: true },
+          });
+          if (!line) throw AppError.notFound('Claim line not found');
+        }
+
+        const attachment = await tx.monthlyClaimAttachment.create({
+          data: {
+            group_id: id,
+            line_id: lineId,
+            storage_key: input.storage_key,
+            original_name: input.original_name,
+            mime_type: input.mime_type,
+            size_bytes: BigInt(input.size_bytes),
+            sha256: input.sha256,
+            kind: input.kind,
+            category: input.category,
+            uploaded_by: auth.user_id,
+          },
+          select: { id: true, uploaded_at: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_ATTACHMENT_UPLOADED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: {
+              attachment_id: Number(attachment.id),
+              kind: input.kind,
+              category: input.category,
+              line_id: input.line_id,
+              name: input.original_name,
+            },
+            correlation_id: correlationId,
+          },
+        });
+
+        const uploader = await tx.user.findUnique({
+          where: { id: auth.user_id },
+          select: { username: true, full_name: true },
+        });
+        return {
+          id: Number(attachment.id),
+          line_id: input.line_id,
+          kind: input.kind,
+          category: input.category,
+          original_name: input.original_name,
+          mime_type: input.mime_type,
+          size_bytes: input.size_bytes,
+          uploaded_by: Number(auth.user_id),
+          uploaded_by_name: uploader ? displayName(uploader) : null,
+          uploaded_at: attachment.uploaded_at.toISOString(),
+        };
+      });
+    },
+
+    async deleteAttachment(auth, id, attachmentId, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        const attachment = await tx.monthlyClaimAttachment.findFirst({
+          where: { id: attachmentId, group_id: id, deleted_at: null },
+          select: { id: true, kind: true, original_name: true },
+        });
+        if (!attachment) throw AppError.notFound('Claim attachment not found');
+
+        if (attachment.kind === 'PAYMENT_PROOF') {
+          if (!canManageProof(auth)) {
+            throw AppError.forbidden('Only management or payroll can remove payment proof.');
+          }
+        } else {
+          if (group.adjuster_id !== auth.user_id && !hasClaimOverride(auth)) {
+            throw AppError.forbidden('Only the owning adjuster can remove claim documents.');
+          }
+          if (!EDITABLE_STATUSES.includes(group.status) && !hasClaimOverride(auth)) {
+            throw AppError.businessRule('Claim documents can only be removed while the claim is a draft.');
+          }
+        }
+
+        const now = new Date();
+        await tx.monthlyClaimAttachment.update({ where: { id: attachment.id }, data: { deleted_at: now } });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_ATTACHMENT_DELETED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: {
+              attachment_id: Number(attachment.id),
+              kind: attachment.kind,
+              name: attachment.original_name,
+            },
+            correlation_id: correlationId,
+          },
+        });
       });
     },
 

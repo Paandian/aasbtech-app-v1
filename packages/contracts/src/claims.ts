@@ -160,6 +160,24 @@ export const ClaimMessageSchema = z.object({
 });
 export type ClaimMessage = z.infer<typeof ClaimMessageSchema>;
 
+export const ClaimAttachmentKindSchema = z.enum(['CLAIM_DOC', 'PAYMENT_PROOF']);
+export type ClaimAttachmentKind = z.infer<typeof ClaimAttachmentKindSchema>;
+
+/** A claim document or payment proof; the bytes live in the shared document storage. */
+export const ClaimAttachmentSchema = z.object({
+  id: IdSchema,
+  line_id: IdSchema.nullable(),
+  kind: ClaimAttachmentKindSchema,
+  category: z.string().nullable(),
+  original_name: z.string(),
+  mime_type: z.string().nullable(),
+  size_bytes: z.number().int().min(0).nullable(),
+  uploaded_by: IdSchema.nullable(),
+  uploaded_by_name: z.string().nullable(),
+  uploaded_at: IsoDateTimeSchema,
+});
+export type ClaimAttachment = z.infer<typeof ClaimAttachmentSchema>;
+
 export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   carried_from_month: ClaimMonthSchema.nullable(),
   carried_forward_at: IsoDateTimeSchema.nullable(),
@@ -174,6 +192,7 @@ export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   notes: z.array(ClaimNoteSchema),
   receipts: z.array(ClaimReceiptSchema),
   messages: z.array(ClaimMessageSchema),
+  attachments: z.array(ClaimAttachmentSchema),
   events: z.array(ClaimEventSchema),
 });
 export type ClaimGroupDetail = z.infer<typeof ClaimGroupDetailSchema>;

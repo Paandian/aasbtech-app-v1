@@ -1,7 +1,9 @@
-import { apiFetch } from './client';
+import { apiFetch, apiFetchBlob, apiFetchForm } from './client';
 
 import type {
   CancelReceiptRequest,
+  ClaimAttachment,
+  ClaimAttachmentKind,
   ClaimCounts,
   ClaimCreate,
   ClaimCreateResult,
@@ -147,6 +149,37 @@ export function transferClaimLines(id: number, input: ClaimLineTransferRequest):
     method: 'POST',
     body: input,
   }).then((body) => body.data);
+}
+
+export type UploadClaimAttachmentInput = {
+  kind: ClaimAttachmentKind;
+  category: string | null;
+  line_id: number | null;
+  file: File;
+};
+
+export function uploadClaimAttachment(id: number, input: UploadClaimAttachmentInput): Promise<ClaimAttachment> {
+  const form = new FormData();
+  form.set('kind', input.kind);
+  if (input.category) form.set('category', input.category);
+  if (input.line_id !== null) form.set('line_id', String(input.line_id));
+  form.set('file', input.file);
+  return apiFetchForm<{ data: ClaimAttachment }>(`/claims/${String(id)}/attachments`, form).then((body) => body.data);
+}
+
+export function deleteClaimAttachment(id: number, attachmentId: number): Promise<void> {
+  return apiFetch<void>(`/claims/${String(id)}/attachments/${String(attachmentId)}`, { method: 'DELETE' });
+}
+
+export async function downloadClaimAttachment(groupId: number, attachment: ClaimAttachment): Promise<void> {
+  const blob = await apiFetchBlob(`/claims/${String(groupId)}/attachments/${String(attachment.id)}/download`);
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = attachment.original_name;
+  link.rel = 'noopener';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function setClaimHold(id: number, input: ClaimHoldRequest): Promise<ClaimRowVersionResult> {

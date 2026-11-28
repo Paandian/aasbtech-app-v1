@@ -11,6 +11,7 @@ import { syncSectionA } from './section-a.js';
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type {
+  ClaimAttachment,
   ClaimCasefileLookup,
   ClaimCounts,
   ClaimGroupDetail,
@@ -228,6 +229,12 @@ export type ClaimStore = {
   get(auth: AuthContext, id: bigint): Promise<ClaimGroupDetail | null>;
   lookupCasefile(auth: AuthContext, casefileId: bigint): Promise<ClaimCasefileLookup | null>;
   transitions(auth: AuthContext, id: bigint): Promise<ClaimTransitionOption[]>;
+  attachmentContext(auth: AuthContext, id: bigint): Promise<{ status: ClaimGroupStatus; adjuster_id: bigint } | null>;
+  attachmentForDownload(
+    auth: AuthContext,
+    groupId: bigint,
+    attachmentId: bigint,
+  ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
   adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
 };
 
@@ -593,7 +600,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         data: { read_at: new Date() },
       });
 
-      const [adjuster, notes, receipts, events, messages] = await Promise.all([
+      const [adjuster, notes, receipts, events, messages, attachments] = await Promise.all([
         prisma.user.findUnique({
           where: { id: group.adjuster_id },
           select: { username: true, full_name: true },
@@ -609,6 +616,10 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           where: { group_id: id },
           orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
         }),
+        prisma.monthlyClaimAttachment.findMany({
+          where: { group_id: id, deleted_at: null },
+          orderBy: [{ uploaded_at: 'desc' }, { id: 'desc' }],
+        }),
       ]);
 
       const personIds = [
@@ -616,6 +627,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           ...notes.map((note) => note.user_id),
           ...receipts.map((receipt) => receipt.paid_by),
           ...messages.flatMap((message) => [message.from_user_id, message.to_user_id]),
+          ...attachments.flatMap((attachment) => (attachment.uploaded_by === null ? [] : [attachment.uploaded_by])),
           ...events.flatMap((event) => (event.actor_user_id === null ? [] : [event.actor_user_id])),
         ]),
       ];
@@ -691,6 +703,18 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
             read_at: message.read_at?.toISOString() ?? null,
           };
         }),
+        attachments: attachments.map((attachment) => ({
+          id: Number(attachment.id),
+          line_id: attachment.line_id === null ? null : Number(attachment.line_id),
+          kind: attachment.kind as ClaimAttachment['kind'],
+          category: attachment.category,
+          original_name: attachment.original_name,
+          mime_type: attachment.mime_type,
+          size_bytes: attachment.size_bytes === null ? null : Number(attachment.size_bytes),
+          uploaded_by: attachment.uploaded_by === null ? null : Number(attachment.uploaded_by),
+          uploaded_by_name: attachment.uploaded_by === null ? null : displayName(attachment.uploaded_by),
+          uploaded_at: attachment.uploaded_at.toISOString(),
+        })),
         events: events.map((event) => ({
           id: Number(event.id),
           event_code: event.event_code,
@@ -773,6 +797,28 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         return options.map((option) => (option.status === 'MANAGER_REVIEW' ? { ...option, label } : option));
       }
       return options;
+    },
+
+    async attachmentContext(auth, id) {
+      if (!canReadClaims(auth)) throw AppError.forbidden('You do not have access to monthly claims');
+      const group = await prisma.monthlyClaimGroup.findFirst({
+        where: { id, tenant_id: auth.tenant_id, ...claimScopeWhere(auth) },
+        select: { status: true, adjuster_id: true },
+      });
+      return group === null ? null : { status: group.status as ClaimGroupStatus, adjuster_id: group.adjuster_id };
+    },
+
+    async attachmentForDownload(auth, groupId, attachmentId) {
+      if (!canReadClaims(auth)) throw AppError.forbidden('You do not have access to monthly claims');
+      return prisma.monthlyClaimAttachment.findFirst({
+        where: {
+          id: attachmentId,
+          group_id: groupId,
+          deleted_at: null,
+          group: { tenant_id: auth.tenant_id, ...claimScopeWhere(auth) },
+        },
+        select: { storage_key: true, original_name: true, mime_type: true },
+      });
     },
 
     async adjusters(auth) {

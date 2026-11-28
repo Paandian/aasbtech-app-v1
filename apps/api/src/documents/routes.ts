@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { basename } from 'node:path';
 
 import { DocumentSectionCodeSchema } from '@aasb/contracts';
 import { Router } from 'express';
@@ -7,13 +6,14 @@ import multer from 'multer';
 
 import { AppError } from '../http/errors.js';
 
+import { cleanName, fileDisposition, isAllowedFile, MAX_UPLOAD_BYTES } from './file.js';
+
 import type { AuthContext } from '../auth/context.js';
 import type { DocumentStorage } from '../storage/storage.js';
 import type { DocumentStore } from './store.js';
 import type { DocumentSectionCode } from '@aasb/contracts';
 import type { NextFunction, Request, Response } from 'express';
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
 
 const MANAGEMENT_UPLOAD_ROLES = new Set(['admin', 'super_admin', 'manager', 'branchmanager', 'branchclerk', 'clerk']);
@@ -23,26 +23,6 @@ const UPLOAD_ROLES: Record<DocumentSectionCode, ReadonlySet<string>> = {
   EDITED: new Set([...MANAGEMENT_UPLOAD_ROLES, 'editor']),
   FINAL: MANAGEMENT_UPLOAD_ROLES,
 };
-
-const ALLOWED_EXTENSIONS = new Set([
-  'pdf',
-  'doc',
-  'docm',
-  'docx',
-  'dot',
-  'xls',
-  'xlsx',
-  'jpg',
-  'jpeg',
-  'jfif',
-  'png',
-  'bmp',
-  'tif',
-  'tiff',
-  'gif',
-  'rtf',
-  'zip',
-]);
 
 function uploadError(error: unknown, _req: Request, _res: Response, next: NextFunction): void {
   if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
@@ -57,38 +37,12 @@ function canUpload(auth: AuthContext, section: DocumentSectionCode): boolean {
   return auth.roles.some((role) => UPLOAD_ROLES[section].has(role));
 }
 
-function isAllowedFile(originalName: string, mimeType: string): boolean {
-  const extension = originalName.split('.').pop()?.toLowerCase() ?? '';
-  if (!ALLOWED_EXTENSIONS.has(extension)) return false;
-  const mime = mimeType.toLowerCase();
-  return !mime.startsWith('text/') && !mime.includes('javascript') && mime !== 'image/svg+xml';
-}
-
-function cleanName(originalName: string): string {
-  const name = basename(originalName.replaceAll('\\', '/'))
-    .split('')
-    .filter((character) => {
-      const code = character.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-    .join('')
-    .trim()
-    .slice(0, 255);
-  return name.length > 0 ? name : 'document';
-}
-
 function parseId(raw: unknown): bigint {
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new AppError('INVALID_REQUEST', 'Ids are positive integers');
   }
   return BigInt(value);
-}
-
-/** RFC 6266: ASCII fallback plus the UTF-8 form, so a Malay or Chinese filename survives. */
-function disposition(filename: string): string {
-  const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
 /**
@@ -196,7 +150,7 @@ export function documentRouter(store: DocumentStore, storage: DocumentStorage): 
     }
 
     res.setHeader('content-type', document.mime_type ?? 'application/octet-stream');
-    res.setHeader('content-disposition', disposition(document.original_name));
+    res.setHeader('content-disposition', fileDisposition(document.original_name));
     res.setHeader('cache-control', 'private, no-store');
 
     if (read.kind === 'redirect') {
@@ -229,7 +183,7 @@ export function documentRouter(store: DocumentStore, storage: DocumentStorage): 
     }
 
     res.setHeader('content-type', document.mime_type ?? 'application/octet-stream');
-    res.setHeader('content-disposition', disposition(document.original_name));
+    res.setHeader('content-disposition', fileDisposition(document.original_name));
     res.setHeader('cache-control', 'private, no-store');
 
     if (read.kind === 'redirect') {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watchEffect } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
 import { ApiError } from '../api/client';
@@ -9,12 +9,15 @@ import {
   addClaimNote,
   cancelClaimReceipt,
   claimTransitions,
+  deleteClaimAttachment,
+  downloadClaimAttachment,
   getClaim,
   recordClaimReceipt,
   releaseClaimHold,
   setClaimHold,
   transferClaimLines,
   transitionClaim,
+  uploadClaimAttachment,
 } from '../api/claims';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
@@ -27,7 +30,7 @@ import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 
-import type { ClaimTransitionOption } from '@aasb/contracts';
+import type { ClaimGroupDetail, ClaimTransitionOption } from '@aasb/contracts';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -415,6 +418,122 @@ async function submitTransfer(): Promise<void> {
   } finally {
     transferring.value = false;
   }
+}
+
+/* ------------------------------------------------------------------------------------------------ documents */
+
+const canUploadClaimDoc = computed(() => {
+  const record = group.value;
+  if (!record) return false;
+  if (canOverride.value) return true;
+  return record.adjuster_id === auth.user?.id && (record.status === 'PRE-DRAFT' || record.status === 'DRAFT');
+});
+
+const canUploadProof = computed(
+  () =>
+    canOverride.value ||
+    auth.hasPermission('claim.pay') ||
+    auth.hasPermission('claim.review.payroll_manager') ||
+    auth.hasPermission('claim.review.payroll_clerk') ||
+    auth.hasPermission('claim.review.manager'),
+);
+
+const attachmentKind = ref<'CLAIM_DOC' | 'PAYMENT_PROOF'>('CLAIM_DOC');
+const attachmentCategory = ref('Claim proof/receipt');
+const attachmentLineId = ref('');
+const attachmentFile = ref<File | null>(null);
+const attachmentInput = ref<HTMLInputElement | null>(null);
+const uploadingAttachment = ref(false);
+const attachmentError = ref<string | null>(null);
+const downloadingAttachment = ref<number | null>(null);
+const deletingAttachment = ref<number | null>(null);
+
+watchEffect(() => {
+  if (!canUploadClaimDoc.value && canUploadProof.value) {
+    attachmentKind.value = 'PAYMENT_PROOF';
+    attachmentCategory.value = 'Payment proof';
+  }
+});
+
+function onAttachmentFile(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  attachmentFile.value = input.files?.[0] ?? null;
+}
+
+function canRemoveAttachment(attachment: ClaimGroupDetail['attachments'][number]): boolean {
+  return attachment.kind === 'PAYMENT_PROOF' ? canUploadProof.value : canUploadClaimDoc.value;
+}
+
+async function submitAttachment(): Promise<void> {
+  const record = group.value;
+  if (!record || !attachmentFile.value) {
+    attachmentError.value = 'Choose a file to upload.';
+    return;
+  }
+
+  uploadingAttachment.value = true;
+  attachmentError.value = null;
+  try {
+    await uploadClaimAttachment(record.id, {
+      kind: attachmentKind.value,
+      category: attachmentCategory.value || null,
+      line_id: attachmentLineId.value === '' ? null : Number(attachmentLineId.value),
+      file: attachmentFile.value,
+    });
+    attachmentFile.value = null;
+    if (attachmentInput.value) attachmentInput.value.value = '';
+    attachmentLineId.value = '';
+    await refreshAll();
+    toast.push('Document uploaded.', 'success');
+  } catch (caught) {
+    attachmentError.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not upload the document.';
+  } finally {
+    uploadingAttachment.value = false;
+  }
+}
+
+async function downloadAttachment(attachment: ClaimGroupDetail['attachments'][number]): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  downloadingAttachment.value = attachment.id;
+  try {
+    await downloadClaimAttachment(record.id, attachment);
+  } catch (caught) {
+    const message =
+      caught instanceof ApiError && caught.code === 'DOCUMENT_FILE_MISSING'
+        ? 'The file is not available on this server; the metadata is retained.'
+        : caught instanceof ApiError || caught instanceof Error
+          ? caught.message
+          : 'Download failed.';
+    toast.push(message, 'error');
+  } finally {
+    downloadingAttachment.value = null;
+  }
+}
+
+async function removeAttachment(attachment: ClaimGroupDetail['attachments'][number]): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  deletingAttachment.value = attachment.id;
+  try {
+    await deleteClaimAttachment(record.id, attachment.id);
+    await refreshAll();
+    toast.push('Document removed.', 'success');
+  } catch (caught) {
+    const message =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not remove the document.';
+    toast.push(message, 'error');
+  } finally {
+    deletingAttachment.value = null;
+  }
+}
+
+function formatBytes(value: number | null): string {
+  if (value === null) return '—';
+  if (value < 1024) return `${String(value)} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /* ------------------------------------------------------------------------------------------------ receipts */
@@ -846,6 +965,109 @@ async function submitCancelReceipt(): Promise<void> {
               @click="sendMessage"
             >
               {{ sendingMessage ? 'Sending…' : 'Send message' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="documents-title">
+        <header class="card-head">
+          <div>
+            <h2 id="documents-title">Documents</h2>
+            <p class="card-sub">
+              Claim proofs, supporting documents and optional payment proof. Not printed on the claim report.
+            </p>
+          </div>
+        </header>
+        <div v-if="group.attachments.length > 0" class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">File</th>
+                <th scope="col">Type</th>
+                <th scope="col">Category</th>
+                <th scope="col">Uploaded</th>
+                <th scope="col"><span class="visually-hidden">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="attachment in group.attachments" :key="attachment.id">
+                <td>
+                  <button class="link-button" type="button" @click="downloadAttachment(attachment)">
+                    {{ attachment.original_name }}
+                  </button>
+                  <span class="quiet"> · {{ formatBytes(attachment.size_bytes) }}</span>
+                </td>
+                <td>{{ attachment.kind === 'PAYMENT_PROOF' ? 'Payment proof' : 'Claim document' }}</td>
+                <td>{{ attachment.category ?? '—' }}</td>
+                <td>
+                  {{ attachment.uploaded_by_name ?? '—'
+                  }}<span class="quiet"> · {{ formatTimestamp(attachment.uploaded_at) }}</span>
+                </td>
+                <td class="num">
+                  <button
+                    v-if="canRemoveAttachment(attachment)"
+                    class="btn btn-secondary btn-sm"
+                    type="button"
+                    :disabled="deletingAttachment === attachment.id"
+                    @click="removeAttachment(attachment)"
+                  >
+                    {{ deletingAttachment === attachment.id ? 'Removing…' : 'Remove' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="empty">No documents uploaded.</p>
+        <div v-if="canUploadClaimDoc || canUploadProof" class="note-form">
+          <div class="attachment-form">
+            <label class="field">
+              <span>Type</span>
+              <select
+                v-model="attachmentKind"
+                class="input"
+                @change="
+                  attachmentCategory = attachmentKind === 'PAYMENT_PROOF' ? 'Payment proof' : 'Claim proof/receipt'
+                "
+              >
+                <option value="CLAIM_DOC" :disabled="!canUploadClaimDoc">Claim document</option>
+                <option value="PAYMENT_PROOF" :disabled="!canUploadProof">Payment proof</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Category</span>
+              <select v-model="attachmentCategory" class="input">
+                <option v-if="attachmentKind === 'CLAIM_DOC'">Claim proof/receipt</option>
+                <option v-if="attachmentKind === 'CLAIM_DOC'">Supporting document</option>
+                <option v-if="attachmentKind === 'PAYMENT_PROOF'">Payment proof</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Linked line (optional)</span>
+              <select v-model="attachmentLineId" class="input">
+                <option value="">None</option>
+                <option v-for="line in messageLines" :key="line.id" :value="String(line.id)">
+                  {{ line.label }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <input
+            ref="attachmentInput"
+            type="file"
+            accept=".pdf,.doc,.docm,.docx,.dot,.xls,.xlsx,.jpg,.jpeg,.jfif,.png,.bmp,.tif,.tiff,.gif,.rtf,.zip"
+            @change="onAttachmentFile"
+          />
+          <div class="note-actions">
+            <span v-if="attachmentError" class="error" role="alert">{{ attachmentError }}</span>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              :disabled="uploadingAttachment || !attachmentFile"
+              @click="submitAttachment"
+            >
+              {{ uploadingAttachment ? 'Uploading…' : 'Upload document' }}
             </button>
           </div>
         </div>
@@ -1433,6 +1655,23 @@ tbody tr:last-child td {
 .transfer-list .money {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+.attachment-form {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.8fr) minmax(160px, 1fr) minmax(180px, 1.2fr);
+  gap: 10px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-graphite);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .field {

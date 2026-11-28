@@ -1,6 +1,6 @@
 import express, { type Express } from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorHandler } from '../http/error-handler.js';
 import { requestId } from '../http/request-id.js';
@@ -8,6 +8,7 @@ import { requestId } from '../http/request-id.js';
 import { claimRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { DocumentStorage } from '../storage/storage.js';
 import type { ClaimCommandService } from './commands.js';
 import type { ClaimStore } from './store.js';
 
@@ -57,9 +58,17 @@ function store(): ClaimStore {
           } as never)
         : null,
     transitions: async () => [],
+    attachmentContext: async () => null,
+    attachmentForDownload: async () => null,
     adjusters: async () => [{ id: 5, name: 'Adjuster' }],
   };
 }
+
+const storage: DocumentStorage = {
+  read: async () => null,
+  write: async () => undefined,
+  describe: () => 'test',
+};
 
 function commands(): ClaimCommandService {
   return {
@@ -91,6 +100,8 @@ function commands(): ClaimCommandService {
     }),
     recordReceipt: async () => ({ id: 1 }) as never,
     cancelReceipt: async () => ({ id: 1 }) as never,
+    addAttachment: async () => ({ id: 1 }) as never,
+    deleteAttachment: async () => undefined,
   };
 }
 
@@ -102,7 +113,7 @@ function appWith(context: AuthContext | null = auth): Express {
     if (context) req.auth = context;
     next();
   });
-  app.use('/claims', claimRouter(store(), commands()));
+  app.use('/claims', claimRouter(store(), commands(), storage));
   app.use(errorHandler);
   return app;
 }
@@ -222,5 +233,53 @@ describe('claim detail and mutations', () => {
       .put('/claims/1/section-c/full')
       .send({ rows: [{ line_type: 'HANDPHONE', label: 'Phone bill', amount: '50.00' }] });
     expect(response.status).toBe(200);
+  });
+});
+
+describe('POST /claims/:id/attachments', () => {
+  it('writes the bytes through the shared storage and records the metadata', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    const addAttachment = vi.fn().mockResolvedValue({ id: 9 });
+
+    const app = express();
+    app.use(requestId);
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.auth = { ...auth, permissions: ['claim.read.own', 'claim.submit', 'document.upload'] };
+      next();
+    });
+    app.use(
+      '/claims',
+      claimRouter(
+        { ...store(), attachmentContext: async () => ({ status: 'DRAFT', adjuster_id: 5n }) },
+        { ...commands(), addAttachment },
+        { ...storage, write },
+      ),
+    );
+    app.use(errorHandler);
+
+    const response = await request(app)
+      .post('/claims/1/attachments')
+      .field('kind', 'CLAIM_DOC')
+      .field('category', 'Claim proof/receipt')
+      .attach('file', Buffer.from('%PDF-1.4'), { filename: 'proof.pdf', contentType: 'application/pdf' });
+
+    expect(response.status).toBe(201);
+    expect(write).toHaveBeenCalledWith(
+      expect.stringMatching(/^claims\/1\/[a-f0-9]{64}$/),
+      expect.any(Buffer),
+    );
+    expect(addAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 5n }),
+      1n,
+      expect.objectContaining({
+        kind: 'CLAIM_DOC',
+        category: 'Claim proof/receipt',
+        original_name: 'proof.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 8,
+      }),
+      expect.anything(),
+    );
   });
 });

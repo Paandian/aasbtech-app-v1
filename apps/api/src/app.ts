@@ -130,7 +130,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   app.use('/api/v1/reference', referenceRouter(prisma));
 
   // Monthly claims: groups, Sections A/B/C, notes, receipts and the approval chain.
-  app.use('/api/v1/claims', claimRouter(createClaimStore(prisma), createClaimCommandService(prisma)));
+  app.use('/api/v1/claims', claimRouter(createClaimStore(prisma), createClaimCommandService(prisma), documentStorage));
 
   // Administration. The router checks any admin permission; each module adds its own. No second guard chain.
   app.use(

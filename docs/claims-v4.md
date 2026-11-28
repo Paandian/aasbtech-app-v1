@@ -414,6 +414,15 @@ Section C contains:
 - Download follows the claim scope: adjuster own; manager/payroll in scope; no public link.
 - Documents are not printed in the claim report; the report is the financial form.
 
+**Implementation (2026-11-29).** `POST /claims/:id/attachments` takes a multipart file plus `kind` (`CLAIM_DOC` or
+`PAYMENT_PROOF`), an optional `category` and an optional `line_id`. The owning adjuster uploads claim documents while
+the group is PRE-DRAFT/DRAFT; management and payroll may add payment proof. The route reuses the shared storage seam
+with the key `claims/{groupId}/{sha256}`, the casefile extension/MIME allowlist and the 25 MB ceiling. Metadata is stored
+in `monthly_claim_attachment`; `GET /claims/:id` lists active attachments and
+`GET /claims/:id/attachments/:attachmentId/download` streams or redirects through the same storage. `DELETE` soft-deletes
+and writes `CLAIM_ATTACHMENT_DELETED`; upload writes `CLAIM_ATTACHMENT_UPLOADED`. The claim detail has a Documents card
+with download, remove and an upload form; documents remain outside the printed claim report.
+
 ---
 
 ## 10. Messages and notifications
@@ -619,7 +628,7 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 **Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
 Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
 the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email,
-manual holds and PENDING line transfer are live. Remaining: claim documents, PDF report, bookkeeping and the ETL line
+manual holds, PENDING line transfer and claim documents are live. Remaining: PDF report, bookkeeping and the ETL line
 backfill.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,

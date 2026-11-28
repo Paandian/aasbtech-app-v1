@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { runClaimCalendarForTenant } from './calendar.js';
+
+import type { PrismaClient } from '../generated/prisma/client.js';
+
+const NOW = new Date('2026-11-29T04:00:00.000Z');
+
+function group(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 1n,
+    tenant_id: 1n,
+    month: '2026-10',
+    processing_month: '2026-11',
+    status: 'DRAFT',
+    stage_due_at: new Date('2026-11-06T00:01:00+08:00'),
+    hold_until: null,
+    correction_open: false,
+    row_version: 1,
+    ...overrides,
+  };
+}
+
+function setup(rows: Array<Record<string, unknown>>, settings: Record<string, unknown> = {}) {
+  const updates: Array<{ where: Record<string, unknown>; data: Record<string, unknown> }> = [];
+  const events: Array<Record<string, unknown>> = [];
+  const updateMany = vi.fn(async (input: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+    updates.push(input);
+    return { count: 1 };
+  });
+
+  const prisma = {
+    monthlyClaimGroup: { findMany: vi.fn().mockResolvedValue(rows), updateMany },
+    setting: { findMany: vi.fn().mockResolvedValue(Object.entries(settings).map(([key, value]) => ({ key, value }))) },
+    claimEvent: {
+      create: vi.fn(async (input: { data: Record<string, unknown> }) => {
+        events.push(input.data);
+        return {};
+      }),
+    },
+  } as unknown as PrismaClient;
+
+  return { prisma, updates, events, updateMany };
+}
+
+describe('claim calendar', () => {
+  it('activates a due PRE-DRAFT and sets the day-6 deadline', async () => {
+    const { prisma, updates, events } = setup([group({ status: 'PRE-DRAFT' })]);
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+
+    expect(result.activated).toBe(1);
+    expect(updates[0]?.data).toMatchObject({
+      status: 'DRAFT',
+      stage_due_at: new Date('2026-11-06T00:01:00+08:00'),
+    });
+    expect(events[0]).toMatchObject({ event_code: 'CLAIM_ACTIVATED', source: 'SYSTEM' });
+  });
+
+  it('locks a due DRAFT into manager review', async () => {
+    const { prisma, updates, events } = setup([group()]);
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+
+    expect(result.locked).toBe(1);
+    expect(updates[0]?.data).toMatchObject({
+      status: 'MANAGER_REVIEW',
+      stage_due_at: new Date('2026-11-09T00:01:00+08:00'),
+    });
+    expect(events[0]).toMatchObject({ event_code: 'CLAIM_STATUS_CHANGED', source: 'SYSTEM' });
+  });
+
+  it('forwards manager review on day 9 and clerk review on day 13', async () => {
+    const manager = setup([group({ status: 'MANAGER_REVIEW' })]);
+    await expect(runClaimCalendarForTenant(manager.prisma, 1n, NOW)).resolves.toMatchObject({ managerForwarded: 1 });
+    expect(manager.updates[0]?.data).toMatchObject({
+      status: 'PAYROLL_CLERK_REVIEW',
+      stage_due_at: new Date('2026-11-13T00:01:00+08:00'),
+    });
+
+    const clerk = setup([
+      group({ status: 'PAYROLL_CLERK_REVIEW', stage_due_at: new Date('2026-11-13T00:01:00+08:00') }),
+    ]);
+    await expect(runClaimCalendarForTenant(clerk.prisma, 1n, NOW)).resolves.toMatchObject({ payrollForwarded: 1 });
+    expect(clerk.updates[0]?.data).toMatchObject({ status: 'PAYROLL_MANAGER_REVIEW', stage_due_at: null });
+  });
+
+  it('sets a future deadline without forwarding and skips a held group', async () => {
+    const future = setup([
+      group({ processing_month: '2026-12', stage_due_at: null }),
+      group({ id: 2n, correction_open: true }),
+    ]);
+    const result = await runClaimCalendarForTenant(future.prisma, 1n, NOW);
+    expect(result.deadlinesSet).toBe(1);
+    expect(result.locked).toBe(0);
+    expect(future.updates[0]?.data).toMatchObject({ stage_due_at: new Date('2026-12-06T00:01:00+08:00') });
+  });
+
+  it('does not write an event when the row version changed under it', async () => {
+    const { prisma, updateMany, events } = setup([group()]);
+    updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+    expect(result.skipped).toBe(1);
+    expect(events).toHaveLength(0);
+  });
+});

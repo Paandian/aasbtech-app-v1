@@ -2,6 +2,7 @@ import { buildReference } from '../casefiles/store.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
+import { runClaimCalendarForTenant } from './calendar.js';
 import { ensureCurrentMonthForecasts } from './forecast.js';
 import { availableClaimTransitions } from './rules.js';
 import { canReadClaims, claimScopeWhere } from './scope.js';
@@ -263,6 +264,8 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       // A forecast must exist for every adjuster with an invoice in the accruing month, not only for whoever clicked
       // Current. Materialise the missing PRE-DRAFT groups before the counts and the page query.
       await ensureCurrentMonthForecasts(prisma, auth.tenant_id, invoiceMonth, processingMonth);
+      // Catch up any missed 1/6/9/13 transition before listing; the worker runs the same calendar for idle tenants.
+      await runClaimCalendarForTenant(prisma, auth.tenant_id);
 
       if (query.month) base.month = query.month;
       if (query.adjuster_id !== undefined) base.adjuster_id = BigInt(query.adjuster_id);

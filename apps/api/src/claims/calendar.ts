@@ -1,0 +1,285 @@
+import type { PrismaClient } from '../generated/prisma/client.js';
+
+/**
+ * The 1/6/9/13 claim calendar. The worker runs it periodically, and the claims list runs a tenant catch-up so a missed
+ * midnight run does not leave a group in the wrong stage. Every action is conditional on `row_version`, so the worker
+ * and a page load cannot both advance the same group.
+ */
+
+export type ClaimCalendarSettings = {
+  adjusterLockDay: number;
+  managerForwardDay: number;
+  payrollForwardDay: number;
+};
+
+export type ClaimCalendarResult = {
+  activated: number;
+  locked: number;
+  managerForwarded: number;
+  payrollForwarded: number;
+  deadlinesSet: number;
+  skipped: number;
+};
+
+const DEFAULT_SETTINGS: ClaimCalendarSettings = {
+  adjusterLockDay: 6,
+  managerForwardDay: 9,
+  payrollForwardDay: 13,
+};
+
+const ACTIVE_STATUSES = [
+  'PRE-DRAFT',
+  'DRAFT',
+  'MANAGER_REVIEW',
+  'MANAGER_APPROVED',
+  'PAYROLL_CLERK_REVIEW',
+  'PAYROLL_CLERK_APPROVED',
+] as const;
+
+function currentInvoiceMonth(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === 'year')?.value ?? '';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  return `${year}-${month}`;
+}
+
+function nextMonth(month: string): string {
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  start.setUTCMonth(start.getUTCMonth() + 1);
+  return start.toISOString().slice(0, 7);
+}
+
+/** Day N at 00:01 Kuala Lumpur. */
+function stageDueAt(month: string, day: number): Date {
+  return new Date(`${month}-${String(day).padStart(2, '0')}T00:01:00+08:00`);
+}
+
+function numberSetting(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : fallback;
+}
+
+export async function loadClaimCalendarSettings(
+  prisma: PrismaClient,
+  tenantId: bigint,
+): Promise<ClaimCalendarSettings> {
+  const rows = await prisma.setting.findMany({
+    where: {
+      tenant_id: tenantId,
+      key: {
+        in: ['claims.adjuster_lock_day', 'claims.manager_forward_day', 'claims.payroll_forward_day'],
+      },
+    },
+    select: { key: true, value: true },
+  });
+  const byKey = new Map(rows.map((row) => [row.key, row.value]));
+  return {
+    adjusterLockDay: numberSetting(byKey.get('claims.adjuster_lock_day'), DEFAULT_SETTINGS.adjusterLockDay),
+    managerForwardDay: numberSetting(byKey.get('claims.manager_forward_day'), DEFAULT_SETTINGS.managerForwardDay),
+    payrollForwardDay: numberSetting(byKey.get('claims.payroll_forward_day'), DEFAULT_SETTINGS.payrollForwardDay),
+  };
+}
+
+type GroupRow = {
+  id: bigint;
+  tenant_id: bigint;
+  month: string;
+  processing_month: string | null;
+  status: string;
+  stage_due_at: Date | null;
+  hold_until: Date | null;
+  correction_open: boolean;
+  row_version: number;
+};
+
+type Transition = {
+  from: string;
+  to: string;
+  event: string;
+  data: Record<string, unknown>;
+  bucket: 'activated' | 'locked' | 'managerForwarded' | 'payrollForwarded';
+};
+
+function transitionFor(
+  group: GroupRow,
+  now: Date,
+  currentMonth: string,
+  settings: ClaimCalendarSettings,
+): Transition | { deadline: Date } | null {
+  const processingMonth = group.processing_month ?? nextMonth(group.month);
+  const onHold = group.correction_open || (group.hold_until !== null && group.hold_until > now);
+  if (onHold) return null;
+
+  if (group.status === 'PRE-DRAFT') {
+    if (processingMonth > currentMonth) return null;
+    return {
+      from: 'PRE-DRAFT',
+      to: 'DRAFT',
+      event: 'CLAIM_ACTIVATED',
+      bucket: 'activated',
+      data: {
+        status: 'DRAFT',
+        activated_at: now,
+        stage_due_at: stageDueAt(processingMonth, settings.adjusterLockDay),
+        row_version: { increment: 1 },
+      },
+    };
+  }
+
+  if (group.status === 'DRAFT') {
+    const deadline = group.stage_due_at ?? stageDueAt(processingMonth, settings.adjusterLockDay);
+    if (deadline > now) return group.stage_due_at === null ? { deadline } : null;
+    return {
+      from: 'DRAFT',
+      to: 'MANAGER_REVIEW',
+      event: 'CLAIM_STATUS_CHANGED',
+      bucket: 'locked',
+      data: {
+        status: 'MANAGER_REVIEW',
+        submitted_at: now,
+        stage_due_at: stageDueAt(processingMonth, settings.managerForwardDay),
+        row_version: { increment: 1 },
+      },
+    };
+  }
+
+  if (group.status === 'MANAGER_REVIEW' || group.status === 'MANAGER_APPROVED') {
+    const deadline = group.stage_due_at ?? stageDueAt(processingMonth, settings.managerForwardDay);
+    if (deadline > now) return group.stage_due_at === null ? { deadline } : null;
+    return {
+      from: group.status,
+      to: 'PAYROLL_CLERK_REVIEW',
+      event: 'CLAIM_STATUS_CHANGED',
+      bucket: 'managerForwarded',
+      data: {
+        status: 'PAYROLL_CLERK_REVIEW',
+        stage_due_at: stageDueAt(processingMonth, settings.payrollForwardDay),
+        row_version: { increment: 1 },
+      },
+    };
+  }
+
+  if (group.status === 'PAYROLL_CLERK_REVIEW' || group.status === 'PAYROLL_CLERK_APPROVED') {
+    const deadline = group.stage_due_at ?? stageDueAt(processingMonth, settings.payrollForwardDay);
+    if (deadline > now) return group.stage_due_at === null ? { deadline } : null;
+    return {
+      from: group.status,
+      to: 'PAYROLL_MANAGER_REVIEW',
+      event: 'CLAIM_STATUS_CHANGED',
+      bucket: 'payrollForwarded',
+      data: {
+        status: 'PAYROLL_MANAGER_REVIEW',
+        stage_due_at: null,
+        row_version: { increment: 1 },
+      },
+    };
+  }
+
+  return null;
+}
+
+export async function runClaimCalendarForTenant(
+  prisma: PrismaClient,
+  tenantId: bigint,
+  now = new Date(),
+): Promise<ClaimCalendarResult> {
+  const result: ClaimCalendarResult = {
+    activated: 0,
+    locked: 0,
+    managerForwarded: 0,
+    payrollForwarded: 0,
+    deadlinesSet: 0,
+    skipped: 0,
+  };
+
+  const [groups, settings] = await Promise.all([
+    prisma.monthlyClaimGroup.findMany({
+      where: { tenant_id: tenantId, status: { in: [...ACTIVE_STATUSES] } },
+      select: {
+        id: true,
+        tenant_id: true,
+        month: true,
+        processing_month: true,
+        status: true,
+        stage_due_at: true,
+        hold_until: true,
+        correction_open: true,
+        row_version: true,
+      },
+    }),
+    loadClaimCalendarSettings(prisma, tenantId),
+  ]);
+  if (groups.length === 0) return result;
+
+  const currentMonth = currentInvoiceMonth(now);
+
+  for (const group of groups) {
+    const action = transitionFor(group as GroupRow, now, currentMonth, settings);
+    if (action === null) continue;
+    if ('deadline' in action) {
+      const updated = await prisma.monthlyClaimGroup.updateMany({
+        where: { id: group.id, status: group.status, row_version: group.row_version },
+        data: { stage_due_at: action.deadline },
+      });
+      if (updated.count > 0) result.deadlinesSet += 1;
+      continue;
+    }
+
+    const updated = await prisma.monthlyClaimGroup.updateMany({
+      where: { id: group.id, status: group.status, row_version: group.row_version },
+      data: action.data,
+    });
+    if (updated.count === 0) {
+      result.skipped += 1;
+      continue;
+    }
+
+    await prisma.claimEvent.create({
+      data: {
+        tenant_id: group.tenant_id,
+        group_id: group.id,
+        event_code: action.event,
+        source: 'SYSTEM',
+        payload: {
+          from: action.from,
+          to: action.to,
+          auto: true,
+          month: group.month,
+          processing_month: group.processing_month ?? nextMonth(group.month),
+        },
+      },
+    });
+    result[action.bucket] += 1;
+  }
+
+  return result;
+}
+
+/** Worker entry point: every tenant with an active claim, one job run only when something moved. */
+export async function runClaimCalendar(prisma: PrismaClient, now = new Date()): Promise<ClaimCalendarResult> {
+  const tenants = await prisma.monthlyClaimGroup.findMany({
+    where: { status: { in: [...ACTIVE_STATUSES] } },
+    select: { tenant_id: true },
+    distinct: ['tenant_id'],
+  });
+
+  const total: ClaimCalendarResult = {
+    activated: 0,
+    locked: 0,
+    managerForwarded: 0,
+    payrollForwarded: 0,
+    deadlinesSet: 0,
+    skipped: 0,
+  };
+
+  for (const { tenant_id } of tenants) {
+    const result = await runClaimCalendarForTenant(prisma, tenant_id, now);
+    for (const key of Object.keys(total) as Array<keyof ClaimCalendarResult>) total[key] += result[key];
+  }
+
+  return total;
+}

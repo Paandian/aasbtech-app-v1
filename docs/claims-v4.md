@@ -166,6 +166,12 @@ The jobs operate on each group's **stage deadline**, not only on a global day. A
 deadline for the group; an unlock/resubmit can set a new deadline. A group whose deadline has passed is forwarded, so a
 missed midnight run catches up on the next run.
 
+**Implementation (2026-11-29).** `apps/api/src/claims/calendar.ts` runs from the worker every minute
+(`claims.calendar`) and is also called as a tenant catch-up when `/claims` loads. It is conditional on `row_version`, so
+a page load and the worker cannot both advance one group; skipped groups are counted. `job_run` is written only when a
+run moved something. The lock and forward days come from `claims.adjuster_lock_day`, `claims.manager_forward_day` and
+`claims.payroll_forward_day` (default 6/9/13).
+
 ### 4.3 Transition table
 
 | From                                                             | To                     | Actor                             | Notes                                                      |

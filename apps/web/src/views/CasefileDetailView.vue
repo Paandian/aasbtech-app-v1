@@ -25,6 +25,7 @@ import ActivityFeed from '../components/ActivityFeed.vue';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
+import NricReveal from '../components/NricReveal.vue';
 import StagePill from '../components/StagePill.vue';
 import WorkflowActionIcon from '../components/WorkflowActionIcon.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
@@ -369,12 +370,15 @@ const additionalFacts = computed(() => {
   const record = detail.value;
   if (!record) return [];
 
-  const rows: Array<{ label: string; value: string }> = [];
+  const rows: Array<{ label: string; value?: string; nric?: 'third_party' }> = [];
   const add = (label: string, value: string | null | undefined): void => {
     if (value) rows.push({ label, value });
   };
 
   add('Third party', record.third_party_name);
+  if (record.third_party_name || record.third_party_nric_on_file) {
+    rows.push({ label: 'Third-party NRIC', nric: 'third_party' });
+  }
   add('Third-party phone', record.third_party_phone);
   add('Third-party email', record.third_party_email);
   const vehicle = [record.third_party_vehicle_no?.toUpperCase(), record.third_party_vehicle_model]
@@ -1053,8 +1057,15 @@ async function submitAction(): Promise<void> {
                   <dd>{{ detail.insured_name ?? '—' }}</dd>
                 </div>
                 <div class="fact">
-                  <dt>NRIC on file</dt>
-                  <dd>{{ detail.insured_nric_on_file ? 'On file' : 'Not on file' }}</dd>
+                  <dt>NRIC</dt>
+                  <dd>
+                    <NricReveal
+                      :casefile-id="detail.id"
+                      field="insured"
+                      label="Insured"
+                      :on-file="detail.insured_nric_on_file"
+                    />
+                  </dd>
                 </div>
                 <div class="fact">
                   <dt>Phone</dt>
@@ -1099,8 +1110,15 @@ async function submitAction(): Promise<void> {
                   <dd>{{ detail.driver_name ?? '—' }}</dd>
                 </div>
                 <div class="fact">
-                  <dt>NRIC on file</dt>
-                  <dd>{{ detail.driver_nric_on_file ? 'On file' : 'Not on file' }}</dd>
+                  <dt>NRIC</dt>
+                  <dd>
+                    <NricReveal
+                      :casefile-id="detail.id"
+                      field="driver"
+                      label="Driver"
+                      :on-file="detail.driver_nric_on_file"
+                    />
+                  </dd>
                 </div>
                 <div class="fact">
                   <dt>Phone</dt>
@@ -1252,7 +1270,15 @@ async function submitAction(): Promise<void> {
             <div class="facts">
               <div v-for="row in additionalFacts" :key="row.label" class="fact">
                 <dt>{{ row.label }}</dt>
-                <dd>{{ row.value }}</dd>
+                <dd v-if="row.nric">
+                  <NricReveal
+                    :casefile-id="detail.id"
+                    :field="row.nric"
+                    label="Third party"
+                    :on-file="detail.third_party_nric_on_file"
+                  />
+                </dd>
+                <dd v-else>{{ row.value }}</dd>
               </div>
             </div>
           </details>

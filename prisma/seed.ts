@@ -42,6 +42,7 @@ const ALL_CODES = PERMISSIONS.map((p) => p.code);
 
 const clerkBundle = [
   'casefile.read.all',
+  'casefile.nric.read',
   'casefile.create',
   'casefile.update',
   'casefile.assign.branch',
@@ -94,6 +95,7 @@ const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: Readonl
     name_en: 'Adjuster',
     permissions: [
       'casefile.read.assigned',
+      'casefile.nric.read',
       'casefile.transition.investigate',
       'document.read',
       'document.upload',

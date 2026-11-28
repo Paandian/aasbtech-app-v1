@@ -219,9 +219,11 @@ Composition:
 6. Danger zone: Cancel casefile, with a reason and a final danger confirmation.
 7. Dialogs.
 
-The four detail cards use two-column facts on desktop and one column below 720px. The label is **NRIC on file**; the
-value is “On file” or “Not on file”. “Not on file” means the source record has no NRIC, not that the value is hidden.
-The actual number is never sent to the browser until P5-02 adds the permission-gated decrypt view (see §6).
+The four detail cards use two-column facts on desktop and one column below 720px. The label is **NRIC**; a caller with
+`casefile.nric.read` sees **Reveal**, then the number in mono with **Hide**. A caller without the permission sees
+"On file", and a source record with no NRIC always reads "Not on file". "Not on file" means the source had no NRIC, not
+that the value is hidden. The number only arrives through the audited reveal request; it is never part of the detail,
+list, search or export payload (see §6).
 
 **Workflow card.** Show every available forward transition as a large tone-coded action button in one wrapping row. Each
 button carries an icon above its verb; the tone is stable per action (blue, green, amber, violet, teal, rose or slate).
@@ -518,23 +520,30 @@ the in-scope ids and fetch only the requested page; if the archive ever makes th
 
 - Case Information: reference, department, classification, claim number, branch, received, loss date/time/place,
   postcode, state/district, legacy reference, flag reason.
-- Insured Details: insured, NRIC on file, phone, email, vehicle, model.
-- Insured Driver Details: driver, NRIC on file, phone, email, police report no/date.
+- Insured Details: insured, NRIC, phone, email, vehicle, model.
+- Insured Driver Details: driver, NRIC, phone, email, police report no/date.
 - Insurer Details: insurer, claim handler, policy, assigned date, cover, comment.
-- Additional details: third party, representation, invoice/closure, cancellation — only when populated.
-- NRIC ciphertext never reaches the client; only `*_nric_on_file`.
+- Additional details: third party (with NRIC when the person exists), representation, invoice/closure, cancellation —
+  only when populated.
+- NRIC ciphertext never reaches the client. The detail sends `*_nric_on_file`; plaintext comes only from the reveal
+  endpoint, one field per request.
 - Money is a decimal string formatted with `formatMoney`; dates are business dates (`DD/MM/YYYY`).
 
-### NRIC visibility — P5-02
+### NRIC visibility — P5-02 (live 2026-11-28)
 
 The ETL seals the V3 `insuredIC`, `insuredDriverIc` and `thirdPartyClaimantIc` values. The current database holds
 **7,992 insured**, **1,835 driver** and **1,641 third-party** sealed NRICs; a source null stays null.
 
-- The API sends only `*_nric_on_file`. **“On file”** means a sealed value exists; **“Not on file”** means the V3 source
-  had no NRIC. It is not a development placeholder, and case 236982 genuinely has none.
-- The actual number is **not** shown in the live UI, and it will not appear without **P5-02**: a permission-gated
-  decrypt read plus an audit event. Do not expose ciphertext or add a client-side reveal. If the client wants the
-  actual NRIC visible to authorised users, P5-02 is the gate; the data is already sealed and the key is available.
+- The detail API sends only `*_nric_on_file`. **“On file”** means a sealed value exists; **“Not on file”** means the V3
+  source had no NRIC. It is not a development placeholder, and case 236982 genuinely has none.
+- `POST /casefiles/:id/nric/reveal` with `{ field }` decrypts **one** field. It requires `casefile.nric.read` **and**
+  the normal file row scope, so Detail-Search does not widen decryption. The response is `Cache-Control: no-store`.
+- The permission is held by HQ clerk/manager/admin/super, branch clerk/branch manager and adjuster. Editor, director,
+  account and payroll do not get it.
+- Every reveal writes `NRIC_REVEALED` with the actor and `{ field }`; the value is never written to an event or log. The
+  activity feed shows “NRIC revealed · Insured/Driver/Third party”.
+- Do not expose ciphertext, add a client-side decrypt, or include an NRIC in list/search/export. The reveal route is the
+  only path.
 
 ---
 
@@ -631,15 +640,14 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 
 **Pending, in the order the existing plan expects:**
 
-| Phase / task       | Work                                                                                               |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| P5-02              | NRIC decrypt view: permission-gated read + audit; the actual number is not shown until this lands  |
-| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                           |
-| P5-08              | Monthly claims and claim-group workflow                                                            |
-| P5-10              | Notification bell, overdue alerts, nightly digest email                                            |
-| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff and adjuster/clerk transfer are done |
-| Deferred V4        | Delete-request workflow; per-user landing preference                                               |
-| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                         |
+| Phase / task       | Work                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                               |
+| P5-08              | Monthly claims and claim-group workflow                                                                |
+| P5-10              | Notification bell, overdue alerts, nightly digest email                                                |
+| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                                   |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                             |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
 dialog are live. **P5-05 is complete:** the four Home queue cards load from one scoped aggregate, TAT is computed from

@@ -11,6 +11,7 @@ import type { AuthContext } from '../auth/context.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
+import type { CasefileNricService } from './nric.js';
 import type { CasefileStore } from './store.js';
 import type { CasefileTransferService } from './transfers.js';
 import type { TransitionService } from './transitions.js';
@@ -20,7 +21,7 @@ const auth: AuthContext = {
   user_id: 5n,
   tenant_id: 1n,
   roles: ['manager'],
-  permissions: ['casefile.read.all'],
+  permissions: ['casefile.read.all', 'casefile.nric.read'],
   branch_ids: [],
 };
 
@@ -129,6 +130,9 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
   const transfers: CasefileTransferService = {
     transfer: async (_auth, id) => ({ id: Number(id), row_version: 4 }),
   };
+  const nric: CasefileNricService = {
+    reveal: async (_auth, _id, field) => ({ field, value: field === 'insured' ? '900101-01-1234' : null }),
+  };
 
   app.use(
     '/casefiles',
@@ -140,6 +144,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       activity,
       creation,
       transfers,
+      nric,
     ),
   );
   app.use(errorHandler);
@@ -412,5 +417,28 @@ describe('casefile comments', () => {
   it('deletes a comment', async () => {
     const response = await request(appWith(store())).delete('/casefiles/12345/comments/1');
     expect(response.status).toBe(204);
+  });
+});
+
+describe('casefile NRIC reveal', () => {
+  it('returns one field and forbids caching it', async () => {
+    const response = await request(appWith(store())).post('/casefiles/12345/nric/reveal').send({ field: 'insured' });
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.data).toEqual({ field: 'insured', value: '900101-01-1234' });
+  });
+
+  it('rejects an unknown field', async () => {
+    const response = await request(appWith(store())).post('/casefiles/12345/nric/reveal').send({ field: 'policy' });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('refuses a caller without casefile.nric.read', async () => {
+    const response = await request(appWith(store(), { ...auth, permissions: ['casefile.read.all'] }))
+      .post('/casefiles/12345/nric/reveal')
+      .send({ field: 'insured' });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
   });
 });

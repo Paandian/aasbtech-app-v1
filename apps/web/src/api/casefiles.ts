@@ -4,6 +4,8 @@ import type {
   CasefileCreate,
   CasefileCreateResult,
   CasefileDetail,
+  CasefileNric,
+  CasefileNricField,
   CasefilePatch,
   CasefileSearchDetail,
   CasefileStats,
@@ -118,6 +120,15 @@ export async function transferCasefile(id: number, input: CasefileTransfer): Pro
 
 export async function getCasefile(id: number): Promise<CasefileDetail> {
   const body = await apiFetch<{ data: CasefileDetail }>(`/casefiles/${String(id)}`);
+  return body.data;
+}
+
+/** One field per call; the server decrypts it, audits the access and returns the plain value. */
+export async function revealCasefileNric(id: number, field: CasefileNricField): Promise<CasefileNric> {
+  const body = await apiFetch<{ data: CasefileNric }>(`/casefiles/${String(id)}/nric/reveal`, {
+    method: 'POST',
+    body: { field },
+  });
   return body.data;
 }
 

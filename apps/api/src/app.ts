@@ -22,6 +22,7 @@ import { createBulletinService } from './bulletins/service.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
 import { createCasefileCommentService } from './casefiles/comments.js';
 import { createCasefileCreateService } from './casefiles/create.js';
+import { createCasefileNricService } from './casefiles/nric.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
 import { createCasefileTransferService } from './casefiles/transfers.js';
@@ -118,6 +119,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileActivityService(prisma),
       createCasefileCreateService(prisma),
       createCasefileTransferService(prisma),
+      createCasefileNricService(prisma, auth.settings.appEncryptionKey),
     ),
   );
 

@@ -44,6 +44,18 @@ describe('activityDetail', () => {
     ).toBe('Changed: insured_name, claim_no');
   });
 
+  it('names the person for an NRIC reveal without exposing the number', () => {
+    expect(activityLabel('NRIC_REVEALED')).toBe('NRIC revealed');
+    expect(
+      activityDetail(
+        event({
+          event_code: 'NRIC_REVEALED',
+          payload: { field: 'driver' },
+        }),
+      ),
+    ).toBe('Driver');
+  });
+
   it('returns null when the label already carries the detail', () => {
     expect(activityDetail(event())).toBeNull();
   });

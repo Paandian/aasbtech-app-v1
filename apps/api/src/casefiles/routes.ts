@@ -3,17 +3,20 @@ import {
   CasefileCommentCreateSchema,
   CasefileCreateSchema,
   CasefileListQuerySchema,
+  CasefileNricRevealSchema,
   CasefilePatchSchema,
   CasefileTransferSchema,
   TransitionRequestSchema,
 } from '@aasb/contracts';
 import { Router } from 'express';
 
+import { requirePermission } from '../auth/require-permission.js';
 import { AppError } from '../http/errors.js';
 
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
+import type { CasefileNricService } from './nric.js';
 import type { CasefileStore } from './store.js';
 import type { CasefileTransferService } from './transfers.js';
 import type { TransitionService } from './transitions.js';
@@ -39,6 +42,7 @@ export function casefileRouter(
   activity: CasefileActivityService,
   creation: CasefileCreateService,
   transfers: CasefileTransferService,
+  nric: CasefileNricService,
 ): Router {
   const router = Router();
 
@@ -181,6 +185,17 @@ export function casefileRouter(
     const commentId = parseCasefileId(req.params.commentId);
     await comments.remove(auth, id, commentId, req.requestId);
     res.status(204).end();
+  });
+
+  /** Decrypts one sealed NRIC field and records who looked at what. Never cached. */
+  router.post('/:id/nric/reveal', requirePermission('casefile.nric.read'), async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params['id']);
+    const { field } = CasefileNricRevealSchema.parse(req.body);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ data: await nric.reveal(auth, id, field, req.requestId) });
   });
 
   /** Fields only. The workflow position changes exclusively through `/transitions`. */

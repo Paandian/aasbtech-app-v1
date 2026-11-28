@@ -26,6 +26,7 @@ const LABELS: Record<string, string> = {
   CLOSED: 'File closed',
   CANCELLED: 'File cancelled',
   CASE_EDITED: 'Casefile edited',
+  NRIC_REVEALED: 'NRIC revealed',
   DOCUMENT_UPLOADED: 'Document uploaded',
   DOCUMENT_DELETED: 'Document deleted',
   COMMENT_ADDED: 'Comment added',
@@ -42,11 +43,16 @@ export function activityLabel(code: string): string {
 
 /** A short, human detail from the event payload; labels already carry the action. */
 export function activityDetail(event: CasefileActivity): string | null {
-  const payload = event.payload as { fields?: unknown } | null;
+  const payload = event.payload as { fields?: unknown; field?: unknown } | null;
 
   if (event.event_code === 'CASE_EDITED' && payload && Array.isArray(payload.fields)) {
     const fields = payload.fields.filter((field): field is string => typeof field === 'string');
     return fields.length > 0 ? `Changed: ${fields.join(', ')}` : null;
+  }
+
+  if (event.event_code === 'NRIC_REVEALED' && payload && typeof payload.field === 'string') {
+    const fields: Record<string, string> = { insured: 'Insured', driver: 'Driver', third_party: 'Third party' };
+    return fields[payload.field] ?? payload.field;
   }
 
   return null;

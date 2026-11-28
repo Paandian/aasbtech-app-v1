@@ -214,6 +214,24 @@ export const CasefileDetailSchema = CasefileSummarySchema.extend({
 export type CasefileDetail = z.infer<typeof CasefileDetailSchema>;
 
 /**
+ * NRIC decryption is a separate permission and a separate request per field, so every disclosure carries its own audit
+ * event. `value` is `null` when the V3 source had no NRIC for that person.
+ */
+export const CasefileNricFieldSchema = z.enum(['insured', 'driver', 'third_party']);
+export type CasefileNricField = z.infer<typeof CasefileNricFieldSchema>;
+
+export const CasefileNricRevealSchema = z.strictObject({
+  field: CasefileNricFieldSchema,
+});
+export type CasefileNricReveal = z.infer<typeof CasefileNricRevealSchema>;
+
+export const CasefileNricSchema = z.object({
+  field: CasefileNricFieldSchema,
+  value: z.string().nullable(),
+});
+export type CasefileNric = z.infer<typeof CasefileNricSchema>;
+
+/**
  * Detail-Search is a tenant-wide read-only lookup. It carries the final-report documents so the dialog can list and
  * download them without a second scoped document request.
  */

@@ -1,0 +1,467 @@
+import { buildReference } from '../casefiles/store.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { AppError } from '../http/errors.js';
+
+import { availableClaimTransitions } from './rules.js';
+import { claimScopeWhere } from './scope.js';
+import { deriveSectionA } from './section-a.js';
+
+import type { AuthContext } from '../auth/context.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
+import type {
+  ClaimCounts,
+  ClaimGroupDetail,
+  ClaimGroupStatus,
+  ClaimGroupSummary,
+  ClaimLine,
+  ClaimListQuery,
+  ClaimMonth,
+  ClaimTransitionOption,
+} from '@aasb/contracts';
+
+type ClaimMonthString = ClaimMonth;
+
+const DRAFT_STATUSES: readonly string[] = ['PRE-DRAFT', 'DRAFT'];
+
+function userLabel(user: { username: string | null; full_name: string }): string {
+  return user.username?.trim() || user.full_name;
+}
+
+function money(value: Prisma.Decimal | null): string | null {
+  return value === null ? null : value.toFixed(2);
+}
+
+function sumMoney(...values: Array<string | null>): string {
+  let total = new Prisma.Decimal(0);
+  for (const value of values) {
+    if (value !== null) total = total.plus(value);
+  }
+  return total.toFixed(2);
+}
+
+async function adjusterNames(prisma: PrismaClient, ids: bigint[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, username: true, full_name: true },
+  });
+  return new Map(users.map((user) => [String(user.id), userLabel(user)]));
+}
+
+/** Casefile references for stored Section A lines. The line keeps only the id, so the reference stays current. */
+async function casefileReferences(prisma: PrismaClient, ids: bigint[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const files = await prisma.casefile.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      created_at: true,
+      department: { select: { name: true } },
+      file_classification: { select: { code: true } },
+      branch: { select: { code: true } },
+    },
+  });
+  return new Map(
+    files.map((file) => [
+      String(file.id),
+      buildReference({
+        id: file.id,
+        created_at: file.created_at,
+        departmentName: file.department?.name ?? null,
+        classificationCode: file.file_classification?.code ?? null,
+        branchCode: file.branch?.code ?? null,
+      }),
+    ]),
+  );
+}
+
+type StoredLine = {
+  id: bigint;
+  group_id: bigint;
+  casefile_id: bigint | null;
+  section: string;
+  source: string;
+  line_type: string | null;
+  label: string | null;
+  rate: Prisma.Decimal | null;
+  days: Prisma.Decimal | null;
+  amount: Prisma.Decimal;
+  invoice_no: string | null;
+  invoice_amount: Prisma.Decimal | null;
+  adj_fees: Prisma.Decimal | null;
+  place_of_loss: string | null;
+};
+
+function storedLine(line: StoredLine, references: Map<string, string>): ClaimLine {
+  return {
+    id: Number(line.id),
+    group_id: Number(line.group_id),
+    casefile_id: line.casefile_id === null ? null : Number(line.casefile_id),
+    casefile_reference: line.casefile_id === null ? null : (references.get(String(line.casefile_id)) ?? null),
+    section: line.section as ClaimLine['section'],
+    source: line.source as ClaimLine['source'],
+    line_type: line.line_type,
+    label: line.label,
+    rate: money(line.rate),
+    days: line.days === null ? null : line.days.toFixed(2),
+    amount: line.amount.toFixed(2),
+    invoice_no: line.invoice_no,
+    invoice_amount: money(line.invoice_amount),
+    adj_fees: money(line.adj_fees),
+    place_of_loss: line.place_of_loss,
+  };
+}
+
+export type ClaimStore = {
+  list(
+    auth: AuthContext,
+    query: ClaimListQuery,
+  ): Promise<{
+    data: ClaimGroupSummary[];
+    meta: { page: number; page_size: number; total: number };
+    counts: ClaimCounts;
+  }>;
+  get(auth: AuthContext, id: bigint): Promise<ClaimGroupDetail | null>;
+  transitions(auth: AuthContext, id: bigint): Promise<ClaimTransitionOption[]>;
+  adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
+};
+
+export function createClaimStore(prisma: PrismaClient): ClaimStore {
+  return {
+    async list(auth, query) {
+      const scope: Prisma.MonthlyClaimGroupWhereInput = { tenant_id: auth.tenant_id, ...claimScopeWhere(auth) };
+      const base: Prisma.MonthlyClaimGroupWhereInput = { ...scope };
+
+      if (query.month) base.month = query.month;
+      if (query.adjuster_id !== undefined) base.adjuster_id = BigInt(query.adjuster_id);
+      if (query.branch_id !== undefined) base.branch_id = BigInt(query.branch_id);
+
+      if (query.search) {
+        const [users, branches] = await Promise.all([
+          prisma.user.findMany({
+            where: {
+              tenant_id: auth.tenant_id,
+              OR: [{ username: { contains: query.search } }, { full_name: { contains: query.search } }],
+            },
+            select: { id: true },
+          }),
+          prisma.branch.findMany({
+            where: { tenant_id: auth.tenant_id, name: { contains: query.search } },
+            select: { id: true },
+          }),
+        ]);
+        base.OR = [
+          { month: { contains: query.search } },
+          { adjuster_id: { in: users.map((user) => user.id) } },
+          { branch_id: { in: branches.map((branch) => branch.id) } },
+        ];
+      }
+
+      const where: Prisma.MonthlyClaimGroupWhereInput = { ...base };
+      if (query.status !== undefined) {
+        where.status = Array.isArray(query.status) ? { in: query.status } : query.status;
+      }
+
+      const skip = (query.page - 1) * query.page_size;
+
+      const [total, rows, statusCounts] = await Promise.all([
+        prisma.monthlyClaimGroup.count({ where }),
+        prisma.monthlyClaimGroup.findMany({
+          where,
+          orderBy: [{ month: 'desc' }, { adjuster_id: 'asc' }, { id: 'asc' }],
+          skip,
+          take: query.page_size,
+          select: {
+            id: true,
+            adjuster_id: true,
+            month: true,
+            status: true,
+            branch_id: true,
+            activated_at: true,
+            submitted_at: true,
+            paid_at: true,
+            paid_amount: true,
+            row_version: true,
+            updated_at: true,
+            branch: { select: { name: true } },
+          },
+        }),
+        prisma.monthlyClaimGroup.groupBy({
+          by: ['status'],
+          where: base,
+          _count: { _all: true },
+        }),
+      ]);
+
+      const names = await adjusterNames(prisma, [...new Set(rows.map((row) => row.adjuster_id))]);
+
+      const draftIds = rows.filter((row) => DRAFT_STATUSES.includes(row.status)).map((row) => row.id);
+      const frozenIds = rows.filter((row) => !DRAFT_STATUSES.includes(row.status)).map((row) => row.id);
+
+      const [frozen, manual] = await Promise.all([
+        frozenIds.length === 0
+          ? Promise.resolve([])
+          : prisma.monthlyClaimLine.groupBy({
+              by: ['group_id'],
+              where: { group_id: { in: frozenIds } },
+              _sum: { amount: true },
+              _count: { _all: true },
+            }),
+        draftIds.length === 0
+          ? Promise.resolve([])
+          : prisma.monthlyClaimLine.groupBy({
+              by: ['group_id'],
+              where: { group_id: { in: draftIds }, section: { in: ['B', 'C'] } },
+              _sum: { amount: true },
+              _count: { _all: true },
+            }),
+      ]);
+
+      const derived =
+        draftIds.length === 0
+          ? []
+          : await prisma.$queryRaw<Array<{ id: bigint; line_count: bigint; total: string }>>(Prisma.sql`
+              SELECT g.id,
+                     COUNT(cc.id) AS line_count,
+                     CAST(COALESCE(SUM(
+                       COALESCE(cc.mileage, 0) + COALESCE(cc.additional, 0) + COALESCE(cc.sd_stamps, 0) +
+                       COALESCE(cc.medical_report, 0) + COALESCE(cc.police_doc, 0) + COALESCE(cc.jpj_doc, 0) +
+                       COALESCE(cc.misc, 0) + COALESCE(cc.typing, 0)
+                     ), 0) AS CHAR) AS total
+              FROM monthly_claim_group g
+              LEFT JOIN casefile f
+                ON f.tenant_id = g.tenant_id
+               AND f.deleted_at IS NULL
+               AND f.phase IN ('INVOICING', 'DISPATCH', 'CLOSED')
+               AND f.invoiced_at >= STR_TO_DATE(CONCAT(g.month, '-01'), '%Y-%m-%d')
+               AND f.invoiced_at < DATE_ADD(STR_TO_DATE(CONCAT(g.month, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
+              LEFT JOIN casefile_claim cc ON cc.casefile_id = f.id AND cc.adjuster_id = g.adjuster_id
+              WHERE g.id IN (${Prisma.join(draftIds)})
+              GROUP BY g.id
+            `);
+
+      const frozenByGroup = new Map(frozen.map((row) => [String(row.group_id), row]));
+      const manualByGroup = new Map(manual.map((row) => [String(row.group_id), row]));
+      const derivedByGroup = new Map(derived.map((row) => [String(row.id), row]));
+
+      const counts = toCounts(statusCounts);
+
+      const data: ClaimGroupSummary[] = rows.map((row) => {
+        const isDraft = DRAFT_STATUSES.includes(row.status);
+        let totalAmount: string;
+        let lineCount: number;
+
+        if (isDraft) {
+          const live = derivedByGroup.get(String(row.id));
+          const extras = manualByGroup.get(String(row.id));
+          totalAmount = sumMoney(
+            live ? Number(live.total).toFixed(2) : '0.00',
+            extras?._sum.amount?.toFixed(2) ?? null,
+          );
+          lineCount = Number(live?.line_count ?? 0n) + (extras?._count._all ?? 0);
+        } else {
+          const stored = frozenByGroup.get(String(row.id));
+          totalAmount = stored?._sum.amount?.toFixed(2) ?? '0.00';
+          lineCount = stored?._count._all ?? 0;
+        }
+
+        return {
+          id: Number(row.id),
+          adjuster_id: Number(row.adjuster_id),
+          adjuster_name: names.get(String(row.adjuster_id)) ?? `User ${String(row.adjuster_id)}`,
+          month: row.month as ClaimMonthString,
+          status: row.status as ClaimGroupSummary['status'],
+          branch_id: row.branch_id === null ? null : Number(row.branch_id),
+          branch_name: row.branch?.name ?? null,
+          total_amount: totalAmount,
+          line_count: lineCount,
+          activated_at: row.activated_at?.toISOString() ?? null,
+          submitted_at: row.submitted_at?.toISOString() ?? null,
+          paid_at: row.paid_at?.toISOString() ?? null,
+          paid_amount: money(row.paid_amount),
+          row_version: row.row_version,
+          updated_at: row.updated_at.toISOString(),
+        };
+      });
+
+      return { data, meta: { page: query.page, page_size: query.page_size, total }, counts };
+    },
+
+    async get(auth, id) {
+      const group = await prisma.monthlyClaimGroup.findFirst({
+        where: { id, tenant_id: auth.tenant_id, ...claimScopeWhere(auth) },
+        select: {
+          id: true,
+          tenant_id: true,
+          adjuster_id: true,
+          month: true,
+          status: true,
+          branch_id: true,
+          activated_at: true,
+          submitted_at: true,
+          carried_from_month: true,
+          carried_forward_at: true,
+          paid_at: true,
+          paid_amount: true,
+          row_version: true,
+          updated_at: true,
+          legacy_approval: true,
+          branch: { select: { name: true } },
+        },
+      });
+      if (!group) return null;
+
+      const isDraft = DRAFT_STATUSES.includes(group.status);
+      const [derived, stored] = await Promise.all([
+        isDraft ? deriveSectionA(prisma, group) : Promise.resolve(null),
+        prisma.monthlyClaimLine.findMany({
+          where: { group_id: id, ...(isDraft ? { section: { in: ['B', 'C'] } } : {}) },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            group_id: true,
+            casefile_id: true,
+            section: true,
+            source: true,
+            line_type: true,
+            label: true,
+            rate: true,
+            days: true,
+            amount: true,
+            invoice_no: true,
+            invoice_amount: true,
+            adj_fees: true,
+            place_of_loss: true,
+          },
+        }),
+      ]);
+
+      const references = await casefileReferences(prisma, [
+        ...new Set(stored.flatMap((line) => (line.casefile_id === null ? [] : [line.casefile_id]))),
+      ]);
+      const storedLines = stored.map((line) => storedLine(line, references));
+      const linesA = derived ? derived.lines : storedLines.filter((line) => line.section === 'A');
+      const linesB = storedLines.filter((line) => line.section === 'B');
+      const linesC = storedLines.filter((line) => line.section === 'C');
+      const allLines = [...linesA, ...linesB, ...linesC];
+
+      const [adjuster, notes, receipts, events] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: group.adjuster_id },
+          select: { username: true, full_name: true },
+        }),
+        prisma.monthlyClaimNote.findMany({ where: { group_id: id }, orderBy: { created_at: 'asc' } }),
+        prisma.paymentReceipt.findMany({ where: { group_id: id }, orderBy: [{ paid_at: 'asc' }, { id: 'asc' }] }),
+        prisma.claimEvent.findMany({
+          where: { group_id: id },
+          orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
+          take: 100,
+        }),
+      ]);
+
+      const personIds = [
+        ...new Set([
+          ...notes.map((note) => note.user_id),
+          ...receipts.map((receipt) => receipt.paid_by),
+          ...events.flatMap((event) => (event.actor_user_id === null ? [] : [event.actor_user_id])),
+        ]),
+      ];
+      const people = await adjusterNames(prisma, personIds);
+      const displayName = (userId: bigint): string => people.get(String(userId)) ?? `User ${String(userId)}`;
+
+      return {
+        id: Number(group.id),
+        adjuster_id: Number(group.adjuster_id),
+        adjuster_name: adjuster ? userLabel(adjuster) : `User ${String(group.adjuster_id)}`,
+        month: group.month as ClaimMonthString,
+        status: group.status as ClaimGroupDetail['status'],
+        branch_id: group.branch_id === null ? null : Number(group.branch_id),
+        branch_name: group.branch?.name ?? null,
+        total_amount: sumMoney(...allLines.map((line) => line.amount)),
+        line_count: allLines.length,
+        activated_at: group.activated_at?.toISOString() ?? null,
+        submitted_at: group.submitted_at?.toISOString() ?? null,
+        carried_from_month: group.carried_from_month as ClaimMonthString | null,
+        carried_forward_at: group.carried_forward_at?.toISOString() ?? null,
+        paid_at: group.paid_at?.toISOString() ?? null,
+        paid_amount: money(group.paid_amount),
+        row_version: group.row_version,
+        updated_at: group.updated_at.toISOString(),
+        legacy_approval: group.legacy_approval,
+        lines_a: linesA,
+        lines_b: linesB,
+        lines_c: linesC,
+        notes: notes.map((note) => ({
+          id: Number(note.id),
+          user_id: Number(note.user_id),
+          user_name: displayName(note.user_id),
+          body: note.body,
+          created_at: note.created_at.toISOString(),
+        })),
+        receipts: receipts.map((receipt) => ({
+          id: Number(receipt.id),
+          receipt_no: receipt.receipt_no,
+          amount: receipt.amount.toFixed(2),
+          paid_at: receipt.paid_at.toISOString(),
+          paid_by: Number(receipt.paid_by),
+          paid_by_name: displayName(receipt.paid_by),
+          status: receipt.status as 'ACTIVE' | 'CANCELLED',
+          cancelled_at: receipt.cancelled_at?.toISOString() ?? null,
+          cancel_reason: receipt.cancel_reason,
+          notes: receipt.notes,
+          created_at: receipt.created_at.toISOString(),
+        })),
+        events: events.map((event) => ({
+          id: Number(event.id),
+          event_code: event.event_code,
+          actor_user_id: event.actor_user_id === null ? null : Number(event.actor_user_id),
+          actor_name: event.actor_user_id === null ? null : displayName(event.actor_user_id),
+          source: event.source as 'API' | 'SYSTEM' | 'MIGRATION',
+          payload: event.payload,
+          occurred_at: event.occurred_at.toISOString(),
+        })),
+      };
+    },
+
+    async transitions(auth, id) {
+      const group = await prisma.monthlyClaimGroup.findFirst({
+        where: { id, tenant_id: auth.tenant_id, ...claimScopeWhere(auth) },
+        select: { status: true, adjuster_id: true },
+      });
+      if (!group) throw AppError.notFound('Monthly claim group not found');
+      return availableClaimTransitions(auth, {
+        status: group.status as ClaimGroupStatus,
+        adjuster_id: group.adjuster_id,
+      });
+    },
+
+    async adjusters(auth) {
+      const users = await prisma.user.findMany({
+        where: {
+          tenant_id: auth.tenant_id,
+          is_active: true,
+          deleted_at: null,
+          user_roles: { some: { role: { code: 'adjuster' } } },
+        },
+        select: { id: true, username: true, full_name: true },
+      });
+      return users
+        .map((user) => ({ id: Number(user.id), name: userLabel(user) }))
+        .sort((left, right) => left.name.localeCompare(right.name));
+    },
+  };
+}
+
+function toCounts(rows: Array<{ status: string; _count: { _all: number } }>): ClaimCounts {
+  const count = (status: string): number => rows.find((row) => row.status === status)?._count._all ?? 0;
+  return {
+    total: rows.reduce((sum, row) => sum + row._count._all, 0),
+    draft: count('PRE-DRAFT') + count('DRAFT'),
+    pending_manager: count('MANAGER_REVIEW'),
+    pending_payroll_clerk: count('MANAGER_APPROVED') + count('PAYROLL_CLERK_REVIEW'),
+    pending_payroll_manager: count('PAYROLL_CLERK_APPROVED') + count('PAYROLL_MANAGER_REVIEW'),
+    queried: count('QUERIED'),
+    rejected: count('REJECTED'),
+    paid: count('PAID'),
+  };
+}

@@ -30,6 +30,10 @@ const navItems = computed<NavItem[]>(() => {
     { label: 'Detail search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
   ];
 
+  if (auth.hasPermission('claim.read.own') || auth.hasPermission('claim.read.all')) {
+    items.push({ label: 'Claims', to: { name: 'claims' }, matches: ['claims', 'claim'], prefix: '/claims' });
+  }
+
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
   }

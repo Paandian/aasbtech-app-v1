@@ -1,0 +1,149 @@
+import express, { type Express } from 'express';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+
+import { errorHandler } from '../http/error-handler.js';
+import { requestId } from '../http/request-id.js';
+
+import { claimRouter } from './routes.js';
+
+import type { AuthContext } from '../auth/context.js';
+import type { ClaimCommandService } from './commands.js';
+import type { ClaimStore } from './store.js';
+
+const auth: AuthContext = {
+  user_id: 5n,
+  tenant_id: 1n,
+  roles: ['adjuster'],
+  permissions: ['claim.read.own', 'claim.submit'],
+  branch_ids: [],
+};
+
+const emptyCounts = {
+  total: 0,
+  draft: 0,
+  pending_manager: 0,
+  pending_payroll_clerk: 0,
+  pending_payroll_manager: 0,
+  queried: 0,
+  rejected: 0,
+  paid: 0,
+};
+
+function store(): ClaimStore {
+  return {
+    list: async () => ({ data: [], meta: { page: 1, page_size: 20, total: 0 }, counts: emptyCounts }),
+    get: async (_auth, id) => (id === 1n ? ({ id: 1 } as never) : null),
+    transitions: async () => [],
+    adjusters: async () => [{ id: 5, name: 'Adjuster' }],
+  };
+}
+
+function commands(): ClaimCommandService {
+  return {
+    create: async () => ({ id: 1, adjuster_id: 5, month: '2026-11', status: 'DRAFT', row_version: 1 }),
+    transition: async (_auth, id) => ({ id: Number(id), status: 'MANAGER_REVIEW', row_version: 2 }),
+    replaceSectionB: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    replaceSectionC: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    addNote: async () => ({
+      id: 1,
+      user_id: 5,
+      user_name: 'Adjuster',
+      body: 'note',
+      created_at: '2026-11-28T00:00:00.000Z',
+    }),
+    recordReceipt: async () => ({ id: 1 }) as never,
+    cancelReceipt: async () => ({ id: 1 }) as never,
+  };
+}
+
+function appWith(context: AuthContext | null = auth): Express {
+  const app = express();
+  app.use(requestId);
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    if (context) req.auth = context;
+    next();
+  });
+  app.use('/claims', claimRouter(store(), commands()));
+  app.use(errorHandler);
+  return app;
+}
+
+describe('GET /claims', () => {
+  it('returns the list envelope with counts', async () => {
+    const response = await request(appWith()).get('/claims');
+    expect(response.status).toBe(200);
+    expect(response.body.meta).toEqual({ page: 1, page_size: 20, total: 0 });
+    expect(response.body.counts.total).toBe(0);
+  });
+
+  it('rejects an unknown status and an unknown filter', async () => {
+    const badStatus = await request(appWith()).get('/claims?status=NOT_A_STATUS');
+    expect(badStatus.status).toBe(400);
+
+    const unknown = await request(appWith()).get('/claims?roles=manager');
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('lists the adjuster picker', async () => {
+    const response = await request(appWith()).get('/claims/adjusters');
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([{ id: 5, name: 'Adjuster' }]);
+  });
+});
+
+describe('claim detail and mutations', () => {
+  it('turns a missing group into 404 and a bad id into 400', async () => {
+    const missing = await request(appWith()).get('/claims/999');
+    expect(missing.status).toBe(404);
+
+    const bad = await request(appWith()).get('/claims/0');
+    expect(bad.status).toBe(400);
+  });
+
+  it('requires claim.submit to create a group', async () => {
+    const response = await request(appWith({ ...auth, permissions: ['claim.read.own'] }))
+      .post('/claims')
+      .send({ month: '2026-11' });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('rejects a transition without expected_version', async () => {
+    const response = await request(appWith()).post('/claims/1/transitions').send({ status: 'MANAGER_REVIEW' });
+    expect(response.status).toBe(400);
+  });
+
+  it('applies a transition for the owning adjuster', async () => {
+    const response = await request(appWith())
+      .post('/claims/1/transitions')
+      .send({ status: 'MANAGER_REVIEW', expected_version: 1 });
+    expect(response.status).toBe(200);
+    expect(response.body.data.status).toBe('MANAGER_REVIEW');
+  });
+
+  it('rejects an empty section row', async () => {
+    const response = await request(appWith())
+      .put('/claims/1/section-b')
+      .send({ rows: [{ amount: '10.00' }] });
+    expect(response.status).toBe(400);
+  });
+
+  it('requires claim.pay to record or cancel a receipt', async () => {
+    const recorded = await request(appWith())
+      .post('/claims/1/receipts')
+      .send({ receipt_no: 'RCP-1', amount: '10.00', paid_at: '2026-11-28T00:00:00.000Z' });
+    expect(recorded.status).toBe(403);
+
+    const cancelled = await request(appWith()).post('/claims/1/receipts/2/cancel').send({ cancel_reason: 'Duplicate' });
+    expect(cancelled.status).toBe(403);
+  });
+
+  it('adds a note for a reader', async () => {
+    const response = await request(appWith()).post('/claims/1/notes').send({ body: 'Please check.' });
+    expect(response.status).toBe(201);
+    expect(response.body.data.body).toBe('note');
+  });
+});

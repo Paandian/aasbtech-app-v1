@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema } from './common.js';
 
 /**
- * First slice of the claims contract — the group list and the receipt endpoint. Line-level DTOs land with P5-08
- * (`03-functional-spec/11-claims-v3.md`), where the Section A/B/C projection is built.
+ * Monthly claims (P5-08). One group per adjuster per invoice month, with Sections A/B/C, notes, receipts and the
+ * six-step approval chain. Section A is derived from invoiced casefiles while a group is a draft and frozen when it is
+ * submitted; Sections B and C are manual. Every action is recorded in `claim_event`.
  */
 export const CLAIM_GROUP_STATUSES = [
   'PRE-DRAFT',
@@ -32,28 +33,225 @@ export const ClaimLineSourceSchema = z.enum(CLAIM_LINE_SOURCES);
 
 /** `YYYY-MM` — the invoice month (dateFinal), confirmed by the owner. */
 export const ClaimMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export type ClaimMonth = z.infer<typeof ClaimMonthSchema>;
+
+/** A decimal travels as a string so no float ever touches money. */
+export const ClaimMoneySchema = z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/, 'amount must have at most 2 decimals');
+const ClaimInputMoneySchema = z
+  .string()
+  .regex(/^\d{1,12}(\.\d{1,2})?$/, 'amount must be positive with at most 2 decimals');
+const QueryIdSchema = z.coerce.number().int().positive();
+
+export const ClaimLineSchema = z.object({
+  id: IdSchema.nullable(),
+  group_id: IdSchema,
+  casefile_id: IdSchema.nullable(),
+  /** Built server-side for Section A; null for manual lines. */
+  casefile_reference: z.string().nullable(),
+  section: ClaimSectionSchema,
+  source: ClaimLineSourceSchema,
+  line_type: z.string().nullable(),
+  label: z.string().nullable(),
+  rate: ClaimMoneySchema.nullable(),
+  days: z.string().nullable(),
+  amount: ClaimMoneySchema,
+  invoice_no: z.string().nullable(),
+  invoice_amount: ClaimMoneySchema.nullable(),
+  adj_fees: ClaimMoneySchema.nullable(),
+  place_of_loss: z.string().nullable(),
+});
+export type ClaimLine = z.infer<typeof ClaimLineSchema>;
 
 export const ClaimGroupSummarySchema = z.object({
   id: IdSchema,
   adjuster_id: IdSchema,
+  adjuster_name: z.string(),
   month: ClaimMonthSchema,
   status: ClaimGroupStatusSchema,
   branch_id: IdSchema.nullable(),
+  branch_name: z.string().nullable(),
+  total_amount: ClaimMoneySchema,
+  line_count: z.number().int().min(0),
+  activated_at: IsoDateTimeSchema.nullable(),
+  submitted_at: IsoDateTimeSchema.nullable(),
   paid_at: IsoDateTimeSchema.nullable(),
-  paid_amount: z.string().nullable(),
+  paid_amount: ClaimMoneySchema.nullable(),
   row_version: z.number().int().positive(),
+  updated_at: IsoDateTimeSchema,
 });
 export type ClaimGroupSummary = z.infer<typeof ClaimGroupSummarySchema>;
 
+export const ClaimNoteSchema = z.object({
+  id: IdSchema,
+  user_id: IdSchema,
+  user_name: z.string(),
+  body: z.string(),
+  created_at: IsoDateTimeSchema,
+});
+export type ClaimNote = z.infer<typeof ClaimNoteSchema>;
+
+export const ClaimReceiptSchema = z.object({
+  id: IdSchema,
+  receipt_no: z.string(),
+  amount: ClaimMoneySchema,
+  paid_at: IsoDateTimeSchema,
+  paid_by: IdSchema,
+  paid_by_name: z.string(),
+  status: z.enum(['ACTIVE', 'CANCELLED']),
+  cancelled_at: IsoDateTimeSchema.nullable(),
+  cancel_reason: z.string().nullable(),
+  notes: z.string().nullable(),
+  created_at: IsoDateTimeSchema,
+});
+export type ClaimReceipt = z.infer<typeof ClaimReceiptSchema>;
+
+export const ClaimEventSchema = z.object({
+  id: IdSchema,
+  event_code: z.string(),
+  actor_user_id: IdSchema.nullable(),
+  actor_name: z.string().nullable(),
+  source: z.enum(['API', 'SYSTEM', 'MIGRATION']),
+  payload: z.unknown().nullable(),
+  occurred_at: IsoDateTimeSchema,
+});
+export type ClaimEvent = z.infer<typeof ClaimEventSchema>;
+
+export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
+  carried_from_month: ClaimMonthSchema.nullable(),
+  carried_forward_at: IsoDateTimeSchema.nullable(),
+  legacy_approval: z.unknown().nullable(),
+  lines_a: z.array(ClaimLineSchema),
+  lines_b: z.array(ClaimLineSchema),
+  lines_c: z.array(ClaimLineSchema),
+  notes: z.array(ClaimNoteSchema),
+  receipts: z.array(ClaimReceiptSchema),
+  events: z.array(ClaimEventSchema),
+});
+export type ClaimGroupDetail = z.infer<typeof ClaimGroupDetailSchema>;
+
+/** A compact adjuster picker for the claims filters and the create dialog. */
+export const ClaimAdjusterRefSchema = z.object({
+  id: IdSchema,
+  name: z.string(),
+});
+export type ClaimAdjusterRef = z.infer<typeof ClaimAdjusterRefSchema>;
+
+export const ClaimCountsSchema = z.object({
+  total: z.number().int().min(0),
+  draft: z.number().int().min(0),
+  pending_manager: z.number().int().min(0),
+  pending_payroll_clerk: z.number().int().min(0),
+  pending_payroll_manager: z.number().int().min(0),
+  queried: z.number().int().min(0),
+  rejected: z.number().int().min(0),
+  paid: z.number().int().min(0),
+});
+export type ClaimCounts = z.infer<typeof ClaimCountsSchema>;
+
+export const ClaimListQuerySchema = z.strictObject({
+  month: ClaimMonthSchema.optional(),
+  status: z.union([ClaimGroupStatusSchema, z.array(ClaimGroupStatusSchema)]).optional(),
+  adjuster_id: QueryIdSchema.optional(),
+  branch_id: QueryIdSchema.optional(),
+  search: z.string().trim().min(1).max(80).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ClaimListQuery = z.infer<typeof ClaimListQuerySchema>;
+
+export const ClaimCreateSchema = z.strictObject({
+  month: ClaimMonthSchema,
+  /** Optional for an administrator creating a group for another adjuster; defaults to the caller. */
+  adjuster_id: IdSchema.optional(),
+});
+export type ClaimCreate = z.infer<typeof ClaimCreateSchema>;
+
+export const ClaimCreateResultSchema = z.object({
+  id: IdSchema,
+  adjuster_id: IdSchema,
+  month: ClaimMonthSchema,
+  status: ClaimGroupStatusSchema,
+  row_version: z.number().int().positive(),
+});
+export type ClaimCreateResult = z.infer<typeof ClaimCreateResultSchema>;
+
+export const ClaimTransitionRequestSchema = z.strictObject({
+  status: ClaimGroupStatusSchema,
+  expected_version: z.number().int().positive(),
+  comment: z.string().trim().max(2000).optional(),
+  /** Required when an administrator forces a transition with `claim.admin.override`. */
+  reason: z.string().trim().max(2000).optional(),
+  /** Required for `PAID`; becomes the group amount and the receipt amount. */
+  paid_amount: ClaimInputMoneySchema.optional(),
+});
+export type ClaimTransitionRequest = z.infer<typeof ClaimTransitionRequestSchema>;
+
+export const ClaimTransitionOptionSchema = z.object({
+  status: ClaimGroupStatusSchema,
+  label: z.string(),
+  requires_comment: z.boolean(),
+  requires_amount: z.boolean(),
+  requires_reason: z.boolean(),
+  tone: z.enum(['primary', 'success', 'warning', 'danger']),
+});
+export type ClaimTransitionOption = z.infer<typeof ClaimTransitionOptionSchema>;
+
+export const ClaimTransitionResultSchema = z.object({
+  id: IdSchema,
+  status: ClaimGroupStatusSchema,
+  row_version: z.number().int().positive(),
+});
+export type ClaimTransitionResult = z.infer<typeof ClaimTransitionResultSchema>;
+
+export const ClaimRowVersionResultSchema = z.object({
+  id: IdSchema,
+  row_version: z.number().int().positive(),
+});
+export type ClaimRowVersionResult = z.infer<typeof ClaimRowVersionResultSchema>;
+
+export const ClaimSectionBRowSchema = z.strictObject({
+  line_type: z.string().trim().max(40).optional(),
+  label: z.string().trim().min(1).max(160),
+  invoice_no: z.string().trim().max(100).optional(),
+  invoice_amount: ClaimInputMoneySchema.optional(),
+  adj_fees: ClaimInputMoneySchema.optional(),
+  place_of_loss: z.string().trim().max(255).optional(),
+  amount: ClaimInputMoneySchema,
+});
+export type ClaimSectionBRow = z.infer<typeof ClaimSectionBRowSchema>;
+
+export const ClaimSectionCRowSchema = z.strictObject({
+  line_type: z.string().trim().max(40).optional(),
+  label: z.string().trim().max(160).optional(),
+  rate: ClaimInputMoneySchema.optional(),
+  days: z
+    .string()
+    .regex(/^\d{1,6}(\.\d{1,2})?$/, 'days must have at most 2 decimals')
+    .optional(),
+  amount: ClaimInputMoneySchema,
+});
+export type ClaimSectionCRow = z.infer<typeof ClaimSectionCRowSchema>;
+
+export const ClaimSectionBUpdateSchema = z.strictObject({ rows: z.array(ClaimSectionBRowSchema).max(200) });
+export type ClaimSectionBUpdate = z.infer<typeof ClaimSectionBUpdateSchema>;
+
+export const ClaimSectionCUpdateSchema = z.strictObject({ rows: z.array(ClaimSectionCRowSchema).max(200) });
+export type ClaimSectionCUpdate = z.infer<typeof ClaimSectionCUpdateSchema>;
+
+export const ClaimNoteCreateSchema = z.strictObject({
+  body: z.string().trim().min(1).max(2000),
+});
+export type ClaimNoteCreate = z.infer<typeof ClaimNoteCreateSchema>;
+
 export const RecordReceiptRequestSchema = z.strictObject({
-  receipt_no: z.string().min(1).max(60),
-  amount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, 'amount must be a decimal with at most 2 places'),
+  receipt_no: z.string().trim().min(1).max(60),
+  amount: ClaimInputMoneySchema,
   paid_at: IsoDateTimeSchema,
   notes: z.string().max(2000).optional(),
 });
 export type RecordReceiptRequest = z.infer<typeof RecordReceiptRequestSchema>;
 
 export const CancelReceiptRequestSchema = z.strictObject({
-  cancel_reason: z.string().min(1).max(255),
+  cancel_reason: z.string().trim().min(1).max(255),
 });
 export type CancelReceiptRequest = z.infer<typeof CancelReceiptRequestSchema>;

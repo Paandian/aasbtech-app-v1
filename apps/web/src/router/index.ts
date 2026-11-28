@@ -16,6 +16,8 @@ declare module 'vue-router' {
     guestOnly?: boolean;
     /** A single module permission. Absent means "the page itself decides". */
     permission?: PermissionCode;
+    /** Any one of these permissions opens the page; used where two scopes share one screen. */
+    anyPermission?: PermissionCode[];
     /** True on the admin branch: any admin permission opens the area, not just the module. */
     adminArea?: boolean;
     /** The ADM-2 entity this page edits; `AdminMasterView` reads it from the route. */
@@ -53,6 +55,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       { path: '/casefiles/:id(\\d+)', name: 'casefile', component: CasefileDetailView, meta: { requiresAuth: true } },
+      {
+        path: '/claims',
+        name: 'claims',
+        component: () => import('../views/ClaimsListView.vue'),
+        meta: { requiresAuth: true, anyPermission: ['claim.read.own', 'claim.read.all'] },
+      },
+      {
+        path: '/claims/:id(\\d+)',
+        name: 'claim',
+        component: () => import('../views/ClaimDetailView.vue'),
+        meta: { requiresAuth: true, anyPermission: ['claim.read.own', 'claim.read.all'] },
+      },
       {
         path: '/admin',
         component: () => import('../views/admin/AdminLayout.vue'),
@@ -326,6 +340,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
      * A hidden route is still protected server-side.
      */
     if (to.meta.permission && !auth.hasPermission(to.meta.permission)) {
+      return { name: 'casefiles' };
+    }
+
+    if (to.meta.anyPermission && !to.meta.anyPermission.some((permission) => auth.hasPermission(permission))) {
       return { name: 'casefiles' };
     }
 

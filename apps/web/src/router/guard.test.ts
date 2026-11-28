@@ -45,6 +45,15 @@ const AUDITOR: SessionUser = {
   tenant: TENANT,
 };
 
+const ADJUSTER: SessionUser = {
+  id: 10,
+  username: 'adjuster',
+  full_name: 'Case Adjuster',
+  roles: ['adjuster'],
+  permissions: ['casefile.read.assigned', 'claim.read.own', 'claim.submit'],
+  tenant: TENANT,
+};
+
 beforeEach(() => {
   setActivePinia(createPinia());
 });
@@ -119,6 +128,22 @@ describe('route guard', () => {
     expect(router.currentRoute.value.name).toBe('admin-overview');
 
     await router.push('/admin/users');
+    expect(router.currentRoute.value.name).toBe('casefiles');
+  });
+
+  it('opens monthly claims for a claim reader and refuses it otherwise', async () => {
+    const auth = useAuthStore();
+    auth.user = ADJUSTER;
+    auth.status = 'authenticated';
+
+    const router = createAppRouter(createMemoryHistory());
+    await router.push('/claims');
+    await router.isReady();
+    expect(router.currentRoute.value.name).toBe('claims');
+
+    auth.user = USER;
+    await router.push('/');
+    await router.push('/claims');
     expect(router.currentRoute.value.name).toBe('casefiles');
   });
 });

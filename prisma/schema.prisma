@@ -755,9 +755,11 @@ model MonthlyClaimGroup {
   notes       MonthlyClaimNote[]
   attachments MonthlyClaimAttachment[]
   receipts    PaymentReceipt[]
+  events      ClaimEvent[]
 
   @@unique([adjuster_id, month])
   @@index([tenant_id, status])
+  @@index([tenant_id, month])
   @@map("monthly_claim_group")
 }
 
@@ -840,6 +842,26 @@ model PaymentReceipt {
 
   @@index([group_id])
   @@map("payment_receipt")
+}
+
+/// One row per claims action. The audit is separate from the casefile feed because a group spans many casefiles.
+model ClaimEvent {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id      BigInt   @db.UnsignedBigInt
+  group_id       BigInt   @db.UnsignedBigInt
+  event_code     String   @db.VarChar(40)
+  actor_user_id  BigInt?  @db.UnsignedBigInt
+  /// API | SYSTEM | MIGRATION
+  source         String   @default("API") @db.VarChar(16)
+  payload        Json?
+  correlation_id String?  @db.VarChar(64)
+  occurred_at    DateTime @default(now()) @db.DateTime(3)
+
+  group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id, occurred_at])
+  @@index([tenant_id, occurred_at])
+  @@map("claim_event")
 }
 
 /// Read-only archive of V3 `claims` (41,616 rows). No FKs and no relations on purpose: the source has orphans and

@@ -28,6 +28,9 @@ import { createCasefileStore } from './casefiles/store.js';
 import { createCasefileTransferService } from './casefiles/transfers.js';
 import { createTransitionService } from './casefiles/transitions.js';
 import { createCasefileUpdateService } from './casefiles/update.js';
+import { createClaimCommandService } from './claims/commands.js';
+import { claimRouter } from './claims/routes.js';
+import { createClaimStore } from './claims/store.js';
 import { env } from './config.js';
 import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
@@ -125,6 +128,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Pickers for the assignment dialogs (branches, eligible people).
   app.use('/api/v1/reference', referenceRouter(prisma));
+
+  // Monthly claims: groups, Sections A/B/C, notes, receipts and the approval chain.
+  app.use('/api/v1/claims', claimRouter(createClaimStore(prisma), createClaimCommandService(prisma)));
 
   // Administration. The router checks any admin permission; each module adds its own. No second guard chain.
   app.use(

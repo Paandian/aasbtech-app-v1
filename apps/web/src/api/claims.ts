@@ -1,0 +1,120 @@
+import { apiFetch } from './client';
+
+import type {
+  CancelReceiptRequest,
+  ClaimCounts,
+  ClaimCreate,
+  ClaimCreateResult,
+  ClaimGroupDetail,
+  ClaimGroupStatus,
+  ClaimGroupSummary,
+  ClaimNote,
+  ClaimNoteCreate,
+  ClaimReceipt,
+  ClaimRowVersionResult,
+  ClaimSectionBRow,
+  ClaimSectionCRow,
+  ClaimTransitionOption,
+  ClaimTransitionRequest,
+  ClaimTransitionResult,
+  RecordReceiptRequest,
+} from '@aasb/contracts';
+
+export type ClaimPage = {
+  data: ClaimGroupSummary[];
+  meta: { page: number; page_size: number; total: number };
+  counts: ClaimCounts;
+};
+
+export type ClaimFilters = {
+  month?: string;
+  status?: ClaimGroupStatus | ClaimGroupStatus[];
+  adjuster_id?: number;
+  branch_id?: number;
+  search?: string;
+  page?: number;
+  page_size?: number;
+};
+
+function queryString(filters: ClaimFilters): string {
+  const params = new URLSearchParams();
+  if (filters.month) params.set('month', filters.month);
+  if (filters.status !== undefined) {
+    for (const status of Array.isArray(filters.status) ? filters.status : [filters.status]) {
+      params.append('status', status);
+    }
+  }
+  if (filters.adjuster_id !== undefined) params.set('adjuster_id', String(filters.adjuster_id));
+  if (filters.branch_id !== undefined) params.set('branch_id', String(filters.branch_id));
+  if (filters.search) params.set('search', filters.search);
+  if (filters.page !== undefined) params.set('page', String(filters.page));
+  if (filters.page_size !== undefined) params.set('page_size', String(filters.page_size));
+  return params.toString();
+}
+
+export function listClaims(filters: ClaimFilters = {}): Promise<ClaimPage> {
+  const query = queryString(filters);
+  return apiFetch<ClaimPage>(`/claims${query ? `?${query}` : ''}`);
+}
+
+export async function getClaim(id: number): Promise<ClaimGroupDetail> {
+  const body = await apiFetch<{ data: ClaimGroupDetail }>(`/claims/${String(id)}`);
+  return body.data;
+}
+
+export function createClaim(input: ClaimCreate): Promise<ClaimCreateResult> {
+  return apiFetch<{ data: ClaimCreateResult }>('/claims', { method: 'POST', body: input }).then((body) => body.data);
+}
+
+export async function claimTransitions(id: number): Promise<ClaimTransitionOption[]> {
+  const body = await apiFetch<{ data: ClaimTransitionOption[] }>(`/claims/${String(id)}/transitions`);
+  return body.data;
+}
+
+export function transitionClaim(id: number, input: ClaimTransitionRequest): Promise<ClaimTransitionResult> {
+  return apiFetch<{ data: ClaimTransitionResult }>(`/claims/${String(id)}/transitions`, {
+    method: 'POST',
+    body: input,
+  }).then((body) => body.data);
+}
+
+export function replaceClaimSectionB(id: number, rows: ClaimSectionBRow[]): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-b`, {
+    method: 'PUT',
+    body: { rows },
+  }).then((body) => body.data);
+}
+
+export function replaceClaimSectionC(id: number, rows: ClaimSectionCRow[]): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-c`, {
+    method: 'PUT',
+    body: { rows },
+  }).then((body) => body.data);
+}
+
+export function addClaimNote(id: number, input: ClaimNoteCreate): Promise<ClaimNote> {
+  return apiFetch<{ data: ClaimNote }>(`/claims/${String(id)}/notes`, { method: 'POST', body: input }).then(
+    (body) => body.data,
+  );
+}
+
+export function recordClaimReceipt(id: number, input: RecordReceiptRequest): Promise<ClaimReceipt> {
+  return apiFetch<{ data: ClaimReceipt }>(`/claims/${String(id)}/receipts`, {
+    method: 'POST',
+    body: input,
+  }).then((body) => body.data);
+}
+
+export function cancelClaimReceipt(id: number, receiptId: number, input: CancelReceiptRequest): Promise<ClaimReceipt> {
+  return apiFetch<{ data: ClaimReceipt }>(`/claims/${String(id)}/receipts/${String(receiptId)}/cancel`, {
+    method: 'POST',
+    body: input,
+  }).then((body) => body.data);
+}
+
+export type ClaimAdjuster = { id: number; name: string };
+
+export async function listClaimAdjusters(): Promise<ClaimAdjuster[]> {
+  const body = await apiFetch<{ data: ClaimAdjuster[] }>('/claims/adjusters');
+  return body.data;
+}

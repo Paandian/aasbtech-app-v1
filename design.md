@@ -373,7 +373,37 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
 
 The per-file feed is implemented from `casefile_event` (V3 events already carry their reconstructed dates; new V4
 events carry real timestamps). The activity endpoint is scoped to a readable casefile; the UI gates “View all” by
-`admin.audit`. There is no cross-file audit screen yet.
+`admin.audit`. The cross-file security and casefile audit screen is **ADM-3** (`/admin/audit`).
+
+### 4.6 Monthly claims (P5-08)
+
+**Dashboard (`/claims`).** The same shell as the casefile queue. The header states the scope (“Claims office” or “My
+claims”), the group count and a **New claim group** button for `claim.submit`. Seven compact stat cards (all, drafts,
+manager, payroll clerk, payroll manager, queried, paid) come from the list's `counts`, not seven requests. Filters are
+month, status, adjuster and branch; the table is month, adjuster, branch, status pill, line count, total, paid and
+updated. Rows open `/claims/:id`.
+
+**Detail.** Month as the h1, adjuster/branch/line-total underneath, status pill above, paid amount on the right. The
+action bar shows only the transitions this caller may perform. Facts are activated/submitted/paid/active receipts/row
+version. Then Section A, B and C cards, receipts, and a two-column Notes/Activity block.
+
+**Rules made visible.**
+
+- Section A is live from invoiced casefiles while the group is a draft; the card says so. On submit it is frozen, and
+  the copy changes to “frozen when the group was submitted”.
+- Section B/C **Edit** appears only for the owning adjuster while the group is a draft. A submitted group is changed by a
+  query, never by silently editing the numbers.
+- The manager and payroll buttons follow the state machine; **Query** and **Reject** require a reason. An administrator
+  with `claim.admin.override` sees the same step with an override-reason field.
+- **Mark paid** requires an amount; the receipt is created in the same transaction and appears immediately.
+- The activity block labels every status change, section edit, note and receipt; the value is never duplicated into the
+  event payload.
+
+**Status pills.** Draft/pending grey, review amber, approved blue, paid green, queried/rejected red — the same tone
+language as the casefile stage pills.
+
+**Responsive.** The stat grid goes 7 → 4 → 2 columns; the facts 6 → 3 → 2; Notes/Activity stack below 1000px; tables
+scroll inside their card and never widen the page.
 
 ---
 
@@ -642,8 +672,8 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 
 | Phase / task       | Work                                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
+| P5-08 remainder    | Claim attachments, the 1/6/9/13/last-day scheduler and the bookkeeping/report views                    |
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                               |
-| P5-08              | Monthly claims and claim-group workflow                                                                |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                |
 | Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                   |
@@ -662,3 +692,6 @@ documents button and grouped Active sessions. **Admin ADM-0 through
 ADM-8 are complete:** the admin area, overview, users/roles, master data, global audit, system operations, integrations,
 tenant profile and bulletins are usable, and the committed Playwright flow in CI proves the admin write path, casefile
 registration, notice board, audit record and super-only boundary. The queue/TAT cards and Detail-Search are now live.
+**P5-02 NRIC reveal is live:** one sealed field at a time, permission-gated and audited. **P5-08 monthly claims has its
+first slice live:** `/claims` and `/claims/:id` run the group from draft to paid through manager and two payroll steps,
+with Sections A/B/C, notes and receipts; attachments, the calendar scheduler and bookkeeping remain.

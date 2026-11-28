@@ -113,7 +113,7 @@ function lineCells(line: ClaimLine, index: number): string[] {
     String(index + 1),
     claimType(line),
     line.file_no ?? (line.casefile_id === null ? (line.casefile_reference ?? '') : String(line.casefile_id)),
-    line.vehicle_no ?? '',
+    (line.vehicle_no ?? '').toUpperCase(),
     line.insurer_name ?? '',
     line.invoice_no ?? '',
     money(line.invoice_amount),
@@ -162,12 +162,55 @@ function numericValue(line: ClaimLine, column: number): number {
 
 function normalizedCategory(line: ClaimLine): string {
   const code = (line.line_type ?? '').toUpperCase();
-  if (code.startsWith('ACCOM')) return 'ACCOMODATION';
-  if (code.startsWith('HANDPHONE')) return 'HANDPHONE';
-  if (code.startsWith('PARKING')) return 'PARKING';
-  if (code.startsWith('SPECIFY')) return 'SPECIFY';
-  if (code.startsWith('ADVANCE')) return 'ADVANCE';
+  if (code.includes('ACCOM')) return 'ACCOMODATION';
+  if (code.includes('HANDPHONE')) return 'HANDPHONE';
+  if (code.includes('PARKING')) return 'PARKING';
+  if (code.includes('SPECIFY')) return 'SPECIFY';
+  if (code.includes('ADVANCE')) return 'ADVANCE';
   return 'DYNAMIC';
+}
+
+function specifiedLabel(line: ClaimLine): string {
+  const label = line.label?.trim();
+  if (label && label.toUpperCase() !== 'PLEASE SPECIFY') return label;
+  const type = line.line_type?.trim();
+  if (type && type.toUpperCase() !== 'PLEASE SPECIFY' && type.toUpperCase() !== 'DYNAMIC') return type;
+  return 'Misc';
+}
+
+/** The single Section C table: no duplicate permanent rows and no generic "PLEASE SPECIFY" label. */
+export type ClaimReportSectionCRow = { label: string; amount: number };
+
+export function buildSectionCRows(detail: ClaimGroupDetail): ClaimReportSectionCRow[] {
+  const totals = new Map<string, number>();
+  for (const line of detail.lines_c) {
+    const category = normalizedCategory(line);
+    totals.set(category, (totals.get(category) ?? 0) + Number(line.amount));
+  }
+  const accommodation = detail.lines_c.find((line) => normalizedCategory(line) === 'ACCOMODATION');
+  const specified = detail.lines_c.filter((line) => {
+    const category = normalizedCategory(line);
+    return category === 'SPECIFY' || category === 'DYNAMIC';
+  });
+  const subtotalAB = [...detail.lines_a, ...detail.lines_b].reduce((sum, line) => sum + Number(line.amount), 0);
+  const sectionCTotal = [...totals.values()].reduce((sum, value) => sum + value, 0);
+  const accommodationLabel =
+    accommodation && (accommodation.rate || accommodation.days)
+      ? `ACCOMODATION (@ RM ${money(accommodation.rate ?? 0)} x ${accommodation.days ?? '0'} DAYS)`
+      : 'ACCOMODATION';
+
+  return [
+    { label: 'SUB-TOTAL (A + B)', amount: subtotalAB },
+    { label: accommodationLabel, amount: totals.get('ACCOMODATION') ?? 0 },
+    { label: 'HANDPHONE BILL', amount: totals.get('HANDPHONE') ?? 0 },
+    { label: 'MONTHLY PARKING FEES', amount: totals.get('PARKING') ?? 0 },
+    ...specified.map((line) => ({
+      label: specifiedLabel(line),
+      amount: Number(line.amount),
+    })),
+    { label: '(LESS) TRAVELLING ADVANCE', amount: Math.abs(totals.get('ADVANCE') ?? 0) },
+    { label: 'AMOUNT PAYABLE', amount: subtotalAB + sectionCTotal },
+  ];
 }
 
 /** Renders the exact claim form: A4 landscape, repeated table headers, page footer and approval block. */
@@ -274,21 +317,6 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
       .fillColor('#6B7280')
       .text(label, PAGE.margin + 4, y + 3);
     y += 14;
-  };
-
-  const totalRow = (label: string, amount: number, strong = false): void => {
-    ensure(15);
-    doc
-      .font(strong ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(strong ? 8 : 7.5)
-      .fillColor('#111827')
-      .text(label, PAGE.margin, y + 3, { width: USABLE_WIDTH - 100, align: 'right' });
-    doc
-      .font(strong ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(strong ? 8 : 7.5)
-      .fillColor('#111827')
-      .text(money(amount), PAGE.margin, y + 3, { width: USABLE_WIDTH - 4, align: 'right' });
-    y += 15;
   };
 
   const sectionTitle = (title: string, subtitle: string, count?: number): void => {
@@ -400,110 +428,51 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
   if (bLines.length > 0) subtotalRow('SUB-TOTAL (Section B)', bLines);
   subtotalRow('GRAND TOTAL (A + B)', [...aLines, ...bLines]);
 
-  // Section C
-  ensure(220);
+  // Section C: one table, no duplicated permanent rows and no generic PLEASE SPECIFY label.
+  ensure(180);
   sectionTitle('SECTION C — DYNAMIC CLAIMS', 'Miscellaneous claims and the amount payable.');
-  const categoryTotals = new Map<string, number>();
-  for (const line of detail.lines_c) {
-    const category = normalizedCategory(line);
-    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + Number(line.amount));
-  }
-  const accommodation = detail.lines_c.find((line) => normalizedCategory(line) === 'ACCOMODATION');
-  const specified = detail.lines_c.filter((line) => {
-    const category = normalizedCategory(line);
-    return category === 'SPECIFY' || category === 'DYNAMIC';
-  });
+  const cRows = buildSectionCRows(detail);
 
-  const cWidths = [USABLE_WIDTH - 210, 80, 50, 80];
-  let cY = y;
+  const cDescriptionWidth = USABLE_WIDTH - 130;
   const cHeader = (): void => {
-    if (cY + 16 > PAGE.height - PAGE.margin - 24) {
-      doc.addPage();
-      addedPage();
-      cY = y;
-    }
-    doc.rect(PAGE.margin, cY, USABLE_WIDTH, 16).fill('#E5EAF3');
-    ['ITEM', 'RATE', 'DAYS', 'AMOUNT'].forEach((label, index) => {
-      const x = PAGE.margin + cWidths.slice(0, index).reduce((a, b) => a + b, 0);
-      const width = cWidths[index] ?? 0;
-      doc
-        .font('Helvetica-Bold')
-        .fontSize(6.2)
-        .fillColor('#1F2937')
-        .text(label, x + 2, cY + 4, { width: width - 4, align: index === 0 ? 'left' : 'right' });
-    });
-    cY += 16;
-  };
-  const cRow = (item: string, rate: string, days: string, amount: number): void => {
-    if (cY + 13 > PAGE.height - PAGE.margin - 24) {
-      doc.addPage();
-      addedPage();
-      cY = y;
-      cHeader();
-    }
-    const cells = [item, rate, days, money(amount)];
-    cells.forEach((cell, index) => {
-      const x = PAGE.margin + cWidths.slice(0, index).reduce((a, b) => a + b, 0);
-      const width = cWidths[index] ?? 0;
-      doc
-        .font('Helvetica')
-        .fontSize(6.8)
-        .fillColor('#111827')
-        .text(cell, x + 2, cY + 4, { width: width - 4, align: index === 0 ? 'left' : 'right', ellipsis: true });
-    });
-    cY += 13;
+    ensure(18);
+    doc.rect(PAGE.margin, y, USABLE_WIDTH, 18).fill('#E5EAF3');
     doc
-      .moveTo(PAGE.margin, cY)
-      .lineTo(PAGE.margin + USABLE_WIDTH, cY)
+      .font('Helvetica-Bold')
+      .fontSize(6.2)
+      .fillColor('#1F2937')
+      .text('Description', PAGE.margin, y + 5, { width: cDescriptionWidth, align: 'right' });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(6.2)
+      .fillColor('#1F2937')
+      .text('Amount (RM)', PAGE.margin + cDescriptionWidth, y + 5, { width: 122, align: 'right' });
+    y += 18;
+  };
+  const cRow = (description: string, amount: number, strong = false): void => {
+    ensure(13);
+    doc.rect(PAGE.margin, y, USABLE_WIDTH, 13).fill(strong ? '#FBE3D1' : '#FDF6F0');
+    doc
+      .font(strong ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(7)
+      .fillColor('#111827')
+      .text(description, PAGE.margin, y + 4, { width: cDescriptionWidth, align: 'right', ellipsis: true });
+    doc
+      .font(strong ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(7)
+      .fillColor('#111827')
+      .text(money(amount), PAGE.margin + cDescriptionWidth, y + 4, { width: 122, align: 'right' });
+    y += 13;
+    doc
+      .moveTo(PAGE.margin, y)
+      .lineTo(PAGE.margin + USABLE_WIDTH, y)
       .lineWidth(0.3)
       .strokeColor('#E5E7EB')
       .stroke();
   };
 
   cHeader();
-  cRow(
-    'ACCOMODATION',
-    accommodation?.rate ? `@ RM ${money(accommodation.rate)}` : '',
-    accommodation?.days ? `${accommodation.days} (DAYS)` : '',
-    categoryTotals.get('ACCOMODATION') ?? 0,
-  );
-  cRow('HANDPHONE BILL', '', '', categoryTotals.get('HANDPHONE') ?? 0);
-  cRow('MONTHLY PARKING FEES', '', '', categoryTotals.get('PARKING') ?? 0);
-  if (specified.length === 0) {
-    cRow('PLEASE SPECIFY', '', '', 0);
-  } else {
-    specified.forEach((line) => {
-      cRow(`PLEASE SPECIFY: ${line.label ?? line.line_type ?? 'Misc'}`, '', '', Number(line.amount));
-    });
-  }
-  cRow('(LESS) TRAVELLING ADVANCE', '', '', categoryTotals.get('ADVANCE') ?? 0);
-  y = cY;
-
-  const sectionCTotal = [...categoryTotals.values()].reduce((sum, value) => sum + value, 0);
-  const advance = categoryTotals.get('ADVANCE') ?? 0;
-  const specifiedTotal = (categoryTotals.get('SPECIFY') ?? 0) + (categoryTotals.get('DYNAMIC') ?? 0);
-
-  // Keep the whole payable block together; if it does not fit, it starts the next page with its own heading.
-  ensure(120);
-  doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827').text('SECTION C — AMOUNT PAYABLE', PAGE.margin, y);
-  y += 12;
-  totalRow(
-    'SUB-TOTAL (A + B)',
-    aLines.reduce((sum, line) => sum + Number(line.amount), 0) +
-      bLines.reduce((sum, line) => sum + Number(line.amount), 0),
-  );
-  totalRow('ACCOMODATION', categoryTotals.get('ACCOMODATION') ?? 0);
-  totalRow('HANDPHONE BILL', categoryTotals.get('HANDPHONE') ?? 0);
-  totalRow('MONTHLY PARKING FEES', categoryTotals.get('PARKING') ?? 0);
-  totalRow('PLEASE SPECIFY', specifiedTotal);
-  totalRow('(LESS) TRAVELLING ADVANCE', Math.abs(advance));
-  totalRow(
-    'AMOUNT PAYABLE',
-    aLines.reduce((sum, line) => sum + Number(line.amount), 0) +
-      bLines.reduce((sum, line) => sum + Number(line.amount), 0) +
-      sectionCTotal,
-    true,
-  );
+  cRows.forEach((row, index) => cRow(row.label, row.amount, index === cRows.length - 1));
 
   // Approval block
   y += 8;

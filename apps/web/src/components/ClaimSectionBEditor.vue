@@ -201,7 +201,7 @@ async function save(): Promise<void> {
             ><strong>{{ row.lookup.casefile_reference }}</strong></span
           >
           <span>{{ row.lookup.claim_type ?? '—' }}</span>
-          <span>{{ row.lookup.vehicle_no ?? '—' }}</span>
+          <span>{{ (row.lookup.vehicle_no ?? '—').toUpperCase() }}</span>
           <span>{{ row.lookup.insurer_name ?? '—' }}</span>
           <span>Invoice {{ row.lookup.invoice_no ?? '—' }}</span>
           <span>Inv. {{ row.lookup.invoice_amount ? formatMoney(row.lookup.invoice_amount) : '—' }}</span>

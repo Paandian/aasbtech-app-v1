@@ -42,10 +42,10 @@ type Row = {
 
 function normalizedType(value: string | null): RowType {
   const code = (value ?? '').toLowerCase();
-  if (code.startsWith('accom')) return 'ACCOMODATION';
-  if (code.startsWith('handphone')) return 'HANDPHONE';
-  if (code.startsWith('parking')) return 'PARKING';
-  if (code.startsWith('advance')) return 'ADVANCE';
+  if (code.includes('accom')) return 'ACCOMODATION';
+  if (code.includes('handphone')) return 'HANDPHONE';
+  if (code.includes('parking')) return 'PARKING';
+  if (code.includes('advance')) return 'ADVANCE';
   return 'SPECIFY';
 }
 

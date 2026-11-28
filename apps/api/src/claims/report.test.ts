@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildClaimReport, claimReportFileName, claimReportStamp, sortClaimLinesByInvoice } from './report.js';
+import {
+  buildClaimReport,
+  buildSectionCRows,
+  claimReportFileName,
+  claimReportStamp,
+  sortClaimLinesByInvoice,
+} from './report.js';
 
 import type { ClaimGroupDetail, ClaimLine } from '@aasb/contracts';
 
@@ -165,6 +171,49 @@ describe('claim report', () => {
     });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.byteLength).toBeGreaterThan(1500);
+  });
+
+  it('builds one Section C row set with accommodation details and named specify items only', () => {
+    const detailValue = detail({
+      lines_a: [line({ amount: '100.00' })],
+      lines_b: [],
+      lines_c: [
+        line({
+          id: 1,
+          section: 'C',
+          line_type: 'ACCOMODATION',
+          label: 'Accommodation',
+          rate: '80.00',
+          days: '2.00',
+          amount: '160.00',
+        }),
+        line({ id: 2, section: 'C', line_type: 'HANDPHONE', label: 'Handphone bill', amount: '50.00' }),
+        line({
+          id: 3,
+          section: 'C',
+          line_type: 'MONTHLY PARKING FEES',
+          label: 'Monthly parking fees',
+          amount: '45.00',
+        }),
+        line({ id: 4, section: 'C', line_type: 'SPECIFY', label: 'Courier service', amount: '60.00' }),
+        line({ id: 6, section: 'C', line_type: 'PLEASE SPECIFY', label: null, amount: '10.00' }),
+        line({ id: 5, section: 'C', line_type: 'ADVANCE', label: 'Travelling advance', amount: '-400.00' }),
+      ],
+    });
+
+    const rows = buildSectionCRows(detailValue);
+    expect(rows.map((row) => row.label)).toEqual([
+      'SUB-TOTAL (A + B)',
+      'ACCOMODATION (@ RM 80.00 x 2.00 DAYS)',
+      'HANDPHONE BILL',
+      'MONTHLY PARKING FEES',
+      'Courier service',
+      'Misc',
+      '(LESS) TRAVELLING ADVANCE',
+      'AMOUNT PAYABLE',
+    ]);
+    expect(rows.every((row) => !row.label.includes('PLEASE SPECIFY'))).toBe(true);
+    expect(rows[rows.length - 1]?.amount).toBe(100 + 160 + 50 + 45 + 60 + 10 - 400);
   });
 
   it('refuses a report for a transferred PENDING claim', async () => {

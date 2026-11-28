@@ -857,7 +857,7 @@ async function submitCancelReceipt(): Promise<void> {
                   <span v-else>{{ line.label ?? '—' }}</span>
                 </td>
                 <td>{{ line.claim_type ?? line.line_type ?? '—' }}</td>
-                <td>{{ line.vehicle_no ?? '—' }}</td>
+                <td>{{ (line.vehicle_no ?? '—').toUpperCase() }}</td>
                 <td>{{ line.insurer_name ?? '—' }}</td>
                 <td>
                   {{ line.invoice_no ?? '—' }}

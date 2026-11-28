@@ -484,12 +484,12 @@ in the same stamp position and tone.
   casefile, ordered by **INV NO.**, with a `SUB-TOTAL (Section A)` row and `TOTAL CLAIMS: N`.
 - **Section B — FOLLOW UP / SHARED FILES**: the same columns and numbering, “No follow up claims” when empty, its own
   subtotal when present, and a `GRAND TOTAL (A + B)` row with per-column sums.
-- **Section C — DYNAMIC CLAIMS**: the permanent accommodation row (nightly rate × days), handphone bill, monthly parking
-  fees, each `PLEASE SPECIFY` item, less travel advance, then `SUB-TOTAL (A + B)`, the fixed component totals and
-  **AMOUNT PAYABLE**.
+- **Section C — DYNAMIC CLAIMS**: one right-aligned **Description / Amount (RM)** table. It carries the accommodation
+  line with its nightly rate and days, handphone bill, monthly parking fees, each selected please-specify item by its
+  name (no generic “PLEASE SPECIFY”), less travel advance, and **AMOUNT PAYABLE**. There is no second Section C table.
 - **APPROVED BY**: Level 1 Manager, Level 2 Payroll Clerk, Level 3 Payroll Manager, with names and dates filled from
   the approval events; blank if not reached.
-- Messages and payment proof are not included.
+- Messages and payment proof are not included. Vehicle numbers are printed in capitals.
 
 ### 11.4 Pagination and print
 

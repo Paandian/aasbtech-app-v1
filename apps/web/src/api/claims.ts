@@ -28,6 +28,7 @@ export type ClaimPage = {
 
 export type ClaimFilters = {
   month?: string;
+  view?: 'all' | 'active' | 'current' | 'pending' | 'paid' | 'rejected';
   status?: ClaimGroupStatus | ClaimGroupStatus[];
   adjuster_id?: number;
   branch_id?: number;
@@ -39,6 +40,7 @@ export type ClaimFilters = {
 function queryString(filters: ClaimFilters): string {
   const params = new URLSearchParams();
   if (filters.month) params.set('month', filters.month);
+  if (filters.view) params.set('view', filters.view);
   if (filters.status !== undefined) {
     for (const status of Array.isArray(filters.status) ? filters.status : [filters.status]) {
       params.append('status', status);

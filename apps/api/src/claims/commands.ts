@@ -1,11 +1,12 @@
+import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
 import { resolveClaimTransition } from './rules.js';
 import { claimScopeWhere, hasClaimOverride } from './scope.js';
-import { deriveSectionA } from './section-a.js';
+import { syncSectionA } from './section-a.js';
 
 import type { AuthContext } from '../auth/context.js';
-import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
 import type {
   CancelReceiptRequest,
   ClaimCreate,
@@ -14,7 +15,10 @@ import type {
   ClaimNoteCreate,
   ClaimReceipt,
   ClaimRowVersionResult,
+  ClaimSectionAUpdate,
+  ClaimSectionBFullUpdate,
   ClaimSectionBUpdate,
+  ClaimSectionCFullUpdate,
   ClaimSectionCUpdate,
   ClaimTransitionRequest,
   ClaimTransitionResult,
@@ -26,12 +30,31 @@ type Tx = Prisma.TransactionClient;
 
 export type ClaimCommandService = {
   create(auth: AuthContext, input: ClaimCreate, correlationId: string): Promise<ClaimCreateResult>;
+  activate(auth: AuthContext, id: bigint, correlationId: string): Promise<ClaimRowVersionResult>;
   transition(
     auth: AuthContext,
     id: bigint,
     input: ClaimTransitionRequest,
     correlationId: string,
   ): Promise<ClaimTransitionResult>;
+  updateSectionA(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimSectionAUpdate,
+    correlationId: string,
+  ): Promise<ClaimRowVersionResult>;
+  replaceSectionBFull(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimSectionBFullUpdate,
+    correlationId: string,
+  ): Promise<ClaimRowVersionResult>;
+  replaceSectionCFull(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimSectionCFullUpdate,
+    correlationId: string,
+  ): Promise<ClaimRowVersionResult>;
   replaceSectionB(
     auth: AuthContext,
     id: bigint,
@@ -74,6 +97,7 @@ async function visibleGroup(prisma: PrismaClient | Tx, auth: AuthContext, id: bi
       tenant_id: true,
       adjuster_id: true,
       month: true,
+      processing_month: true,
       status: true,
       row_version: true,
     },
@@ -93,6 +117,72 @@ async function nextReceiptNo(tx: Tx, paidAt: Date): Promise<string> {
   });
   const next = last ? Number(last.receipt_no.slice(prefix.length)) + 1 : 1;
   return `${prefix}${String(next).padStart(5, '0')}`;
+}
+
+function currentInvoiceMonth(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === 'year')?.value ?? '';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  return `${year}-${month}`;
+}
+
+function nextMonth(month: string): string {
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  start.setUTCMonth(start.getUTCMonth() + 1);
+  return start.toISOString().slice(0, 7);
+}
+
+/** Day N at 00:01 Kuala Lumpur. */
+function stageDueAt(month: string, day: number): Date {
+  return new Date(`${month}-${String(day).padStart(2, '0')}T00:01:00+08:00`);
+}
+
+const COMPONENTS = [
+  'trav_mileage',
+  'additional',
+  'sd_stamps',
+  'medical_report',
+  'police_doc',
+  'jpj_doc',
+  'misc',
+  'typing',
+] as const;
+
+type Components = Record<(typeof COMPONENTS)[number], string>;
+
+function componentTotal(components: Components): string {
+  let total = new Prisma.Decimal(0);
+  for (const component of COMPONENTS) total = total.plus(components[component]);
+  return total.toFixed(2);
+}
+
+function parseAdjFees(note: string | null): string | null {
+  if (!note) return null;
+  const value = note.trim();
+  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value).toFixed(2) : null;
+}
+
+/** Section B/C edits by stage. Section A is handled separately and only for the adjuster. */
+function canEditBc(auth: AuthContext, group: { status: ClaimGroupStatus; adjuster_id: bigint }): boolean {
+  if (hasClaimOverride(auth)) return true;
+  if (group.adjuster_id === auth.user_id && (group.status === 'PRE-DRAFT' || group.status === 'DRAFT')) return true;
+  if (
+    auth.permissions.includes('claim.review.manager') &&
+    (group.status === 'MANAGER_REVIEW' || group.status === 'MANAGER_APPROVED')
+  ) {
+    return true;
+  }
+  if (
+    auth.permissions.includes('claim.review.payroll_clerk') &&
+    (group.status === 'PAYROLL_CLERK_REVIEW' || group.status === 'PAYROLL_CLERK_APPROVED')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 async function receiptDto(
@@ -162,15 +252,24 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
         throw AppError.businessRule(`A claim group already exists for ${input.month}.`);
       }
 
+      const currentMonth = currentInvoiceMonth();
+      if (input.month > currentMonth) {
+        throw AppError.businessRule('A claim group cannot be created for a future invoice month.');
+      }
+      const status: ClaimGroupStatus = input.month === currentMonth ? 'PRE-DRAFT' : 'DRAFT';
+      const processingMonth = nextMonth(input.month);
+
       return prisma.$transaction(async (tx) => {
         const group = await tx.monthlyClaimGroup.create({
           data: {
             tenant_id: auth.tenant_id,
             adjuster_id: adjusterId,
             month: input.month,
-            status: 'DRAFT',
+            processing_month: processingMonth,
+            status,
             branch_id: adjuster.user_branches[0]?.branch_id ?? null,
-            activated_at: new Date(),
+            activated_at: status === 'DRAFT' ? new Date() : null,
+            stage_due_at: status === 'DRAFT' ? stageDueAt(processingMonth, 6) : null,
           },
           select: { id: true, adjuster_id: true, month: true, status: true, row_version: true },
         });
@@ -197,6 +296,269 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
       });
     },
 
+    async activate(auth, id, correlationId) {
+      if (!auth.permissions.includes('claim.admin.override')) {
+        throw AppError.forbidden('Missing permission: claim.admin.override');
+      }
+
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (group.status !== 'PRE-DRAFT') {
+          throw AppError.invalidTransition('Only a PRE-DRAFT group can be activated.');
+        }
+
+        await syncSectionA(tx as unknown as PrismaClient, group);
+        const processingMonth = group.processing_month ?? nextMonth(group.month);
+        const now = new Date();
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: {
+            status: 'DRAFT',
+            processing_month: processingMonth,
+            activated_at: now,
+            stage_due_at: stageDueAt(processingMonth, 6),
+            row_version: { increment: 1 },
+          },
+          select: { row_version: true },
+        });
+
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_ACTIVATED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: { from: 'PRE-DRAFT', to: 'DRAFT', processing_month: processingMonth },
+            correlation_id: correlationId,
+          },
+        });
+
+        return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
+    async updateSectionA(auth, id, input, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        const override = hasClaimOverride(auth);
+        if (!EDITABLE_STATUSES.includes(group.status)) {
+          throw AppError.businessRule('Section A can only change while the group is a draft.');
+        }
+        if (group.adjuster_id !== auth.user_id && !override) {
+          throw AppError.forbidden('Only the adjuster who owns the group can change Section A.');
+        }
+        if (!auth.permissions.includes('claim.submit') && !override) {
+          throw AppError.forbidden('Missing permission: claim.submit');
+        }
+
+        const now = new Date();
+        for (const row of input.rows) {
+          const line = await tx.monthlyClaimLine.findFirst({
+            where: { id: BigInt(row.line_id), group_id: id, section: 'A' },
+            select: { id: true },
+          });
+          if (!line) throw AppError.notFound(`Section A line ${String(row.line_id)} not found`);
+
+          await tx.monthlyClaimLine.update({
+            where: { id: line.id },
+            data: {
+              trav_mileage: row.trav_mileage,
+              additional: row.additional,
+              sd_stamps: row.sd_stamps,
+              medical_report: row.medical_report,
+              police_doc: row.police_doc,
+              jpj_doc: row.jpj_doc,
+              misc: row.misc,
+              typing: row.typing,
+              amount: componentTotal(row),
+              edit_reason: row.reason ?? null,
+              edited_by: auth.user_id,
+              edited_at: now,
+            },
+          });
+        }
+
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: { row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_SECTION_A_UPDATED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: { rows: input.rows.length },
+            correlation_id: correlationId,
+          },
+        });
+
+        return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
+    async replaceSectionBFull(auth, id, input, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (!canEditBc(auth, group)) {
+          throw AppError.forbidden('You cannot change Section B at this stage.');
+        }
+
+        const seen = new Set<number>();
+        for (const row of input.rows) {
+          if (seen.has(row.casefile_id)) {
+            throw AppError.businessRule('The same casefile cannot appear twice in Section B.');
+          }
+          seen.add(row.casefile_id);
+        }
+
+        const now = new Date();
+        const data = [];
+        for (const row of input.rows) {
+          const file = await tx.casefile.findFirst({
+            where: { id: BigInt(row.casefile_id), tenant_id: auth.tenant_id, deleted_at: null },
+            select: {
+              id: true,
+              vehicle_no: true,
+              invoice_no: true,
+              invoice_total: true,
+              invoice_fee_note: true,
+              place_of_loss: true,
+              department: { select: { name: true } },
+              file_classification: { select: { code: true } },
+              insurer: { select: { name: true } },
+            },
+          });
+          if (!file) throw AppError.notFound(`Casefile ${String(row.casefile_id)} not found`);
+
+          const previous = await tx.monthlyClaimLine.findFirst({
+            where: { casefile_id: file.id, group_id: { not: id } },
+            orderBy: { id: 'desc' },
+            select: { group_id: true, id: true },
+          });
+
+          data.push({
+            group_id: id,
+            casefile_id: file.id,
+            section: 'B',
+            source: 'MANUAL',
+            line_type: null,
+            label: null,
+            rate: null,
+            days: null,
+            amount: componentTotal(row),
+            invoice_no: file.invoice_no,
+            invoice_amount: file.invoice_total?.toFixed(2) ?? null,
+            adj_fees: parseAdjFees(file.invoice_fee_note),
+            place_of_loss: file.place_of_loss,
+            claim_type: [file.department?.name, file.file_classification?.code].filter(Boolean).join('/') || null,
+            file_no: String(file.id),
+            vehicle_no: file.vehicle_no,
+            insurer_name: file.insurer?.name ?? null,
+            trav_mileage: row.trav_mileage,
+            additional: row.additional,
+            sd_stamps: row.sd_stamps,
+            medical_report: row.medical_report,
+            police_doc: row.police_doc,
+            jpj_doc: row.jpj_doc,
+            misc: row.misc,
+            typing: row.typing,
+            original_group_id: previous?.group_id ?? null,
+            original_line_id: previous?.id ?? null,
+            edit_reason: row.reason ?? null,
+            edited_by: auth.user_id,
+            edited_at: now,
+          });
+        }
+
+        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'B' } });
+        if (data.length > 0) await tx.monthlyClaimLine.createMany({ data });
+
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: { row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_SECTION_B_UPDATED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: { rows: data.length },
+            correlation_id: correlationId,
+          },
+        });
+        return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
+    async replaceSectionCFull(auth, id, input, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (!canEditBc(auth, group)) {
+          throw AppError.forbidden('You cannot change Section C at this stage.');
+        }
+
+        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'C' } });
+        if (input.rows.length > 0) {
+          await tx.monthlyClaimLine.createMany({
+            data: input.rows.map((row) => ({
+              group_id: id,
+              casefile_id: null,
+              section: 'C',
+              source: 'DYNAMIC',
+              line_type: row.line_type,
+              label: row.label ?? null,
+              rate: row.rate ?? null,
+              days: row.days ?? null,
+              amount: row.amount,
+              invoice_no: null,
+              invoice_amount: null,
+              adj_fees: null,
+              place_of_loss: null,
+              claim_type: null,
+              file_no: null,
+              vehicle_no: null,
+              insurer_name: null,
+              trav_mileage: '0.00',
+              additional: '0.00',
+              sd_stamps: '0.00',
+              medical_report: '0.00',
+              police_doc: '0.00',
+              jpj_doc: '0.00',
+              misc: '0.00',
+              typing: '0.00',
+              edited_by: auth.user_id,
+              edited_at: new Date(),
+            })),
+          });
+        }
+
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: { row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_SECTION_C_UPDATED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: { rows: input.rows.length },
+            correlation_id: correlationId,
+          },
+        });
+        return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
     async transition(auth, id, input, correlationId) {
       return prisma.$transaction(async (tx) => {
         const group = await visibleGroup(tx, auth, id);
@@ -219,13 +581,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
         const now = new Date();
 
         if (group.status === 'DRAFT' && input.status === 'MANAGER_REVIEW') {
-          const derived = await deriveSectionA(tx as unknown as PrismaClient, group);
-          await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'A' } });
-          if (derived.rows.length > 0) {
-            await tx.monthlyClaimLine.createMany({
-              data: derived.rows.map((row) => ({ ...row, group_id: id })),
-            });
-          }
+          await syncSectionA(tx as unknown as PrismaClient, group);
         }
 
         const data: Prisma.MonthlyClaimGroupUncheckedUpdateInput = {

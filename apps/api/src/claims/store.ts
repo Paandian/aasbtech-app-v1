@@ -4,7 +4,7 @@ import { AppError } from '../http/errors.js';
 
 import { availableClaimTransitions } from './rules.js';
 import { claimScopeWhere } from './scope.js';
-import { deriveSectionA } from './section-a.js';
+import { syncSectionA } from './section-a.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -31,6 +31,19 @@ function nextMonth(month: string): string {
   const start = new Date(`${month}-01T00:00:00.000Z`);
   start.setUTCMonth(start.getUTCMonth() + 1);
   return start.toISOString().slice(0, 7);
+}
+
+const DEFAULT_MINIMUM = 20_000;
+
+/** The global minimum is the Section A total only. It is a warning; payroll makes the final decision. */
+async function loadMinimumAmount(prisma: PrismaClient, tenantId: bigint): Promise<string> {
+  const row = await prisma.setting.findFirst({
+    where: { tenant_id: tenantId, key: 'claims.minimum_amount' },
+    select: { value: true },
+  });
+  const raw = row?.value;
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;
+  return (Number.isFinite(value) && value >= 0 ? value : DEFAULT_MINIMUM).toFixed(2);
 }
 
 function money(value: Prisma.Decimal | null): string | null {
@@ -172,6 +185,21 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       const scope: Prisma.MonthlyClaimGroupWhereInput = { tenant_id: auth.tenant_id, ...claimScopeWhere(auth) };
       const base: Prisma.MonthlyClaimGroupWhereInput = { ...scope };
 
+      const VIEW_STATUSES: Record<string, string[]> = {
+        active: [
+          'DRAFT',
+          'MANAGER_REVIEW',
+          'MANAGER_APPROVED',
+          'PAYROLL_CLERK_REVIEW',
+          'PAYROLL_CLERK_APPROVED',
+          'PAYROLL_MANAGER_REVIEW',
+          'QUERIED',
+        ],
+        current: ['PRE-DRAFT'],
+        pending: ['PENDING'],
+        paid: ['PAID'],
+        rejected: ['REJECTED'],
+      };
       if (query.month) base.month = query.month;
       if (query.adjuster_id !== undefined) base.adjuster_id = BigInt(query.adjuster_id);
       if (query.branch_id !== undefined) base.branch_id = BigInt(query.branch_id);
@@ -198,6 +226,9 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       }
 
       const where: Prisma.MonthlyClaimGroupWhereInput = { ...base };
+      if (query.view !== 'all') {
+        where.status = { in: VIEW_STATUSES[query.view] ?? [] };
+      }
       if (query.status !== undefined) {
         where.status = Array.isArray(query.status) ? { in: query.status } : query.status;
       }
@@ -246,7 +277,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         frozenIds.length === 0
           ? Promise.resolve([])
           : prisma.monthlyClaimLine.groupBy({
-              by: ['group_id'],
+              by: ['group_id', 'section'],
               where: { group_id: { in: frozenIds } },
               _sum: { amount: true },
               _count: { _all: true },
@@ -254,7 +285,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         draftIds.length === 0
           ? Promise.resolve([])
           : prisma.monthlyClaimLine.groupBy({
-              by: ['group_id'],
+              by: ['group_id', 'section'],
               where: { group_id: { in: draftIds }, section: { in: ['B', 'C'] } },
               _sum: { amount: true },
               _count: { _all: true },
@@ -284,29 +315,49 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
               GROUP BY g.id
             `);
 
-      const frozenByGroup = new Map(frozen.map((row) => [String(row.group_id), row]));
-      const manualByGroup = new Map(manual.map((row) => [String(row.group_id), row]));
-      const derivedByGroup = new Map(derived.map((row) => [String(row.id), row]));
+      const frozenByGroup = new Map<string, { a: number; total: number; count: number }>();
+      for (const row of frozen) {
+        const key = String(row.group_id);
+        const entry = frozenByGroup.get(key) ?? { a: 0, total: 0, count: 0 };
+        const value = Number(row._sum.amount ?? 0);
+        entry.total += value;
+        entry.count += row._count._all;
+        if (row.section === 'A') entry.a += value;
+        frozenByGroup.set(key, entry);
+      }
 
-      const counts = toCounts(statusCounts);
+      const manualByGroup = new Map<string, { b: number; c: number; count: number }>();
+      for (const row of manual) {
+        const key = String(row.group_id);
+        const entry = manualByGroup.get(key) ?? { b: 0, c: 0, count: 0 };
+        const value = Number(row._sum.amount ?? 0);
+        if (row.section === 'B') entry.b += value;
+        if (row.section === 'C') entry.c += value;
+        entry.count += row._count._all;
+        manualByGroup.set(key, entry);
+      }
+
+      const derivedByGroup = new Map(derived.map((row) => [String(row.id), row]));
+      const minimumAmount = await loadMinimumAmount(prisma, auth.tenant_id);
+      const counts = { ...toCounts(statusCounts), minimum_amount: minimumAmount };
 
       const data: ClaimGroupSummary[] = rows.map((row) => {
         const isDraft = DRAFT_STATUSES.includes(row.status);
+        let sectionATotal: string;
         let totalAmount: string;
         let lineCount: number;
 
         if (isDraft) {
           const live = derivedByGroup.get(String(row.id));
           const extras = manualByGroup.get(String(row.id));
-          totalAmount = sumMoney(
-            live ? Number(live.total).toFixed(2) : '0.00',
-            extras?._sum.amount?.toFixed(2) ?? null,
-          );
-          lineCount = Number(live?.line_count ?? 0n) + (extras?._count._all ?? 0);
+          sectionATotal = live ? Number(live.total).toFixed(2) : '0.00';
+          totalAmount = sumMoney(sectionATotal, extras?.b.toFixed(2) ?? null, extras?.c.toFixed(2) ?? null);
+          lineCount = Number(live?.line_count ?? 0n) + (extras?.count ?? 0);
         } else {
           const stored = frozenByGroup.get(String(row.id));
-          totalAmount = stored?._sum.amount?.toFixed(2) ?? '0.00';
-          lineCount = stored?._count._all ?? 0;
+          sectionATotal = (stored?.a ?? 0).toFixed(2);
+          totalAmount = (stored?.total ?? 0).toFixed(2);
+          lineCount = stored?.count ?? 0;
         }
 
         return {
@@ -319,6 +370,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           branch_id: row.branch_id === null ? null : Number(row.branch_id),
           branch_name: row.branch?.name ?? null,
           total_amount: totalAmount,
+          section_a_total: sectionATotal,
           line_count: lineCount,
           activated_at: row.activated_at?.toISOString() ?? null,
           submitted_at: row.submitted_at?.toISOString() ?? null,
@@ -365,53 +417,53 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       });
       if (!group) return null;
 
-      const isDraft = DRAFT_STATUSES.includes(group.status);
-      const [derived, stored] = await Promise.all([
-        isDraft ? deriveSectionA(prisma, group) : Promise.resolve(null),
-        prisma.monthlyClaimLine.findMany({
-          where: { group_id: id, ...(isDraft ? { section: { in: ['B', 'C'] } } : {}) },
-          orderBy: { id: 'asc' },
-          select: {
-            id: true,
-            group_id: true,
-            casefile_id: true,
-            section: true,
-            source: true,
-            line_type: true,
-            label: true,
-            rate: true,
-            days: true,
-            amount: true,
-            invoice_no: true,
-            invoice_amount: true,
-            adj_fees: true,
-            place_of_loss: true,
-            claim_type: true,
-            file_no: true,
-            vehicle_no: true,
-            insurer_name: true,
-            trav_mileage: true,
-            additional: true,
-            sd_stamps: true,
-            medical_report: true,
-            police_doc: true,
-            jpj_doc: true,
-            misc: true,
-            typing: true,
-            original_group_id: true,
-            original_line_id: true,
-            moved_from_group_id: true,
-            moved_to_group_id: true,
-            edit_reason: true,
-          },
-        }),
-      ]);
+      if (DRAFT_STATUSES.includes(group.status)) {
+        await syncSectionA(prisma, group);
+      }
+
+      const stored = await prisma.monthlyClaimLine.findMany({
+        where: { group_id: id },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          group_id: true,
+          casefile_id: true,
+          section: true,
+          source: true,
+          line_type: true,
+          label: true,
+          rate: true,
+          days: true,
+          amount: true,
+          invoice_no: true,
+          invoice_amount: true,
+          adj_fees: true,
+          place_of_loss: true,
+          claim_type: true,
+          file_no: true,
+          vehicle_no: true,
+          insurer_name: true,
+          trav_mileage: true,
+          additional: true,
+          sd_stamps: true,
+          medical_report: true,
+          police_doc: true,
+          jpj_doc: true,
+          misc: true,
+          typing: true,
+          original_group_id: true,
+          original_line_id: true,
+          moved_from_group_id: true,
+          moved_to_group_id: true,
+          edit_reason: true,
+        },
+      });
 
       const references = await casefileReferences(prisma, [
         ...new Set(stored.flatMap((line) => (line.casefile_id === null ? [] : [line.casefile_id]))),
       ]);
       const storedLines = stored.map((line) => storedLine(line, references));
-      const linesA = derived ? derived.lines : storedLines.filter((line) => line.section === 'A');
+      const linesA = storedLines.filter((line) => line.section === 'A');
       const linesB = storedLines.filter((line) => line.section === 'B');
       const linesC = storedLines.filter((line) => line.section === 'C');
       const allLines = [...linesA, ...linesB, ...linesC];
@@ -439,6 +491,8 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       ];
       const people = await adjusterNames(prisma, personIds);
       const displayName = (userId: bigint): string => people.get(String(userId)) ?? `User ${String(userId)}`;
+      const sectionATotal = sumMoney(...linesA.map((line) => line.amount));
+      const minimumAmount = await loadMinimumAmount(prisma, auth.tenant_id);
 
       return {
         id: Number(group.id),
@@ -450,6 +504,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         branch_id: group.branch_id === null ? null : Number(group.branch_id),
         branch_name: group.branch?.name ?? null,
         total_amount: sumMoney(...allLines.map((line) => line.amount)),
+        section_a_total: sectionATotal,
         line_count: allLines.length,
         activated_at: group.activated_at?.toISOString() ?? null,
         submitted_at: group.submitted_at?.toISOString() ?? null,
@@ -463,6 +518,8 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         row_version: group.row_version,
         updated_at: group.updated_at.toISOString(),
         legacy_approval: group.legacy_approval,
+        minimum_amount: minimumAmount,
+        below_minimum: Number(sectionATotal) < Number(minimumAmount),
         lines_a: linesA,
         lines_b: linesB,
         lines_c: linesC,
@@ -527,10 +584,19 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
   };
 }
 
-function toCounts(rows: Array<{ status: string; _count: { _all: number } }>): ClaimCounts {
+function toCounts(rows: Array<{ status: string; _count: { _all: number } }>): Omit<ClaimCounts, 'minimum_amount'> {
   const count = (status: string): number => rows.find((row) => row.status === status)?._count._all ?? 0;
   return {
     total: rows.reduce((sum, row) => sum + row._count._all, 0),
+    active:
+      count('DRAFT') +
+      count('MANAGER_REVIEW') +
+      count('MANAGER_APPROVED') +
+      count('PAYROLL_CLERK_REVIEW') +
+      count('PAYROLL_CLERK_APPROVED') +
+      count('PAYROLL_MANAGER_REVIEW') +
+      count('QUERIED'),
+    current: count('PRE-DRAFT'),
     draft: count('PRE-DRAFT') + count('DRAFT'),
     pending_manager: count('MANAGER_REVIEW'),
     pending_payroll_clerk: count('MANAGER_APPROVED') + count('PAYROLL_CLERK_REVIEW'),

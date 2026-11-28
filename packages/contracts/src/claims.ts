@@ -93,6 +93,8 @@ export const ClaimGroupSummarySchema = z.object({
   branch_id: IdSchema.nullable(),
   branch_name: z.string().nullable(),
   total_amount: ClaimMoneySchema,
+  /** The Section A total; the RM 20,000 minimum is compared with this, not with B/C. */
+  section_a_total: ClaimMoneySchema,
   line_count: z.number().int().min(0),
   activated_at: IsoDateTimeSchema.nullable(),
   submitted_at: IsoDateTimeSchema.nullable(),
@@ -145,6 +147,8 @@ export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   carried_from_month: ClaimMonthSchema.nullable(),
   carried_forward_at: IsoDateTimeSchema.nullable(),
   legacy_approval: z.unknown().nullable(),
+  minimum_amount: ClaimMoneySchema,
+  below_minimum: z.boolean(),
   lines_a: z.array(ClaimLineSchema),
   lines_b: z.array(ClaimLineSchema),
   lines_c: z.array(ClaimLineSchema),
@@ -163,6 +167,8 @@ export type ClaimAdjusterRef = z.infer<typeof ClaimAdjusterRefSchema>;
 
 export const ClaimCountsSchema = z.object({
   total: z.number().int().min(0),
+  active: z.number().int().min(0),
+  current: z.number().int().min(0),
   draft: z.number().int().min(0),
   pending_manager: z.number().int().min(0),
   pending_payroll_clerk: z.number().int().min(0),
@@ -172,6 +178,7 @@ export const ClaimCountsSchema = z.object({
   paid: z.number().int().min(0),
   pending: z.number().int().min(0),
   transferred: z.number().int().min(0),
+  minimum_amount: ClaimMoneySchema,
 });
 export type ClaimCounts = z.infer<typeof ClaimCountsSchema>;
 

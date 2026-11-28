@@ -514,6 +514,11 @@ async function submitCancelReceipt(): Promise<void> {
         </div>
       </section>
 
+      <p v-if="group.below_minimum" class="minimum-warning" role="status">
+        Section A is {{ formatMoney(group.section_a_total) }}, below the
+        {{ formatMoney(group.minimum_amount) }} minimum. This is a warning; payroll makes the final decision.
+      </p>
+
       <section class="card" aria-labelledby="section-a-title">
         <header class="card-head">
           <div>
@@ -1019,6 +1024,17 @@ h1 {
   font-size: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.minimum-warning {
+  margin: 0 0 var(--space-16);
+  padding: 10px 14px;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-card);
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+  font-size: var(--text-date);
+  line-height: 1.45;
 }
 
 .card {

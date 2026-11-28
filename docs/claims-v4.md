@@ -25,8 +25,8 @@ this document wins.
    columns; the adjuster fills those manually.
 7. Section C holds miscellaneous/dynamic lines and the fixed extras (accommodation, handphone, parking, specified,
    less travel advance), plus claim documents/receipts.
-8. The global minimum is **RM 20,000** of amount payable, editable in admin claim settings. It is a warning; payroll makes
-   the final approve/PENDING decision.
+8. The global minimum is **RM 20,000 of Section A only**, editable in admin claim settings. It is a warning; payroll
+   makes the final approve/PENDING decision. Section B/C count toward the amount payable but not the minimum.
 9. **PENDING is manual and has its own tab.** A PENDING group stays in the life-cycle and the adjuster can move all or
    selected **Section A/B** lines into the next active claim. Section C is ignored on transfer and must be re-entered in
    the active claim. When the last line leaves, the PENDING group becomes `TRANSFERRED`. There is no automatic
@@ -232,7 +232,8 @@ unlock; the payroll manager does not. All unlocks, reasons, messages and resubmi
   the expenses in the active claim.
 - A moved line keeps `moved_from_group_id`/`original_line_id`; the source line is marked moved and excluded from the
   PENDING total. The move is audited.
-- Moved lines count toward the active claim's total and the RM 20,000 minimum.
+- Moved lines count toward the active claim's total. Only moved **Section A** lines count toward the RM 20,000 minimum;
+  Section B and C do not.
 - When the last A/B line is moved, the source PENDING group becomes **`TRANSFERRED`**. It stays in the audit trail but is
   hidden from the PENDING tab.
 
@@ -243,10 +244,11 @@ REJECTED groups do not carry forward.
 ## 6. Minimum claim
 
 - Global setting `claims.minimum_amount`, default **RM 20,000.00**, editable in **Admin → Claim settings**.
-- It is compared with the claim's **amount payable** (Sections A + B + C, including extras and less the travel advance).
+- It is compared with the **Section A total only**. Section B and Section C count toward the amount payable but not the
+  minimum.
 - It is a **warning**, not a hard block. The adjuster sees progress and a shortfall warning in the dashboard and detail.
 - The payroll clerk/manager make the final decision: approve or PENDING.
-- The warning must show the current total, the minimum, and the difference.
+- The warning must show the Section A total, the minimum, and the difference.
 
 ---
 
@@ -497,8 +499,10 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 - `GET /claims?view=active|current` — two lists, counts, minimum progress.
 - `GET /claims/:id` — group, sections, totals, messages, receipts, events, stage deadlines.
 - `POST /claims/:id/transitions` — submit, approve, query, reject, unlock, reopen, pending, paid.
-- `PUT /claims/:id/section-b|c` — replace/edit lines (manager/payroll allowed per matrix).
+- `POST /claims/:id/activate` — PRE-DRAFT → DRAFT (system/admin) and Section A sync.
 - `PUT /claims/:id/section-a` — adjuster only before lock.
+- `PUT /claims/:id/section-b/full` and `/section-c/full` — full lookup/category editors; the legacy simplified
+  endpoints remain during the UI transition.
 - `POST /claims/:id/lines/move` — move PENDING lines to the active group.
 - `POST /claims/:id/messages`, `GET /claims/:id/messages`.
 - `POST /claims/:id/attachments`, `GET /claims/:id/attachments/:attachmentId/download`.
@@ -537,7 +541,7 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 6. A manager unlock returns the group to DRAFT only, sends an in-app and email message tied to the Section B line,
    and pauses auto-forward only for that group.
 7. The day-9 and day-13 jobs forward due groups; a held/correcting group is skipped and can be resumed.
-8. A claim below RM 20,000 shows a warning; payroll can approve or set PENDING.
+8. A claim whose **Section A total** is below RM 20,000 shows a warning; payroll can approve or set PENDING.
 9. PENDING lines can be moved all or one by one into the next active claim and count toward its minimum.
 10. REJECTED is terminal and absent from the next month; PENDING remains.
 11. The PDF matches the sample layout, stamps, totals and approval levels, and paginates with repeated headers.
@@ -572,10 +576,8 @@ No workflow decision remains open as of 2026-11-28. These are implementation/UAT
 
 1. Current-month sync when an invoice is cancelled or reversed: flag the line for review; do not silently delete a line
    the adjuster has edited.
-2. The RM 20,000 minimum is compared with **amount payable** (A+B+C) in the current spec. Confirm at UAT if the client
-   means A+B only.
-3. `TRANSFERRED` groups are audit-only: hidden from Active, Current and PENDING and absent from the report.
-4. PDF visual parity against the sample is an acceptance test. Exact font substitution may differ if the original font
+2. `TRANSFERRED` groups are audit-only: hidden from Active, Current and PENDING and absent from the report.
+3. PDF visual parity against the sample is an acceptance test. Exact font substitution may differ if the original font
    is unavailable; layout, columns, totals, stamps and pagination must match.
 
 ---

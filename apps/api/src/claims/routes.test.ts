@@ -21,6 +21,8 @@ const auth: AuthContext = {
 
 const emptyCounts = {
   total: 0,
+  active: 0,
+  current: 0,
   draft: 0,
   pending_manager: 0,
   pending_payroll_clerk: 0,
@@ -30,6 +32,7 @@ const emptyCounts = {
   paid: 0,
   pending: 0,
   transferred: 0,
+  minimum_amount: '20000.00',
 };
 
 function store(): ClaimStore {
@@ -44,7 +47,11 @@ function store(): ClaimStore {
 function commands(): ClaimCommandService {
   return {
     create: async () => ({ id: 1, adjuster_id: 5, month: '2026-11', status: 'DRAFT', row_version: 1 }),
+    activate: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     transition: async (_auth, id) => ({ id: Number(id), status: 'MANAGER_REVIEW', row_version: 2 }),
+    updateSectionA: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    replaceSectionBFull: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    replaceSectionCFull: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     replaceSectionB: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     replaceSectionC: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     addNote: async () => ({
@@ -147,5 +154,36 @@ describe('claim detail and mutations', () => {
     const response = await request(appWith()).post('/claims/1/notes').send({ body: 'Please check.' });
     expect(response.status).toBe(201);
     expect(response.body.data.body).toBe('note');
+  });
+
+  it('requires the admin override to activate a PRE-DRAFT group', async () => {
+    const response = await request(appWith()).post('/claims/1/activate');
+    expect(response.status).toBe(403);
+
+    const allowed = await request(
+      appWith({ ...auth, roles: ['admin'], permissions: ['claim.read.all', 'claim.admin.override'] }),
+    ).post('/claims/1/activate');
+    expect(allowed.status).toBe(200);
+  });
+
+  it('rejects an incomplete Section A correction', async () => {
+    const response = await request(appWith())
+      .put('/claims/1/section-a')
+      .send({ rows: [{ line_id: 1 }] });
+    expect(response.status).toBe(400);
+  });
+
+  it('rejects a Section B row without the eight components', async () => {
+    const response = await request(appWith())
+      .put('/claims/1/section-b/full')
+      .send({ rows: [{ casefile_id: 192938 }] });
+    expect(response.status).toBe(400);
+  });
+
+  it('accepts a Section C dynamic row', async () => {
+    const response = await request(appWith())
+      .put('/claims/1/section-c/full')
+      .send({ rows: [{ line_type: 'HANDPHONE', label: 'Phone bill', amount: '50.00' }] });
+    expect(response.status).toBe(200);
   });
 });

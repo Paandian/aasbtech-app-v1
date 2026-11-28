@@ -30,6 +30,7 @@ const newMonth = ref(currentClaimMonth());
 const newAdjuster = ref<number | ''>('');
 
 const month = ref('');
+const view = ref<'active' | 'current' | 'pending'>('active');
 const status = ref<ClaimGroupStatus | ''>('');
 const adjusterId = ref<number | ''>('');
 const branchId = ref<number | ''>('');
@@ -47,12 +48,12 @@ watch(searchInput, (value) => {
   }, 250);
 });
 
-watch([month, status, adjusterId, branchId], () => {
+watch([month, view, status, adjusterId, branchId], () => {
   page.value = 1;
 });
 
 const filters = computed<ClaimFilters>(() => {
-  const value: ClaimFilters = { page: page.value, page_size: pageSize };
+  const value: ClaimFilters = { view: view.value, page: page.value, page_size: pageSize };
   if (month.value) value.month = month.value;
   if (status.value) value.status = status.value;
   if (adjusterId.value !== '') value.adjuster_id = Number(adjusterId.value);
@@ -92,6 +93,10 @@ const errorMessage = computed(() => {
 
 function openClaim(id: number): void {
   void router.push({ name: 'claim', params: { id: String(id) } });
+}
+
+function belowMinimum(sectionA: string): boolean {
+  return Number(sectionA) < Number(counts.value?.minimum_amount ?? '20000');
 }
 
 async function submitCreate(): Promise<void> {
@@ -154,6 +159,21 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
       </div>
     </header>
 
+    <nav class="view-tabs" aria-label="Claim lists">
+      <button type="button" class="view-tab" :class="{ 'is-active': view === 'active' }" @click="view = 'active'">
+        Active claims
+        <span class="tab-count">{{ formatQuantity(counts?.active ?? 0) }}</span>
+      </button>
+      <button type="button" class="view-tab" :class="{ 'is-active': view === 'current' }" @click="view = 'current'">
+        Current month
+        <span class="tab-count">{{ formatQuantity(counts?.current ?? 0) }}</span>
+      </button>
+      <button type="button" class="view-tab" :class="{ 'is-active': view === 'pending' }" @click="view = 'pending'">
+        Pending
+        <span class="tab-count">{{ formatQuantity(counts?.pending ?? 0) }}</span>
+      </button>
+    </nav>
+
     <section class="stats" aria-label="Claim summary">
       <div class="stat">
         <span class="stat-value">{{ formatQuantity(counts?.total ?? 0) }}</span>
@@ -184,6 +204,11 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
         <span class="stat-label">Paid</span>
       </div>
     </section>
+
+    <p class="minimum-note">
+      Minimum claim: <strong>{{ formatMoney(counts?.minimum_amount ?? '20000.00') }}</strong> of Section A. This is a
+      warning; payroll makes the final decision.
+    </p>
 
     <section class="toolbar" aria-label="Claim filters">
       <label class="search-field">
@@ -253,6 +278,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
               <th scope="col">Branch</th>
               <th scope="col">Status</th>
               <th scope="col" class="num">Lines</th>
+              <th scope="col" class="num">Section A</th>
               <th scope="col" class="num">Total</th>
               <th scope="col" class="num">Paid</th>
               <th scope="col">Updated</th>
@@ -272,6 +298,15 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
               <td>{{ group.branch_name ?? '—' }}</td>
               <td><ClaimStatusPill :status="group.status" /></td>
               <td class="num">{{ formatQuantity(group.line_count) }}</td>
+              <td class="num money">
+                {{ formatMoney(group.section_a_total) }}
+                <span
+                  v-if="belowMinimum(group.section_a_total)"
+                  class="below-tag"
+                  title="Below the minimum claim amount"
+                  >below</span
+                >
+              </td>
               <td class="num money">{{ formatMoney(group.total_amount) }}</td>
               <td class="num money">{{ group.paid_amount ? formatMoney(group.paid_amount) : '—' }}</td>
               <td class="quiet">{{ formatTimestamp(group.updated_at) }}</td>
@@ -403,6 +438,83 @@ h1 {
   display: flex;
   gap: 8px;
   flex: none;
+}
+
+.view-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: var(--space-16);
+  padding: 4px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-button);
+  background: var(--color-mist-panel);
+}
+
+.view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-nav);
+  background: transparent;
+  color: var(--color-graphite);
+  font: inherit;
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.view-tab:hover {
+  background: var(--color-paper);
+}
+
+.view-tab.is-active {
+  background: var(--color-paper);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-hairline-lift);
+}
+
+.tab-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-gray);
+  color: var(--color-graphite);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.view-tab.is-active .tab-count {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+}
+
+.minimum-note {
+  margin: -6px 0 var(--space-16);
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.minimum-note strong {
+  color: var(--color-graphite);
+}
+
+.below-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: middle;
 }
 
 .stats {

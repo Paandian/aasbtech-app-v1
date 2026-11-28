@@ -3,7 +3,10 @@ import {
   ClaimCreateSchema,
   ClaimListQuerySchema,
   ClaimNoteCreateSchema,
+  ClaimSectionAUpdateSchema,
+  ClaimSectionBFullUpdateSchema,
   ClaimSectionBUpdateSchema,
+  ClaimSectionCFullUpdateSchema,
   ClaimSectionCUpdateSchema,
   ClaimTransitionRequestSchema,
   RecordReceiptRequestSchema,
@@ -59,6 +62,38 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService): R
     if (!auth) throw AppError.unauthenticated();
 
     res.json({ data: await store.transitions(auth, parseId(req.params['id'])) });
+  });
+
+  /** Admin/system activation of a PRE-DRAFT forecast into the active DRAFT claim. */
+  router.post('/:id/activate', requirePermission('claim.admin.override'), async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    res.json({ data: await commands.activate(auth, parseId(req.params['id']), req.requestId) });
+  });
+
+  router.put('/:id/section-a', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimSectionAUpdateSchema.parse(req.body);
+    res.json({ data: await commands.updateSectionA(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.put('/:id/section-b/full', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimSectionBFullUpdateSchema.parse(req.body);
+    res.json({ data: await commands.replaceSectionBFull(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.put('/:id/section-c/full', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimSectionCFullUpdateSchema.parse(req.body);
+    res.json({ data: await commands.replaceSectionCFull(auth, parseId(req.params['id']), input, req.requestId) });
   });
 
   router.post('/:id/transitions', async (req, res) => {

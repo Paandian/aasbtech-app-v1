@@ -223,3 +223,28 @@ export async function deriveSectionA(
 
   return { lines, rows };
 }
+
+/**
+ * Materialise any newly invoiced casefiles for a draft/forecast group. Existing lines are never touched, so an adjuster
+ * correction survives the next sync. The caller reads the stored lines afterwards.
+ */
+export async function syncSectionA(
+  prisma: PrismaClient,
+  group: { id: bigint; tenant_id: bigint; adjuster_id: bigint; month: string },
+): Promise<{ added: number }> {
+  const existing = await prisma.monthlyClaimLine.findMany({
+    where: { group_id: group.id, section: 'A' },
+    select: { casefile_id: true },
+  });
+  const have = new Set(existing.flatMap((line) => (line.casefile_id === null ? [] : [String(line.casefile_id)])));
+  const derived = await deriveSectionA(prisma, group);
+  const missing = derived.rows.filter((row) => !have.has(String(row.casefile_id)));
+
+  if (missing.length > 0) {
+    await prisma.monthlyClaimLine.createMany({
+      data: missing.map((row) => ({ ...row, group_id: group.id })),
+    });
+  }
+
+  return { added: missing.length };
+}

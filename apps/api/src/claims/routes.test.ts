@@ -28,6 +28,8 @@ const emptyCounts = {
   queried: 0,
   rejected: 0,
   paid: 0,
+  pending: 0,
+  transferred: 0,
 };
 
 function store(): ClaimStore {

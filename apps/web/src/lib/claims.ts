@@ -12,6 +12,7 @@ const STATUS_LABELS: Record<ClaimGroupStatus, string> = {
   PAYROLL_MANAGER_REVIEW: 'Payroll manager review',
   PAID: 'Paid',
   PENDING: 'Pending',
+  TRANSFERRED: 'Transferred',
 };
 
 export function claimStatusLabel(status: ClaimGroupStatus): string {
@@ -39,6 +40,7 @@ export function claimStatusTone(status: ClaimGroupStatus): ClaimStatusTone {
     case 'PAID':
       return 'paid';
     case 'PENDING':
+    case 'TRANSFERRED':
       return 'pending';
   }
 }

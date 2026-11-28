@@ -631,6 +631,29 @@ model CasefileEvent {
   @@map("casefile_event")
 }
 
+/// A targeted claim correction message. It is delivered in-app and by the email outbox, and is never printed in the
+/// claim report.
+model ClaimMessage {
+  id           BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id    BigInt    @db.UnsignedBigInt
+  group_id     BigInt    @db.UnsignedBigInt
+  from_user_id BigInt    @db.UnsignedBigInt
+  to_user_id   BigInt    @db.UnsignedBigInt
+  /// B or C when the message points at a section; null for the whole claim.
+  section      String?   @db.Char(1)
+  line_id      BigInt?   @db.UnsignedBigInt
+  body         String    @db.Text
+  created_at   DateTime  @default(now()) @db.DateTime(3)
+  read_at      DateTime? @db.DateTime(3)
+  emailed_at   DateTime? @db.DateTime(3)
+
+  group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id, created_at])
+  @@index([to_user_id, read_at])
+  @@map("claim_message")
+}
+
 model CasefileComment {
   id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   casefile_id BigInt    @db.UnsignedBigInt
@@ -747,6 +770,19 @@ model MonthlyClaimGroup {
   row_version         Int       @default(1)
   /// V3 manager/payroll ids, timestamps and comments, kept verbatim. V4's own audit is authoritative for new rows.
   legacy_approval     Json?
+  /// The processing month (invoice month + 1) for the 1/6/9/13 calendar.
+  processing_month    String?   @db.Char(7)
+  /// Per-group deadline for the current stage; the scheduler forwards groups whose deadline has passed.
+  stage_due_at        DateTime? @db.DateTime(3)
+  /// Manual/automatic hold; null means no hold.
+  hold_until          DateTime? @db.DateTime(3)
+  /// True while the adjuster is correcting a returned claim.
+  correction_open     Boolean   @default(false)
+  /// The review stage that asked for the correction.
+  returned_from       String?   @db.VarChar(32)
+  return_reason       String?   @db.Text
+  unlocked_by         BigInt?   @db.UnsignedBigInt
+  unlocked_at         DateTime? @db.DateTime(3)
 
   tenant   Tenant   @relation(fields: [tenant_id], references: [id])
   branch   Branch?  @relation(fields: [branch_id], references: [id])
@@ -756,10 +792,12 @@ model MonthlyClaimGroup {
   attachments MonthlyClaimAttachment[]
   receipts    PaymentReceipt[]
   events      ClaimEvent[]
+  messages    ClaimMessage[]
 
   @@unique([adjuster_id, month])
   @@index([tenant_id, status])
   @@index([tenant_id, month])
+  @@index([tenant_id, processing_month, status])
   @@map("monthly_claim_group")
 }
 
@@ -781,6 +819,29 @@ model MonthlyClaimLine {
   invoice_amount Decimal?  @db.Decimal(12, 2)
   adj_fees       Decimal?  @db.Decimal(12, 2)
   place_of_loss  String?   @db.VarChar(255)
+  /// Reference columns copied from the casefile for the report.
+  claim_type     String?   @db.VarChar(40)
+  file_no        String?   @db.VarChar(60)
+  vehicle_no     String?   @db.VarChar(32)
+  insurer_name   String?   @db.VarChar(120)
+  /// The eight V3 amount components. `amount` is their sum.
+  trav_mileage   Decimal   @default(0) @db.Decimal(12, 2)
+  additional     Decimal   @default(0) @db.Decimal(12, 2)
+  sd_stamps      Decimal   @default(0) @db.Decimal(12, 2)
+  medical_report Decimal   @default(0) @db.Decimal(12, 2)
+  police_doc     Decimal   @default(0) @db.Decimal(12, 2)
+  jpj_doc        Decimal   @default(0) @db.Decimal(12, 2)
+  misc           Decimal   @default(0) @db.Decimal(12, 2)
+  typing         Decimal   @default(0) @db.Decimal(12, 2)
+  /// Lineage for shared/double claims and PENDING transfers.
+  original_group_id   BigInt?   @db.UnsignedBigInt
+  original_line_id    BigInt?   @db.UnsignedBigInt
+  moved_from_group_id BigInt?   @db.UnsignedBigInt
+  moved_to_group_id   BigInt?   @db.UnsignedBigInt
+  moved_at            DateTime? @db.DateTime(3)
+  edit_reason         String?   @db.Text
+  edited_by           BigInt?   @db.UnsignedBigInt
+  edited_at           DateTime? @db.DateTime(3)
   created_at     DateTime  @default(now()) @db.DateTime(3)
 
   group    MonthlyClaimGroup      @relation(fields: [group_id], references: [id], onDelete: Cascade)
@@ -814,13 +875,19 @@ model MonthlyClaimAttachment {
   mime_type     String?  @db.VarChar(120)
   size_bytes    BigInt?  @db.UnsignedBigInt
   sha256        String?  @db.VarChar(64)
+  /// CLAIM_DOC | PAYMENT_PROOF
+  kind          String   @default("CLAIM_DOC") @db.VarChar(20)
+  /// Optional Section C category or row type.
+  category      String?  @db.VarChar(40)
   uploaded_by   BigInt?  @db.UnsignedBigInt
   uploaded_at   DateTime @default(now()) @db.DateTime(3)
+  deleted_at    DateTime? @db.DateTime(3)
 
   group MonthlyClaimGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
   line  MonthlyClaimLine? @relation(fields: [line_id], references: [id], onDelete: Cascade)
 
   @@index([group_id])
+  @@index([group_id, deleted_at])
   @@map("monthly_claim_attachment")
 }
 

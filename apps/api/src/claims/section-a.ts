@@ -25,12 +25,15 @@ const COMPONENTS = [
 export type SectionAFile = {
   id: bigint;
   created_at: Date;
+  vehicle_no: string | null;
   invoice_no: string | null;
   invoice_total: Prisma.Decimal | null;
+  invoice_fee_note: string | null;
   place_of_loss: string | null;
   department: { name: string } | null;
   file_classification: { code: string } | null;
   branch: { code: string } | null;
+  insurer: { name: string } | null;
   claim: {
     created_at: Date;
     mileage: Prisma.Decimal;
@@ -59,8 +62,20 @@ export type SectionADerivation = {
     amount: string;
     invoice_no: string | null;
     invoice_amount: string | null;
-    adj_fees: null;
+    adj_fees: string | null;
     place_of_loss: string | null;
+    claim_type: string | null;
+    file_no: string | null;
+    vehicle_no: string | null;
+    insurer_name: string | null;
+    trav_mileage: string;
+    additional: string;
+    sd_stamps: string;
+    medical_report: string;
+    police_doc: string;
+    jpj_doc: string;
+    misc: string;
+    typing: string;
     created_at: Date;
   }>;
 };
@@ -96,12 +111,15 @@ export async function deriveSectionA(
     select: {
       id: true,
       created_at: true,
+      vehicle_no: true,
       invoice_no: true,
       invoice_total: true,
+      invoice_fee_note: true,
       place_of_loss: true,
       department: { select: { name: true } },
       file_classification: { select: { code: true } },
       branch: { select: { code: true } },
+      insurer: { select: { name: true } },
       claim: {
         select: {
           created_at: true,
@@ -126,6 +144,11 @@ export async function deriveSectionA(
 
     const amount = claimTotal(file.claim);
     const invoiceAmount = file.invoice_total === null ? null : file.invoice_total.toFixed(2);
+    const adjFees =
+      file.invoice_fee_note && /^\d+(\.\d{1,2})?$/.test(file.invoice_fee_note.trim())
+        ? Number(file.invoice_fee_note).toFixed(2)
+        : null;
+    const claimType = [file.department?.name, file.file_classification?.code].filter(Boolean).join('/') || null;
     const reference = buildReference({
       id: file.id,
       created_at: file.created_at,
@@ -148,8 +171,25 @@ export async function deriveSectionA(
       amount,
       invoice_no: file.invoice_no,
       invoice_amount: invoiceAmount,
-      adj_fees: null,
+      adj_fees: adjFees,
       place_of_loss: file.place_of_loss,
+      claim_type: claimType,
+      file_no: String(file.id),
+      vehicle_no: file.vehicle_no,
+      insurer_name: file.insurer?.name ?? null,
+      trav_mileage: file.claim.mileage.toFixed(2),
+      additional: file.claim.additional.toFixed(2),
+      sd_stamps: file.claim.sd_stamps.toFixed(2),
+      medical_report: file.claim.medical_report.toFixed(2),
+      police_doc: file.claim.police_doc.toFixed(2),
+      jpj_doc: file.claim.jpj_doc.toFixed(2),
+      misc: file.claim.misc.toFixed(2),
+      typing: file.claim.typing.toFixed(2),
+      original_group_id: null,
+      original_line_id: null,
+      moved_from_group_id: null,
+      moved_to_group_id: null,
+      edit_reason: null,
     });
 
     rows.push({
@@ -163,8 +203,20 @@ export async function deriveSectionA(
       amount,
       invoice_no: file.invoice_no,
       invoice_amount: invoiceAmount,
-      adj_fees: null,
+      adj_fees: adjFees,
       place_of_loss: file.place_of_loss,
+      claim_type: claimType,
+      file_no: String(file.id),
+      vehicle_no: file.vehicle_no,
+      insurer_name: file.insurer?.name ?? null,
+      trav_mileage: file.claim.mileage.toFixed(2),
+      additional: file.claim.additional.toFixed(2),
+      sd_stamps: file.claim.sd_stamps.toFixed(2),
+      medical_report: file.claim.medical_report.toFixed(2),
+      police_doc: file.claim.police_doc.toFixed(2),
+      jpj_doc: file.claim.jpj_doc.toFixed(2),
+      misc: file.claim.misc.toFixed(2),
+      typing: file.claim.typing.toFixed(2),
       created_at: file.claim.created_at,
     });
   }

@@ -87,6 +87,11 @@ export const AdminSettingsUpdateSchema = z
     'email.test_recipient': z.union([z.email().max(160), z.literal('')]).optional(),
     'claims.manager_review_days': z.number().int().min(0).max(60).optional(),
     'claims.payroll_review_days': z.number().int().min(0).max(60).optional(),
+    'claims.minimum_amount': z.number().min(0).max(1_000_000_000).optional(),
+    'claims.adjuster_lock_day': z.number().int().min(1).max(28).optional(),
+    'claims.manager_forward_day': z.number().int().min(1).max(28).optional(),
+    'claims.payroll_forward_day': z.number().int().min(1).max(28).optional(),
+    'claims.correction_hours': z.number().int().min(1).max(720).optional(),
     'notifications.enabled': z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one setting is required')

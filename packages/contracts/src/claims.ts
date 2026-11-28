@@ -19,6 +19,7 @@ export const CLAIM_GROUP_STATUSES = [
   'PAYROLL_MANAGER_REVIEW',
   'PAID',
   'PENDING',
+  'TRANSFERRED',
 ] as const;
 export type ClaimGroupStatus = (typeof CLAIM_GROUP_STATUSES)[number];
 export const ClaimGroupStatusSchema = z.enum(CLAIM_GROUP_STATUSES);
@@ -59,6 +60,26 @@ export const ClaimLineSchema = z.object({
   invoice_amount: ClaimMoneySchema.nullable(),
   adj_fees: ClaimMoneySchema.nullable(),
   place_of_loss: z.string().nullable(),
+  /** Reference columns copied from the casefile for the report. */
+  claim_type: z.string().nullable(),
+  file_no: z.string().nullable(),
+  vehicle_no: z.string().nullable(),
+  insurer_name: z.string().nullable(),
+  /** The eight V3 amount components; `amount` is their sum. */
+  trav_mileage: ClaimMoneySchema,
+  additional: ClaimMoneySchema,
+  sd_stamps: ClaimMoneySchema,
+  medical_report: ClaimMoneySchema,
+  police_doc: ClaimMoneySchema,
+  jpj_doc: ClaimMoneySchema,
+  misc: ClaimMoneySchema,
+  typing: ClaimMoneySchema,
+  /** Shared/PENDING lineage. */
+  original_group_id: IdSchema.nullable(),
+  original_line_id: IdSchema.nullable(),
+  moved_from_group_id: IdSchema.nullable(),
+  moved_to_group_id: IdSchema.nullable(),
+  edit_reason: z.string().nullable(),
 });
 export type ClaimLine = z.infer<typeof ClaimLineSchema>;
 
@@ -67,6 +88,7 @@ export const ClaimGroupSummarySchema = z.object({
   adjuster_id: IdSchema,
   adjuster_name: z.string(),
   month: ClaimMonthSchema,
+  processing_month: ClaimMonthSchema,
   status: ClaimGroupStatusSchema,
   branch_id: IdSchema.nullable(),
   branch_name: z.string().nullable(),
@@ -74,6 +96,9 @@ export const ClaimGroupSummarySchema = z.object({
   line_count: z.number().int().min(0),
   activated_at: IsoDateTimeSchema.nullable(),
   submitted_at: IsoDateTimeSchema.nullable(),
+  stage_due_at: IsoDateTimeSchema.nullable(),
+  hold_until: IsoDateTimeSchema.nullable(),
+  correction_open: z.boolean(),
   paid_at: IsoDateTimeSchema.nullable(),
   paid_amount: ClaimMoneySchema.nullable(),
   row_version: z.number().int().positive(),
@@ -145,11 +170,14 @@ export const ClaimCountsSchema = z.object({
   queried: z.number().int().min(0),
   rejected: z.number().int().min(0),
   paid: z.number().int().min(0),
+  pending: z.number().int().min(0),
+  transferred: z.number().int().min(0),
 });
 export type ClaimCounts = z.infer<typeof ClaimCountsSchema>;
 
 export const ClaimListQuerySchema = z.strictObject({
   month: ClaimMonthSchema.optional(),
+  view: z.enum(['all', 'active', 'current', 'pending', 'paid', 'rejected']).default('all'),
   status: z.union([ClaimGroupStatusSchema, z.array(ClaimGroupStatusSchema)]).optional(),
   adjuster_id: QueryIdSchema.optional(),
   branch_id: QueryIdSchema.optional(),
@@ -242,6 +270,88 @@ export const ClaimNoteCreateSchema = z.strictObject({
   body: z.string().trim().min(1).max(2000),
 });
 export type ClaimNoteCreate = z.infer<typeof ClaimNoteCreateSchema>;
+
+/** A targeted correction message, tied to the group and optionally to a Section B/C line. */
+export const ClaimMessageSchema = z.object({
+  id: IdSchema,
+  from_user_id: IdSchema,
+  from_user_name: z.string(),
+  to_user_id: IdSchema,
+  to_user_name: z.string(),
+  section: z.enum(['B', 'C']).nullable(),
+  line_id: IdSchema.nullable(),
+  body: z.string(),
+  created_at: IsoDateTimeSchema,
+  read_at: IsoDateTimeSchema.nullable(),
+});
+export type ClaimMessage = z.infer<typeof ClaimMessageSchema>;
+
+export const ClaimMessageCreateSchema = z.strictObject({
+  to_user_id: IdSchema.optional(),
+  section: z.enum(['B', 'C']).optional(),
+  line_id: IdSchema.optional(),
+  body: z.string().trim().min(1).max(2000),
+});
+export type ClaimMessageCreate = z.infer<typeof ClaimMessageCreateSchema>;
+
+/** Section A correction: the eight components, claim-scoped; never writes back to `casefile_claim`. */
+export const ClaimSectionAUpdateSchema = z.strictObject({
+  rows: z
+    .array(
+      z.strictObject({
+        line_id: IdSchema,
+        trav_mileage: ClaimInputMoneySchema,
+        additional: ClaimInputMoneySchema,
+        sd_stamps: ClaimInputMoneySchema,
+        medical_report: ClaimInputMoneySchema,
+        police_doc: ClaimInputMoneySchema,
+        jpj_doc: ClaimInputMoneySchema,
+        misc: ClaimInputMoneySchema,
+        typing: ClaimInputMoneySchema,
+        reason: z.string().trim().max(500).optional(),
+      }),
+    )
+    .max(300),
+});
+export type ClaimSectionAUpdate = z.infer<typeof ClaimSectionAUpdateSchema>;
+
+/** Section B: a casefile lookup plus the eight manually entered components. */
+export const ClaimSectionBFullRowSchema = z.strictObject({
+  casefile_id: IdSchema,
+  trav_mileage: ClaimInputMoneySchema,
+  additional: ClaimInputMoneySchema,
+  sd_stamps: ClaimInputMoneySchema,
+  medical_report: ClaimInputMoneySchema,
+  police_doc: ClaimInputMoneySchema,
+  jpj_doc: ClaimInputMoneySchema,
+  misc: ClaimInputMoneySchema,
+  typing: ClaimInputMoneySchema,
+  reason: z.string().trim().max(500).optional(),
+});
+export type ClaimSectionBFullRow = z.infer<typeof ClaimSectionBFullRowSchema>;
+
+export const ClaimSectionBFullUpdateSchema = z.strictObject({
+  rows: z.array(ClaimSectionBFullRowSchema).max(100),
+});
+export type ClaimSectionBFullUpdate = z.infer<typeof ClaimSectionBFullUpdateSchema>;
+
+/** Section C: dynamic descriptions and the fixed report categories. */
+export const ClaimSectionCFullRowSchema = z.strictObject({
+  line_type: z.string().trim().min(1).max(40),
+  label: z.string().trim().max(160).optional(),
+  rate: ClaimInputMoneySchema.optional(),
+  days: z
+    .string()
+    .regex(/^\d{1,6}(\.\d{1,2})?$/, 'days must have at most 2 decimals')
+    .optional(),
+  amount: ClaimInputMoneySchema,
+});
+export type ClaimSectionCFullRow = z.infer<typeof ClaimSectionCFullRowSchema>;
+
+export const ClaimSectionCFullUpdateSchema = z.strictObject({
+  rows: z.array(ClaimSectionCFullRowSchema).max(50),
+});
+export type ClaimSectionCFullUpdate = z.infer<typeof ClaimSectionCFullUpdateSchema>;
 
 export const RecordReceiptRequestSchema = z.strictObject({
   receipt_no: z.string().trim().min(1).max(60),

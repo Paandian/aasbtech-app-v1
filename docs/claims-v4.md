@@ -27,8 +27,10 @@ this document wins.
    less travel advance), plus claim documents/receipts.
 8. The global minimum is **RM 20,000** of amount payable, editable in admin claim settings. It is a warning; payroll makes
    the final approve/PENDING decision.
-9. **PENDING is manual.** A PENDING group stays in the life-cycle and the adjuster can move all or selected lines into
-   the next active claim. There is no automatic carry-forward.
+9. **PENDING is manual and has its own tab.** A PENDING group stays in the life-cycle and the adjuster can move all or
+   selected **Section A/B** lines into the next active claim. Section C is ignored on transfer and must be re-entered in
+   the active claim. When the last line leaves, the PENDING group becomes `TRANSFERRED`. There is no automatic
+   carry-forward.
 10. **Full payment only.** Payment happens outside the app; the payroll manager records the amount and optional proof.
 11. The output is a **PDF claim report** (download/print), not .xlsx, matching the sample. It is available at every
     status with a status stamp and the three approval levels.
@@ -93,8 +95,9 @@ report and all exports use the invoice month.
 
 - Completing investigation writes the claim components to `casefile_claim`, but this is **passive**; it is not yet a
   monthly claim.
-- A casefile becomes claimable when it is invoiced. If it is closed without an invoice, the closed month is used and the
-  invoice fields may be blank; if both dates exist, the invoice month wins.
+- A casefile becomes claimable when it is invoiced. If it is closed without an invoice, the closed month is used, the
+  invoice number/amount may be zero or blank, and the adjuster can still claim the eight work components. There is no
+  original claim reference in that case. If both dates exist, the invoice month wins.
 - The last day of the month is the cut-off, at midnight Kuala Lumpur. The month-end set is finalised by the day-1 job.
 
 ---
@@ -130,7 +133,10 @@ branches in their profile.
 ### 4.1 Status vocabulary
 
 `PRE-DRAFT`, `DRAFT`, `MANAGER_REVIEW`, `MANAGER_APPROVED`, `QUERIED`, `REJECTED`, `PAYROLL_CLERK_REVIEW`,
-`PAYROLL_CLERK_APPROVED`, `PAYROLL_MANAGER_REVIEW`, `PAID`, `PENDING`.
+`PAYROLL_CLERK_APPROVED`, `PAYROLL_MANAGER_REVIEW`, `PAID`, `PENDING`, `TRANSFERRED`.
+
+`TRANSFERRED` is the terminal state of a PENDING group whose last A/B line has moved to a later active claim. The empty
+group stays in the audit trail but is hidden from the PENDING tab.
 
 `QUERIED` is retained for migrated V3 data. New corrections use **DRAFT reopened** (see §5.4) to match the owner's
 wording; the report still has a QUERIED stamp for migrated rows.
@@ -211,21 +217,24 @@ A manager may also place a manual hold while reviewing a claim, so the midnight 
   instantly forwarded because the global day 9/13 has passed.
 - All unlocks, reasons, messages and resubmissions are claim events.
 
-Open policy: the default correction window (currently proposed as one working day) and whether the payroll manager may
-also unlock. These are settings, not hard-coded.
+The correction window is **one working day** by default and is configurable. Only the **manager and payroll clerk** may
+unlock; the payroll manager does not. All unlocks, reasons, messages and resubmissions are claim events.
 
 ### 5.4 PENDING and accumulation
 
 - Payroll sets PENDING when the claim is below the minimum, or when payment is deferred.
 - The PENDING group keeps its original invoice month and its lines. It is not merged automatically.
+- PENDING has its **own tab**, separate from Active and Current.
 - The adjuster sees the PENDING group with a **Move to active claim** action.
-- The adjuster may move **all or selected lines** into the current active DRAFT group. Moving is allowed during the
-  active claim's adjuster-edit window (days 1–6).
+- The adjuster may move **all or selected Section A/B lines** into the current active DRAFT group. Moving is allowed
+  during the active claim's adjuster-edit window (days 1-6).
+- **Section C is not moved.** The PENDING Section C remains with the source group and is ignored; the adjuster re-enters
+  the expenses in the active claim.
 - A moved line keeps `moved_from_group_id`/`original_line_id`; the source line is marked moved and excluded from the
   PENDING total. The move is audited.
 - Moved lines count toward the active claim's total and the RM 20,000 minimum.
-- If every line is moved, the source group is empty. A terminal `TRANSFERRED` state (or a hidden empty PENDING) is
-  proposed; this is the only status decision still open.
+- When the last A/B line is moved, the source PENDING group becomes **`TRANSFERRED`**. It stays in the audit trail but is
+  hidden from the PENDING tab.
 
 REJECTED groups do not carry forward.
 
@@ -249,6 +258,7 @@ A group is one adjuster's claim for one invoice month. Key: `(adjuster_id, invoi
 
 - The Current month list is the forecast for the invoice month still accruing.
 - It is a real PRE-DRAFT group so the adjuster can edit all three sections and forecast the number of cases and amount.
+- Manager and payroll see it **read-only**; only the owning adjuster edits it.
 - Section A is synced from newly invoiced casefiles. A sync adds new lines; it does not overwrite a line the adjuster has
   edited. A cancelled/removed invoice is flagged for review rather than silently deleted.
 - On day 1 of the next month the group becomes the Active DRAFT claim for that invoice month.
@@ -379,8 +389,10 @@ repeated headers when a section is long.
 | QUERIED                | QUERIED                |
 | REJECTED               | REJECTED               |
 | PENDING                | PENDING                |
+| TRANSFERRED            | No report              |
 
-Exact wording/casing/colour to be confirmed against the client's stamps; the sample shows **CLERK APPROVED** in peach.
+The stamp wording is confirmed. The sample shows **CLERK APPROVED** in peach; each status uses its label from the table
+in the same stamp position and tone.
 
 ### 11.3 Body
 
@@ -422,7 +434,8 @@ A separate bookkeeping view under claims, for payroll/admin:
 - Receipts and cancellations (full payment only; cancellation keeps the audit).
 - Filters and search; PDF/CSV export; print.
 - No payment batches, bank reconciliation or GL codes in this version.
-- Access: payroll and admin; managers read-only; adjusters do not see other adjusters' bookkeeping.
+- Access: payroll and admin; managers read-only; the owning adjuster may view **their own** report read-only; no adjuster
+  sees another adjuster's bookkeeping.
 
 ---
 
@@ -553,22 +566,25 @@ The existing implementation is the foundation; no casefile or admin module is di
 
 ---
 
-## 18. Open items
+## 18. Remaining implementation details
 
-1. Correction window duration (proposed: one working day) and whether the payroll manager may unlock.
-2. Whether an emptied PENDING group becomes `TRANSFERRED` or remains an empty PENDING.
-3. Exact status-stamp wording/casing/colour beyond the sample.
-4. Whether Section A edits should also update `casefile_claim`, or stay claim-scoped (proposed: claim-scoped).
-5. Whether the current-month PRE-DRAFT sync should remove cancelled invoice lines automatically or flag them.
-6. Whether all signed-in users may print every report, or only users with claim read access (proposed: claim access).
-7. The exact bookkeeping access for managers (proposed: read-only).
-8. Whether payment proof is optional (agreed) and whether a claim may be PAID without proof (proposed: yes).
-9. Closed-without-invoice month and amount: the proposal is to use the closed month and allow a zero/blank invoice
-   amount, but this needs confirmation.
+No workflow decision remains open as of 2026-11-28. These are implementation/UAT details:
+
+1. Current-month sync when an invoice is cancelled or reversed: flag the line for review; do not silently delete a line
+   the adjuster has edited.
+2. The RM 20,000 minimum is compared with **amount payable** (A+B+C) in the current spec. Confirm at UAT if the client
+   means A+B only.
+3. `TRANSFERRED` groups are audit-only: hidden from Active, Current and PENDING and absent from the report.
+4. PDF visual parity against the sample is an acceptance test. Exact font substitution may differ if the original font
+   is unavailable; layout, columns, totals, stamps and pagination must match.
 
 ---
 
 ## 19. Change log
 
-- 2026-11-28 — first V4 claims SRS, agreed from the owner's walkthrough, the sample PDF and the manual workbook.
+- 2026-11-28 - first V4 claims SRS, agreed from the owner's walkthrough, the sample PDF and the manual workbook.
   Supersedes the V3 claims SRS for V4.
+- 2026-11-28 - resolved PENDING transfer (`TRANSFERRED`, separate tab, Section C re-entered), the one-working-day
+  correction window, manager/payroll-clerk-only unlock, PRE-DRAFT read-only for managers/payroll, closed-without-invoice
+  claims at zero invoice amount, claim-scoped Section A edits, confirmed stamps, claim-access report visibility and the
+  bookkeeping/adjuster report read-only rules.

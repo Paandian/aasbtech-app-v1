@@ -27,6 +27,12 @@ function userLabel(user: { username: string | null; full_name: string }): string
   return user.username?.trim() || user.full_name;
 }
 
+function nextMonth(month: string): string {
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  start.setUTCMonth(start.getUTCMonth() + 1);
+  return start.toISOString().slice(0, 7);
+}
+
 function money(value: Prisma.Decimal | null): string | null {
   return value === null ? null : value.toFixed(2);
 }
@@ -90,6 +96,23 @@ type StoredLine = {
   invoice_amount: Prisma.Decimal | null;
   adj_fees: Prisma.Decimal | null;
   place_of_loss: string | null;
+  claim_type: string | null;
+  file_no: string | null;
+  vehicle_no: string | null;
+  insurer_name: string | null;
+  trav_mileage: Prisma.Decimal;
+  additional: Prisma.Decimal;
+  sd_stamps: Prisma.Decimal;
+  medical_report: Prisma.Decimal;
+  police_doc: Prisma.Decimal;
+  jpj_doc: Prisma.Decimal;
+  misc: Prisma.Decimal;
+  typing: Prisma.Decimal;
+  original_group_id: bigint | null;
+  original_line_id: bigint | null;
+  moved_from_group_id: bigint | null;
+  moved_to_group_id: bigint | null;
+  edit_reason: string | null;
 };
 
 function storedLine(line: StoredLine, references: Map<string, string>): ClaimLine {
@@ -109,6 +132,23 @@ function storedLine(line: StoredLine, references: Map<string, string>): ClaimLin
     invoice_amount: money(line.invoice_amount),
     adj_fees: money(line.adj_fees),
     place_of_loss: line.place_of_loss,
+    claim_type: line.claim_type,
+    file_no: line.file_no,
+    vehicle_no: line.vehicle_no,
+    insurer_name: line.insurer_name,
+    trav_mileage: line.trav_mileage.toFixed(2),
+    additional: line.additional.toFixed(2),
+    sd_stamps: line.sd_stamps.toFixed(2),
+    medical_report: line.medical_report.toFixed(2),
+    police_doc: line.police_doc.toFixed(2),
+    jpj_doc: line.jpj_doc.toFixed(2),
+    misc: line.misc.toFixed(2),
+    typing: line.typing.toFixed(2),
+    original_group_id: line.original_group_id === null ? null : Number(line.original_group_id),
+    original_line_id: line.original_line_id === null ? null : Number(line.original_line_id),
+    moved_from_group_id: line.moved_from_group_id === null ? null : Number(line.moved_from_group_id),
+    moved_to_group_id: line.moved_to_group_id === null ? null : Number(line.moved_to_group_id),
+    edit_reason: line.edit_reason,
   };
 }
 
@@ -175,10 +215,14 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
             id: true,
             adjuster_id: true,
             month: true,
+            processing_month: true,
             status: true,
             branch_id: true,
             activated_at: true,
             submitted_at: true,
+            stage_due_at: true,
+            hold_until: true,
+            correction_open: true,
             paid_at: true,
             paid_amount: true,
             row_version: true,
@@ -270,6 +314,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           adjuster_id: Number(row.adjuster_id),
           adjuster_name: names.get(String(row.adjuster_id)) ?? `User ${String(row.adjuster_id)}`,
           month: row.month as ClaimMonthString,
+          processing_month: (row.processing_month ?? nextMonth(row.month)) as ClaimMonthString,
           status: row.status as ClaimGroupSummary['status'],
           branch_id: row.branch_id === null ? null : Number(row.branch_id),
           branch_name: row.branch?.name ?? null,
@@ -277,6 +322,9 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           line_count: lineCount,
           activated_at: row.activated_at?.toISOString() ?? null,
           submitted_at: row.submitted_at?.toISOString() ?? null,
+          stage_due_at: row.stage_due_at?.toISOString() ?? null,
+          hold_until: row.hold_until?.toISOString() ?? null,
+          correction_open: row.correction_open,
           paid_at: row.paid_at?.toISOString() ?? null,
           paid_amount: money(row.paid_amount),
           row_version: row.row_version,
@@ -295,10 +343,16 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           tenant_id: true,
           adjuster_id: true,
           month: true,
+          processing_month: true,
           status: true,
           branch_id: true,
           activated_at: true,
           submitted_at: true,
+          stage_due_at: true,
+          hold_until: true,
+          correction_open: true,
+          returned_from: true,
+          return_reason: true,
           carried_from_month: true,
           carried_forward_at: true,
           paid_at: true,
@@ -332,6 +386,23 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
             invoice_amount: true,
             adj_fees: true,
             place_of_loss: true,
+            claim_type: true,
+            file_no: true,
+            vehicle_no: true,
+            insurer_name: true,
+            trav_mileage: true,
+            additional: true,
+            sd_stamps: true,
+            medical_report: true,
+            police_doc: true,
+            jpj_doc: true,
+            misc: true,
+            typing: true,
+            original_group_id: true,
+            original_line_id: true,
+            moved_from_group_id: true,
+            moved_to_group_id: true,
+            edit_reason: true,
           },
         }),
       ]);
@@ -374,6 +445,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         adjuster_id: Number(group.adjuster_id),
         adjuster_name: adjuster ? userLabel(adjuster) : `User ${String(group.adjuster_id)}`,
         month: group.month as ClaimMonthString,
+        processing_month: (group.processing_month ?? nextMonth(group.month)) as ClaimMonthString,
         status: group.status as ClaimGroupDetail['status'],
         branch_id: group.branch_id === null ? null : Number(group.branch_id),
         branch_name: group.branch?.name ?? null,
@@ -381,6 +453,9 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         line_count: allLines.length,
         activated_at: group.activated_at?.toISOString() ?? null,
         submitted_at: group.submitted_at?.toISOString() ?? null,
+        stage_due_at: group.stage_due_at?.toISOString() ?? null,
+        hold_until: group.hold_until?.toISOString() ?? null,
+        correction_open: group.correction_open,
         carried_from_month: group.carried_from_month as ClaimMonthString | null,
         carried_forward_at: group.carried_forward_at?.toISOString() ?? null,
         paid_at: group.paid_at?.toISOString() ?? null,
@@ -463,5 +538,7 @@ function toCounts(rows: Array<{ status: string; _count: { _all: number } }>): Cl
     queried: count('QUERIED'),
     rejected: count('REJECTED'),
     paid: count('PAID'),
+    pending: count('PENDING'),
+    transferred: count('TRANSFERRED'),
   };
 }

@@ -1,6 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-28
+**Latest code commit:** `d1f0a24` - CI green, working tree clean; the claims handoff and laptop database sequence are in §9.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -21,8 +22,9 @@ and a filtered `/casefiles/search` page with the V3-style Excel File Report expo
 a dedicated `casefile.nric.read` permission reveals one sealed field at a time on a file the caller may already read,
 never in list/search/export responses, and every reveal writes an `NRIC_REVEALED` event. **Monthly claims (P5-08) is in
 progress**: the agreed V4 workflow is documented in **`docs/claims-v4.md`** (active/current lists, PRE-DRAFT forecast,
-1/6/9/13 calendar, section locks, unlock/correction, PENDING accumulation, RM 20,000 warning and the PDF report). The
-first foundation slice is live on `/claims`; the scheduler, full Section B/C, documents, report and bookkeeping remain.
+1/6/9/13 calendar, section locks, unlock/correction, PENDING accumulation, RM 20,000 Section A warning and the PDF report).
+The PRE-DRAFT forecast, full Section A/B/C editors, casefile lookup and Section A minimum warning are live on `/claims`;
+the scheduler, unlock/correction, PENDING transfer, claim documents, PDF report and bookkeeping remain.
 Deferred V4-only features (delete-request notifications, personal notification bell, remaining product modules) are
 listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
@@ -165,7 +167,7 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-7 live check     | Created four notices through the API (everyone, manager, adjuster, scheduled) and one through the dialog. The sign-in board showed only the everyone notice; a manager's workspace feed showed the everyone and manager notices but not the adjuster one; the public payload had no author or audience. Status filtering, a foreign branch (422), an unknown tenant (404) and dialog deactivation were verified. Audit rows appeared; temporary notices, users and audit rows were removed.                                                                                                                |
 | ADM-8 live check     | `pnpm test:e2e` passed 4 Playwright specs against the real API, Vue app and MySQL: super admin created a user, a bulletin and a new casefile through the UI, the audit feed showed `ADMIN_BULLETIN_CREATED`, the public board showed everyone notices only, the manager feed was role-scoped, and super-only routes returned 403 while a permissioned route returned 200. Global teardown removed every `zz_e2e_` user, `E2E ` notice, `E2E-` casefile and `E2E-HQ` branch.                                                                                                                                |
 | Tests                | **380 API + 54 web + 4 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Next                 | Finish P5-08 (attachments, scheduler, bookkeeping), then the upload confirmation, P5-07 (reports/print), P5-10 (notifications).                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Next                 | P5-08 remaining: 1/6/9/13 scheduler and locks, unlock/correction messages, PENDING transfer, claim documents, PDF report, bookkeeping and the ETL line backfill. Then the upload confirmation, P5-07 (reports/print), P5-10 (notifications).                                                                                                                                                                                                                                                                                                                                                               |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -386,17 +388,19 @@ owner signs off wording.
 **Agreed sequence (2026-11-28):** the admin table alignment pass, **new casefile creation, branch handoff and adjuster/clerk transfer**, P5-05 and **P5-02 NRIC reveal** are done.
 **P5-08 monthly claims is in progress.** The agreed V4 flow is documented in **`docs/claims-v4.md`**: active/current
 lists, a PRE-DRAFT forecast that becomes the next active claim, the configurable 1/6/9/13 calendar, section locks,
-manager/payroll correction, PENDING accumulation, the RM 20,000 minimum warning and the PDF report. The foundation slice
-is live; the scheduler, full Section B/C, documents, report and bookkeeping are next. After P5-08, the **upload
+manager/payroll correction, PENDING accumulation, the RM 20,000 **Section A** minimum warning and the PDF report. The
+PRE-DRAFT forecast, materialised editable Section A, full B/C editors and casefile lookup are live; the scheduler,
+unlock/correction, PENDING transfer, documents, report and bookkeeping are next. After P5-08, the **upload
 confirmation**, **P5-07** (reports/print) and **P5-10** (notifications). Verify the first CI run with browser E2E and
 enable branch protection as housekeeping, not a product slice. Deferred V4-only features stay on hold unless the owner
 asks for them.
 
 1. **The admin dashboard is complete (ADM-0 through ADM-8), including the table header/column alignment pass, and new
    casefile creation, branch handoff and adjuster/clerk transfer are live.** P5-05 detail-search/export and queue
-   stats/TAT are live, P5-02 adds an audited, permission-gated NRIC reveal, and P5-08 monthly claims has its foundation
-   slice. **`docs/claims-v4.md` is the agreed target**; implement its PRE-DRAFT forecast, section locks, unlock/PENDING,
-   minimum warning, documents, PDF report and bookkeeping next.
+   stats/TAT are live, P5-02 adds an audited, permission-gated NRIC reveal, and P5-08 monthly claims now has the
+   PRE-DRAFT forecast, materialised editable Section A, full B/C editors, casefile lookup and the Section A minimum
+   warning. **`docs/claims-v4.md` is the agreed target**; implement the 1/6/9/13 scheduler, unlock/correction, PENDING
+   transfer, documents, PDF report and bookkeeping next.
    Integrations, system operations, global audit, master data, user management, tenant profile, bulletins, comments/audit
    and the committed browser flow are done. The UI direction is final and ported; `design.md` is canonical.
 2. **Client retention decision for the 124 unattributed files from 2025 onward** (211 MB); the other 186 are archive
@@ -411,29 +415,33 @@ asks for them.
 
 ## 7. How to resume
 
-**Current state: ADM-0 through ADM-8 are complete.** Since the database was last brought forward, the migrations are:
-ADM-6 tenant profile + AASB legal-name backfill, ADM-7 `bulletin`, and the 2026-11-27 `document.remark` and refresh-family
-dedupe migrations. The seed carries the D7 permission change and the current tenant defaults. `db:deploy` and `db:seed`
-are both safe to rerun on an existing database.
+**Current state (2026-11-28):** ADM-0 through ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal and the P5-08 claims
+foundation are live. The claims migrations not yet on an older database are `20261128120000_claim_event` and
+`20261128130000_claims_v4_foundation`; the seed adds `claim.admin.override` and now reports **39 permissions / 168
+role_permissions**. `db:deploy` and `db:seed` are safe to rerun.
 
 From a fresh pull on an existing development machine:
 
 ```bash
 git pull
-pnpm install --frozen-lockfile          # @playwright/test was added in ADM-8
+pnpm install --frozen-lockfile
 pnpm db:generate
-pnpm db:deploy                          # applies any missing tenant, bulletin, document-remark and session cleanup
-pnpm db:seed                            # idempotent: D7 bundles and tenant defaults
+pnpm db:deploy                          # claim_event + claims_v4_foundation (and any earlier pending migration)
+pnpm db:seed                            # 39 permissions / 168 role_permissions; claim settings use code defaults
+pnpm exec prisma migrate status         # must say "Database schema is up to date"
 pnpm exec playwright install chromium   # once per machine, needed for `pnpm test:e2e`
 
-pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e && pnpm build
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
 
 pnpm --filter @aasb/api dev      # http://localhost:8080/healthz
+pnpm --filter @aasb/api worker   # outbox/email worker
 pnpm --filter @aasb/web dev      # http://localhost:5173
 ```
 
-If the office database is already current, `db:deploy` reports that the schema is up to date and `db:seed` reports
-no changes; rerunning them is still safe. The `.env` must point `DATABASE_URL` at the office MySQL instance and provide
+The detailed laptop handoff, including what not to run, is in **§9**.
+
+If the office database is already current, `db:deploy` reports that the schema is up to date and `db:seed` reports no
+changes; rerunning them is still safe. The `.env` must point `DATABASE_URL` at the office MySQL instance and provide
 `JWT_SECRET` and `APP_ENCRYPTION_KEY` before the API or worker boots.
 
 From scratch (new machine, empty database):
@@ -501,56 +509,82 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ---
 
-## 9. Handoff — start here in the next session
+## 9. Handoff - resume on the laptop
 
-**Paused for the day (2026-11-27), after the casefile/session fixes.** The API (8080), web (5173) and MySQL (3307)
-listeners can stay up. Two migrations were added on 2026-11-27: `document.remark` (with a guarded V3 backfill) and the
-refresh-family dedupe. Run `pnpm db:generate && pnpm db:deploy` once on an existing database; the seed is unchanged.
+**Paused 2026-11-28.** Latest code commit `d1f0a24`; CI is green on `ubuntu-24.04` (the runner pin was needed because
+`ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The working tree is clean.
 
-**State at handoff:** P3-01 → P3-15 scripts done; Phase 4 stage 1 loads every V3 slice; Phase 5 casefile work and P5-06
-are live; **admin ADM-0 through ADM-8 and new casefile creation are live**. `pnpm typecheck`, `pnpm lint`, `pnpm test`
-(**313 API + 48 web**), `pnpm test:e2e` (**4 Playwright**), Prettier on the changed files and both production builds
-pass. The admin surface was
-checked live as a super administrator, an ordinary `admin` and a manager; the temporary probe accounts, test rows and
-their audit rows were deleted afterwards.
+**State at handoff:** 380 API + 54 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
+pass. The casefile workflow, admin ADM-0 to ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal and the P5-08 claims
+foundation are live. The claims module now has:
 
-**Live now:**
+- `/claims` with **Active claims / Current month / Pending** tabs and per-tab counts.
+- A PRE-DRAFT current-month forecast that becomes the active claim on day 1 (admin/system activation for now).
+- Materialised, editable **Section A** with the eight components; it is locked after the adjuster stage.
+- Full **Section B** with casefile-id lookup, report fields, manual eight amounts and a shared/double-claim link.
+- Full **Section C** with fixed categories, dynamic rows and the travel advance stored negative.
+- The **RM 20,000 minimum is Section A only**, shown as a warning, with the threshold in admin claim settings.
+- Section A/B/C editors visually checked at 1440px; probe group/user removed.
 
-- Casefiles list/detail/edit, the 20 workflow actions, documents, claim capture, comments and the per-file activity feed.
-- `/admin`: grouped permission-filtered `SideNav`, a super-only System tier, and an overview of real tenant counts.
-- `/admin/users`: search, role/status filters, server sort, create with an **invitation** (no password), edit roles,
-  branches, departments and a write-only NRIC, deactivate/reactivate, send reset, super-only MFA reset.
-- `/admin/roles`: the 12 seeded bundles, read-only.
-- `/admin/organisation/*` and `/admin/insurance/*` plus `/admin/documents/types`: branches, departments, classifications,
-  states, districts, insurers, handlers, TAT thresholds and document types. Usage counts, create/edit, deactivate and
-  reactivate; unique codes; overlap-checked TAT windows; audited writes.
-- `/admin/audit`: security/administration and casefile tabs, server-side filters and pager, redacted row detail, and a
-  super-only CSV export.
-- `/admin/system/*`: settings, tenant profile, email test, claim settings, maintenance (with a global and sign-in banner
-  and a non-super API guard), jobs/outbox retry, active sessions with revoke, storage health and system status. All are
-  super-administrator only in the navigation and the API.
-- `/admin/integrations`: Merimen batches and rows, status/search/batch filters, redacted payload detail, approve/reject
-  with comment and audit. Only admin/super retain `integration.*` after D7.
-- `/admin/system/tenant`: legal name, short name, workspace slug, footer note and logo URL with a live footer preview;
-  the session and public lookup now carry the tenant, so the shared footer and sign-in page show the firm identity.
-- `/admin/bulletins`: search/status/severity filters, create/edit with severity, window, active switch and role/branch
-  audiences, and deactivate/reactivate. The sign-in page and workspace show the matching active notices.
-- `pnpm test:e2e`: committed Playwright flow against the real API, web app and database, with disposable `zz_e2e_*`
-  fixtures, `E2E-` casefiles and automatic cleanup.
-- The queue's **New casefile** dialog creates an organic file (`INTAKE` / `UNASSIGNED`), records `REGISTERED`, builds
-  the AASB reference and opens the new detail.
-- Current-device session replacement, editor picker branch managers, closed-file transfer guard, admin branch/department
-  filters, and document remarks are live.
-- Every admin module now has a working page; no planned admin route remains.
+`docs/claims-v4.md` is the authoritative claims SRS. The next slice is the **1/6/9/13 scheduler and stage locks**,
+then unlock/correction messages, PENDING transfer, claim documents, the PDF report, bookkeeping and the ETL line
+backfill. After P5-08: upload confirmation, P5-07 reports/print and P5-10 notifications.
 
-**Next task: implement `docs/claims-v4.md`.** The foundation slice (group lifecycle, Sections A/B/C, notes, receipts,
-approval chain, dashboard/detail) is live; the agreed SRS adds the PRE-DRAFT current-month forecast, editable
-materialised Section A, full Section B, fixed Section C, stage locks/unlock, PENDING transfer, the RM 20,000 warning,
-documents, the PDF report and bookkeeping. Then the upload confirmation and reports. P5-05 detail-search/export, queue
-stats/TAT and P5-02 NRIC reveal are complete. The admin dashboard has no remaining slice; new casefile creation and its
-table header/column alignment are done.
+### Laptop database commands (run once after `git pull`)
 
-The 2,015 `ORPHAN_FILE` groups still need the owner's decision (the 45 `MISSING_FILE` links are accepted).
+Run from the repository root. These are additive and keep the existing V4 data. `v3_raw` is untouched.
+
+```bash
+git pull
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm db:deploy
+pnpm db:seed
+pnpm exec prisma migrate status
+```
+
+What each command does here:
+
+| Command                           | Why it is needed                                                                                                                                                                                                                                               |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`  | Picks up any dependency/lockfile changes; refuses a drifting lockfile.                                                                                                                                                                                         |
+| `pnpm db:generate`                | Regenerates the Prisma client after the new claims columns/tables. It does not touch data.                                                                                                                                                                     |
+| `pnpm db:deploy`                  | Applies the two pending claims migrations: `20261128120000_claim_event` and `20261128130000_claims_v4_foundation`. Safe to run again.                                                                                                                          |
+| `pnpm db:seed`                    | Updates the permission bundles. Expect **39 permissions / 168 role_permissions**; this is what adds `claim.admin.override`. The claim settings defaults (minimum RM 20,000, days 6/9/13, 24-hour correction) are code defaults, so no setting row is required. |
+| `pnpm exec prisma migrate status` | Verifies every migration is applied. If it says pending, run `pnpm db:deploy`; if it says failed, stop and report the message - do not reset the database.                                                                                                     |
+| `pnpm db:check` (optional)        | Re-checks the MySQL server settings, not the schema.                                                                                                                                                                                                           |
+
+**Do not run** `pnpm migrate-v3:reset`, `pnpm migrate-v3`, `pnpm db:migration` or `pnpm db:migrate` on the existing
+laptop database. The first two rebuild the V4 target from the V3 snapshot and destroy V4 data; the last two are
+authoring commands.
+
+If the laptop database is missing entirely, follow `docs/dev-environment.md` first (create the database, `.env`, then
+the commands above). The claims backfill for migrated draft Section A is automatic on first open through
+`syncSectionA`; no separate script is needed for this slice.
+
+### Start the app
+
+```bash
+pnpm --filter @aasb/api dev       # API on 8080
+pnpm --filter @aasb/api worker    # outbox/email worker, separate process
+pnpm --filter @aasb/web dev       # web on 5173
+```
+
+Then sign in and open `/claims`. The Current month tab is empty until an adjuster or an admin creates the current-month
+forecast; existing migrated groups appear under Active claims. The old V3 password for the local account still works.
+
+### Verification before resuming
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm format:check
+pnpm test
+pnpm build
+```
+
+`pnpm test:e2e` is optional locally and needs the API, web and MySQL running. The committed E2E flow covers the admin
+and casefile paths, not the claims screens yet.
 
 ### Local login
 

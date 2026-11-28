@@ -377,8 +377,8 @@ events carry real timestamps). The activity endpoint is scoped to a readable cas
 
 ### 4.6 Monthly claims (P5-08)
 
-> **Target workflow:** `docs/claims-v4.md`. This section describes the foundation screens built on 2026-11-28; the SRS
-> adds the active/current tabs, PRE-DRAFT forecast, lock/correction, PENDING transfer, report and bookkeeping.
+> **Target workflow:** `docs/claims-v4.md`. The active/current/pending tabs, PRE-DRAFT forecast, full A/B/C editors and
+> Section A warning are live; the SRS still adds lock/correction, PENDING transfer, documents, report and bookkeeping.
 
 **Dashboard (`/claims`).** The same shell as the casefile queue. The header states the scope (“Claims office” or “My
 claims”), the group count and a **New claim group** button for `claim.submit`. Seven compact stat cards (all, drafts,

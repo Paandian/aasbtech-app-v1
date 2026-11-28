@@ -551,6 +551,11 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 
 ## 17. Implementation delta (current code → target)
 
+**Status 2026-11-28:** the foundation schema, PRE-DRAFT current-month forecast, materialised editable Section A,
+full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs and the Section A minimum warning are live.
+Remaining: the 1/6/9/13 scheduler/locks, unlock/correction messages, PENDING transfer, claim documents, PDF report,
+bookkeeping and the ETL line backfill.
+
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,
 receipts, audit and dashboard/detail. The target above requires:
 

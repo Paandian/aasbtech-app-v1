@@ -78,6 +78,9 @@ function commands(): ClaimCommandService {
       body: 'note',
       created_at: '2026-11-28T00:00:00.000Z',
     }),
+    addMessage: async () => ({ id: 1 }) as never,
+    setHold: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    releaseHold: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     recordReceipt: async () => ({ id: 1 }) as never,
     cancelReceipt: async () => ({ id: 1 }) as never,
   };

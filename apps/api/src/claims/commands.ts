@@ -1,6 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
+import { CLAIM_REVIEWER_PERMISSIONS, createClaimMessage } from './messages.js';
 import { resolveClaimTransition } from './rules.js';
 import { claimScopeWhere, hasClaimOverride } from './scope.js';
 import { syncSectionA } from './section-a.js';
@@ -11,6 +12,10 @@ import type {
   CancelReceiptRequest,
   ClaimCreate,
   ClaimCreateResult,
+  ClaimHoldRelease,
+  ClaimHoldRequest,
+  ClaimMessage,
+  ClaimMessageCreate,
   ClaimNote,
   ClaimNoteCreate,
   ClaimReceipt,
@@ -68,6 +73,19 @@ export type ClaimCommandService = {
     correlationId: string,
   ): Promise<ClaimRowVersionResult>;
   addNote(auth: AuthContext, id: bigint, input: ClaimNoteCreate, correlationId: string): Promise<ClaimNote>;
+  addMessage(auth: AuthContext, id: bigint, input: ClaimMessageCreate, correlationId: string): Promise<ClaimMessage>;
+  setHold(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimHoldRequest,
+    correlationId: string,
+  ): Promise<ClaimRowVersionResult>;
+  releaseHold(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimHoldRelease,
+    correlationId: string,
+  ): Promise<ClaimRowVersionResult>;
   recordReceipt(
     auth: AuthContext,
     id: bigint,
@@ -101,6 +119,7 @@ async function visibleGroup(prisma: PrismaClient | Tx, auth: AuthContext, id: bi
       status: true,
       correction_open: true,
       returned_from: true,
+      hold_until: true,
       row_version: true,
     },
   });
@@ -196,6 +215,24 @@ export function planClaimTransition(
     };
   }
   return { target: requested, openingCorrection: false, resubmittingCorrection: false };
+}
+
+const HOLD_PERMISSIONS = [
+  'claim.review.manager',
+  'claim.review.payroll_clerk',
+  'claim.review.payroll_manager',
+] as const;
+const HOLDABLE_STATUSES: ReadonlySet<string> = new Set([
+  'MANAGER_REVIEW',
+  'MANAGER_APPROVED',
+  'PAYROLL_CLERK_REVIEW',
+  'PAYROLL_CLERK_APPROVED',
+  'PAYROLL_MANAGER_REVIEW',
+]);
+const MAX_HOLD_DAYS = 90;
+
+function canManageHold(auth: AuthContext): boolean {
+  return hasClaimOverride(auth) || HOLD_PERMISSIONS.some((permission) => auth.permissions.includes(permission));
 }
 
 const COMPONENTS = [
@@ -699,6 +736,20 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           },
         });
 
+        // A correction is also a targeted message to the adjuster, shown on the claim and emailed by the outbox.
+        if (plan.openingCorrection && comment !== null && group.adjuster_id !== auth.user_id) {
+          await createClaimMessage(tx, {
+            tenantId: auth.tenant_id,
+            groupId: id,
+            groupMonth: group.month,
+            fromUserId: auth.user_id,
+            toUserId: group.adjuster_id,
+            section: null,
+            lineId: null,
+            body: comment,
+          });
+        }
+
         if (plan.target === 'PAID' && input.paid_amount !== undefined) {
           const receiptNo = await nextReceiptNo(tx, now);
           const receipt = await tx.paymentReceipt.create({
@@ -869,6 +920,164 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           body: note.body,
           created_at: note.created_at.toISOString(),
         };
+      });
+    },
+
+    async addMessage(auth, id, input, correlationId) {
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        const toUserId = input.to_user_id === undefined ? group.adjuster_id : BigInt(input.to_user_id);
+        if (input.to_user_id === undefined && group.adjuster_id === auth.user_id) {
+          throw AppError.businessRule('Choose who should receive the message.');
+        }
+
+        const recipient = await tx.user.findFirst({
+          where: {
+            id: toUserId,
+            tenant_id: auth.tenant_id,
+            is_active: true,
+            deleted_at: null,
+            OR: [
+              { id: group.adjuster_id },
+              {
+                user_roles: {
+                  some: {
+                    role: {
+                      role_permissions: {
+                        some: { permission: { code: { in: [...CLAIM_REVIEWER_PERMISSIONS] } } },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          select: { id: true, username: true, full_name: true },
+        });
+        if (!recipient) throw AppError.notFound('Message recipient not found');
+
+        let section: 'B' | 'C' | null = input.section ?? null;
+        const lineId = input.line_id === undefined ? null : BigInt(input.line_id);
+        let lineLabel: string | null = null;
+        if (lineId !== null) {
+          const line = await tx.monthlyClaimLine.findFirst({
+            where: { id: lineId, group_id: id },
+            select: { id: true, section: true, label: true },
+          });
+          if (!line) throw AppError.notFound('Claim line not found');
+          if (line.section !== 'B' && line.section !== 'C') {
+            throw AppError.businessRule('Correction messages can target Section B or C only.');
+          }
+          section = line.section;
+          lineLabel = line.label ?? `Line ${String(line.id)}`;
+        }
+
+        const messageId = await createClaimMessage(tx, {
+          tenantId: auth.tenant_id,
+          groupId: id,
+          groupMonth: group.month,
+          fromUserId: auth.user_id,
+          toUserId,
+          section,
+          lineId,
+          body: input.body,
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_MESSAGE_SENT',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: {
+              to_user_id: Number(toUserId),
+              section,
+              line_id: lineId === null ? null : Number(lineId),
+            },
+            correlation_id: correlationId,
+          },
+        });
+
+        const author = await tx.user.findUnique({
+          where: { id: auth.user_id },
+          select: { username: true, full_name: true },
+        });
+        return {
+          id: Number(messageId),
+          from_user_id: Number(auth.user_id),
+          from_user_name: author ? displayName(author) : `User ${String(auth.user_id)}`,
+          to_user_id: Number(toUserId),
+          to_user_name: displayName(recipient),
+          section,
+          line_id: lineId === null ? null : Number(lineId),
+          line_label: lineLabel,
+          body: input.body,
+          created_at: new Date().toISOString(),
+          read_at: null,
+        };
+      });
+    },
+
+    async setHold(auth, id, input, correlationId) {
+      if (!canManageHold(auth)) throw AppError.forbidden('Missing permission to hold a claim.');
+      const until = new Date(input.until);
+      if (!Number.isFinite(until.getTime())) throw AppError.businessRule('The hold end must be a valid date.');
+      if (until <= new Date()) throw AppError.businessRule('The hold end must be in the future.');
+      if (until.getTime() - Date.now() > MAX_HOLD_DAYS * 86_400_000) {
+        throw AppError.businessRule(`A hold cannot exceed ${MAX_HOLD_DAYS} days.`);
+      }
+
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (!HOLDABLE_STATUSES.has(group.status)) {
+          throw AppError.businessRule('A hold can only be placed while a claim is under review.');
+        }
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: { hold_until: until, row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_HOLD_SET',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: { until: until.toISOString(), reason: input.reason },
+            correlation_id: correlationId,
+          },
+        });
+        return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
+    async releaseHold(auth, id, input, correlationId) {
+      if (!canManageHold(auth)) throw AppError.forbidden('Missing permission to release a claim hold.');
+
+      return prisma.$transaction(async (tx) => {
+        const group = await visibleGroup(tx, auth, id);
+        if (group.hold_until === null) throw AppError.businessRule('This claim is not on hold.');
+        const updated = await tx.monthlyClaimGroup.update({
+          where: { id },
+          data: { hold_until: null, row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        await tx.claimEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            group_id: id,
+            event_code: 'CLAIM_HOLD_RELEASED',
+            actor_user_id: auth.user_id,
+            source: 'API',
+            payload: {
+              previous_until: group.hold_until.toISOString(),
+              reason: input.reason?.trim() || null,
+            },
+            correlation_id: correlationId,
+          },
+        });
+        return { id: Number(id), row_version: updated.row_version };
       });
     },
 

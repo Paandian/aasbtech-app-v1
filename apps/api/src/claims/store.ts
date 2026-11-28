@@ -562,8 +562,15 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       const linesB = storedLines.filter((line) => line.section === 'B');
       const linesC = storedLines.filter((line) => line.section === 'C');
       const allLines = [...linesA, ...linesB, ...linesC];
+      const lineById = new Map(storedLines.map((line) => [String(line.id), line]));
 
-      const [adjuster, notes, receipts, events] = await Promise.all([
+      // Opening the group is the read receipt for its targeted messages.
+      await prisma.claimMessage.updateMany({
+        where: { group_id: id, to_user_id: auth.user_id, read_at: null },
+        data: { read_at: new Date() },
+      });
+
+      const [adjuster, notes, receipts, events, messages] = await Promise.all([
         prisma.user.findUnique({
           where: { id: group.adjuster_id },
           select: { username: true, full_name: true },
@@ -575,12 +582,17 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
           take: 100,
         }),
+        prisma.claimMessage.findMany({
+          where: { group_id: id },
+          orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+        }),
       ]);
 
       const personIds = [
         ...new Set([
           ...notes.map((note) => note.user_id),
           ...receipts.map((receipt) => receipt.paid_by),
+          ...messages.flatMap((message) => [message.from_user_id, message.to_user_id]),
           ...events.flatMap((event) => (event.actor_user_id === null ? [] : [event.actor_user_id])),
         ]),
       ];
@@ -640,6 +652,22 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           notes: receipt.notes,
           created_at: receipt.created_at.toISOString(),
         })),
+        messages: messages.map((message) => {
+          const line = message.line_id === null ? null : (lineById.get(String(message.line_id)) ?? null);
+          return {
+            id: Number(message.id),
+            from_user_id: Number(message.from_user_id),
+            from_user_name: displayName(message.from_user_id),
+            to_user_id: Number(message.to_user_id),
+            to_user_name: displayName(message.to_user_id),
+            section: message.section as 'B' | 'C' | null,
+            line_id: message.line_id === null ? null : Number(message.line_id),
+            line_label: line ? (line.label ?? line.casefile_reference ?? `Line ${String(line.id)}`) : null,
+            body: message.body,
+            created_at: message.created_at.toISOString(),
+            read_at: message.read_at?.toISOString() ?? null,
+          };
+        }),
         events: events.map((event) => ({
           id: Number(event.id),
           event_code: event.event_code,

@@ -1,7 +1,10 @@
 import {
   CancelReceiptRequestSchema,
   ClaimCreateSchema,
+  ClaimHoldReleaseSchema,
+  ClaimHoldRequestSchema,
   ClaimListQuerySchema,
+  ClaimMessageCreateSchema,
   ClaimNoteCreateSchema,
   ClaimSectionAUpdateSchema,
   ClaimSectionBFullUpdateSchema,
@@ -136,6 +139,30 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService): R
 
     const input = ClaimNoteCreateSchema.parse(req.body);
     res.status(201).json({ data: await commands.addNote(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.post('/:id/messages', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimMessageCreateSchema.parse(req.body);
+    res.status(201).json({ data: await commands.addMessage(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.post('/:id/hold', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimHoldRequestSchema.parse(req.body);
+    res.json({ data: await commands.setHold(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.post('/:id/hold/release', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimHoldReleaseSchema.parse(req.body);
+    res.json({ data: await commands.releaseHold(auth, parseId(req.params['id']), input, req.requestId) });
   });
 
   router.post('/:id/receipts', requirePermission('claim.pay'), async (req, res) => {

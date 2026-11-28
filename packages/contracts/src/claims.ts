@@ -143,6 +143,23 @@ export const ClaimEventSchema = z.object({
 });
 export type ClaimEvent = z.infer<typeof ClaimEventSchema>;
 
+/** A targeted correction message, tied to the group and optionally to a Section B/C line. */
+export const ClaimMessageSchema = z.object({
+  id: IdSchema,
+  from_user_id: IdSchema,
+  from_user_name: z.string(),
+  to_user_id: IdSchema,
+  to_user_name: z.string(),
+  section: z.enum(['B', 'C']).nullable(),
+  line_id: IdSchema.nullable(),
+  /** The line label or casefile reference, when the message points at a line. */
+  line_label: z.string().nullable(),
+  body: z.string(),
+  created_at: IsoDateTimeSchema,
+  read_at: IsoDateTimeSchema.nullable(),
+});
+export type ClaimMessage = z.infer<typeof ClaimMessageSchema>;
+
 export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   carried_from_month: ClaimMonthSchema.nullable(),
   carried_forward_at: IsoDateTimeSchema.nullable(),
@@ -156,6 +173,7 @@ export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   lines_c: z.array(ClaimLineSchema),
   notes: z.array(ClaimNoteSchema),
   receipts: z.array(ClaimReceiptSchema),
+  messages: z.array(ClaimMessageSchema),
   events: z.array(ClaimEventSchema),
 });
 export type ClaimGroupDetail = z.infer<typeof ClaimGroupDetailSchema>;
@@ -233,6 +251,18 @@ export const ClaimTransitionOptionSchema = z.object({
 });
 export type ClaimTransitionOption = z.infer<typeof ClaimTransitionOptionSchema>;
 
+/** A manual hold pauses the auto-forward jobs for one group. */
+export const ClaimHoldRequestSchema = z.strictObject({
+  until: IsoDateTimeSchema,
+  reason: z.string().trim().min(1).max(500),
+});
+export type ClaimHoldRequest = z.infer<typeof ClaimHoldRequestSchema>;
+
+export const ClaimHoldReleaseSchema = z.strictObject({
+  reason: z.string().trim().max(500).optional(),
+});
+export type ClaimHoldRelease = z.infer<typeof ClaimHoldReleaseSchema>;
+
 export const ClaimTransitionResultSchema = z.object({
   id: IdSchema,
   status: ClaimGroupStatusSchema,
@@ -279,21 +309,6 @@ export const ClaimNoteCreateSchema = z.strictObject({
   body: z.string().trim().min(1).max(2000),
 });
 export type ClaimNoteCreate = z.infer<typeof ClaimNoteCreateSchema>;
-
-/** A targeted correction message, tied to the group and optionally to a Section B/C line. */
-export const ClaimMessageSchema = z.object({
-  id: IdSchema,
-  from_user_id: IdSchema,
-  from_user_name: z.string(),
-  to_user_id: IdSchema,
-  to_user_name: z.string(),
-  section: z.enum(['B', 'C']).nullable(),
-  line_id: IdSchema.nullable(),
-  body: z.string(),
-  created_at: IsoDateTimeSchema,
-  read_at: IsoDateTimeSchema.nullable(),
-});
-export type ClaimMessage = z.infer<typeof ClaimMessageSchema>;
 
 export const ClaimMessageCreateSchema = z.strictObject({
   to_user_id: IdSchema.optional(),

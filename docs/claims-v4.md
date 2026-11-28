@@ -220,9 +220,11 @@ Auto-forward is **per claim**, never for all of an adjuster's claims. A group wi
 
 A manager may also place a manual hold while reviewing a claim, so the midnight job cannot move it mid-review.
 
-**Implementation (2026-11-29).** The calendar honours `hold_until` and an open correction. The manual hold control and
-the targeted correction messages/email are not exposed yet; the unlock comment is recorded on the claim event and shown
-in the activity feed.
+**Implementation (2026-11-29).** The calendar honours `hold_until` and an open correction. A manager, payroll clerk or
+payroll manager can place or release a hold from the claim detail:
+`POST /claims/:id/hold` (endpoint `until`, `reason`) and `POST /claims/:id/hold/release`. A hold is allowed only while a
+claim is under review, must be in the future and is capped at 90 days; both actions bump `row_version` and write
+`CLAIM_HOLD_SET` / `CLAIM_HOLD_RELEASED`.
 
 ### 5.3 Unlock
 
@@ -243,6 +245,10 @@ unlock; the payroll manager does not. All unlocks, reasons, messages and resubmi
 `CLAIM_RESUBMITTED`; the unlock is `CLAIM_UNLOCKED`. The calendar skips an open correction, and when the window expires
 it returns the draft to the stage that asked for it (`CLAIM_CORRECTION_EXPIRED`) with a fresh review window instead of
 leaving it open forever. Section A is re-synced on resubmission.
+
+A correction also creates a targeted message to the adjuster (`claim_message`) and queues a bell and email notification.
+Reviewers can send further messages from the group to the adjuster, optionally tied to a Section B or C line
+(`POST /claims/:id/messages`); the detail screen lists the thread and marks messages to the caller as read.
 
 ### 5.4 PENDING and accumulation
 
@@ -599,9 +605,9 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 
 **Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
 Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
-the 1/6/9/13 calendar/stage locks and the manager/payroll-clerk unlock/correction loop are live.
-Remaining: targeted correction messages/email, the manual hold control, PENDING line transfer, claim documents, PDF report,
-bookkeeping and the ETL line backfill.
+the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email
+and manual holds are live. Remaining: PENDING line transfer, claim documents, PDF report, bookkeeping and the ETL line
+backfill.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,
 receipts, audit and dashboard/detail. The target above requires:

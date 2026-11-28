@@ -8,6 +8,10 @@ import type {
   ClaimGroupDetail,
   ClaimGroupStatus,
   ClaimGroupSummary,
+  ClaimHoldRelease,
+  ClaimHoldRequest,
+  ClaimMessage,
+  ClaimMessageCreate,
   ClaimNote,
   ClaimNoteCreate,
   ClaimReceipt,
@@ -128,6 +132,25 @@ export function addClaimNote(id: number, input: ClaimNoteCreate): Promise<ClaimN
   return apiFetch<{ data: ClaimNote }>(`/claims/${String(id)}/notes`, { method: 'POST', body: input }).then(
     (body) => body.data,
   );
+}
+
+export function addClaimMessage(id: number, input: ClaimMessageCreate): Promise<ClaimMessage> {
+  return apiFetch<{ data: ClaimMessage }>(`/claims/${String(id)}/messages`, { method: 'POST', body: input }).then(
+    (body) => body.data,
+  );
+}
+
+export function setClaimHold(id: number, input: ClaimHoldRequest): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/hold`, { method: 'POST', body: input }).then(
+    (body) => body.data,
+  );
+}
+
+export function releaseClaimHold(id: number, input: ClaimHoldRelease): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/hold/release`, {
+    method: 'POST',
+    body: input,
+  }).then((body) => body.data);
 }
 
 export function recordClaimReceipt(id: number, input: RecordReceiptRequest): Promise<ClaimReceipt> {

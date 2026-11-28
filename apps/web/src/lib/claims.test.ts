@@ -27,6 +27,9 @@ describe('claim labels', () => {
     expect(claimEventLabel('CLAIM_SECTION_C_UPDATED')).toBe('Section C updated');
     expect(claimEventLabel('CLAIM_UNLOCKED')).toBe('Unlocked for correction');
     expect(claimEventLabel('CLAIM_RESUBMITTED')).toBe('Correction resubmitted');
+    expect(claimEventLabel('CLAIM_MESSAGE_SENT')).toBe('Correction message sent');
+    expect(claimEventLabel('CLAIM_HOLD_SET')).toBe('Claim placed on hold');
+    expect(claimEventLabel('CLAIM_HOLD_RELEASED')).toBe('Claim hold released');
     expect(claimEventDetail({ rows: 2 })).toBe('2 rows');
   });
 });

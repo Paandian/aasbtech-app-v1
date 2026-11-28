@@ -102,6 +102,12 @@ export function claimEventLabel(code: string): string {
       return 'Section B updated';
     case 'CLAIM_SECTION_C_UPDATED':
       return 'Section C updated';
+    case 'CLAIM_MESSAGE_SENT':
+      return 'Correction message sent';
+    case 'CLAIM_HOLD_SET':
+      return 'Claim placed on hold';
+    case 'CLAIM_HOLD_RELEASED':
+      return 'Claim hold released';
     case 'CLAIM_NOTE_ADDED':
       return 'Note added';
     case 'CLAIM_RECEIPT_RECORDED':

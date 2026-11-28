@@ -5,11 +5,14 @@ import { RouterLink, useRoute } from 'vue-router';
 
 import { ApiError } from '../api/client';
 import {
+  addClaimMessage,
   addClaimNote,
   cancelClaimReceipt,
   claimTransitions,
   getClaim,
   recordClaimReceipt,
+  releaseClaimHold,
+  setClaimHold,
   transitionClaim,
 } from '../api/claims';
 import AppDialog from '../components/AppDialog.vue';
@@ -59,6 +62,29 @@ const errorMessage = computed(() => {
 
 const canOverride = computed(() => auth.hasPermission('claim.admin.override'));
 const canPay = computed(() => auth.hasPermission('claim.pay'));
+const canHold = computed(
+  () =>
+    auth.hasPermission('claim.review.manager') ||
+    auth.hasPermission('claim.review.payroll_clerk') ||
+    auth.hasPermission('claim.review.payroll_manager') ||
+    canOverride.value,
+);
+const holdable = computed(
+  () =>
+    group.value !== undefined &&
+    [
+      'MANAGER_REVIEW',
+      'MANAGER_APPROVED',
+      'PAYROLL_CLERK_REVIEW',
+      'PAYROLL_CLERK_APPROVED',
+      'PAYROLL_MANAGER_REVIEW',
+    ].includes(group.value.status),
+);
+const activeHold = computed(() => {
+  const until = group.value?.hold_until;
+  return until && new Date(until).getTime() > Date.now() ? until : null;
+});
+const canMessage = computed(() => group.value !== undefined && group.value.adjuster_id !== auth.user?.id);
 const canEditSectionA = computed(() => {
   const record = group.value;
   if (!record) return false;
@@ -229,6 +255,115 @@ async function submitNote(): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------------------------------------ messages */
+
+const messageBody = ref('');
+const messageLineId = ref('');
+const sendingMessage = ref(false);
+const messageError = ref<string | null>(null);
+
+const messageLines = computed(() => {
+  const record = group.value;
+  if (!record) return [];
+  return [...record.lines_b, ...record.lines_c].flatMap((line) =>
+    line.id === null
+      ? []
+      : [
+          {
+            id: line.id,
+            label: `${line.section} · ${line.label ?? line.casefile_reference ?? `Line ${String(line.id)}`}`,
+          },
+        ],
+  );
+});
+
+async function sendMessage(): Promise<void> {
+  const record = group.value;
+  if (!record || !messageBody.value.trim()) return;
+  sendingMessage.value = true;
+  messageError.value = null;
+  try {
+    await addClaimMessage(record.id, {
+      body: messageBody.value.trim(),
+      ...(messageLineId.value ? { line_id: Number(messageLineId.value) } : {}),
+    });
+    messageBody.value = '';
+    messageLineId.value = '';
+    await refreshAll();
+    toast.push('Message sent.', 'success');
+  } catch (caught) {
+    messageError.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not send the message.';
+  } finally {
+    sendingMessage.value = false;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ holds */
+
+const holdDialog = ref(false);
+const holdUntil = ref('');
+const holdReason = ref('');
+const savingHold = ref(false);
+const holdError = ref<string | null>(null);
+const releasingHold = ref(false);
+
+function openHold(): void {
+  const now = new Date(Date.now() + 24 * 3600_000);
+  const offset = now.getTimezoneOffset() * 60_000;
+  holdUntil.value = new Date(now.getTime() - offset).toISOString().slice(0, 16);
+  holdReason.value = '';
+  holdError.value = null;
+  holdDialog.value = true;
+}
+
+async function submitHold(): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  if (!holdUntil.value) {
+    holdError.value = 'Choose when the hold ends.';
+    return;
+  }
+  if (!holdReason.value.trim()) {
+    holdError.value = 'Enter the hold reason.';
+    return;
+  }
+
+  savingHold.value = true;
+  holdError.value = null;
+  try {
+    await setClaimHold(record.id, {
+      until: new Date(holdUntil.value).toISOString(),
+      reason: holdReason.value.trim(),
+    });
+    holdDialog.value = false;
+    await refreshAll();
+    toast.push('Claim placed on hold.', 'success');
+  } catch (caught) {
+    holdError.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not hold the claim.';
+  } finally {
+    savingHold.value = false;
+  }
+}
+
+async function releaseHold(): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  releasingHold.value = true;
+  try {
+    await releaseClaimHold(record.id, {});
+    await refreshAll();
+    toast.push('Hold released.', 'success');
+  } catch (caught) {
+    const message =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not release the hold.';
+    toast.push(message, 'error');
+  } finally {
+    releasingHold.value = false;
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------ receipts */
 
 const receiptDialog = ref(false);
@@ -371,6 +506,18 @@ async function submitCancelReceipt(): Promise<void> {
           </button>
         </template>
         <p v-else class="muted">No action is available to you at this status.</p>
+        <button v-if="canHold && holdable && !activeHold" class="btn btn-secondary" type="button" @click="openHold">
+          Place hold
+        </button>
+        <button
+          v-if="canHold && activeHold"
+          class="btn btn-warning"
+          type="button"
+          :disabled="releasingHold"
+          @click="releaseHold"
+        >
+          {{ releasingHold ? 'Releasing…' : 'Release hold' }}
+        </button>
       </section>
 
       <section class="facts" aria-label="Claim summary">
@@ -410,6 +557,10 @@ async function submitCancelReceipt(): Promise<void> {
           · returned from {{ claimStatusLabel(group.returned_from) }}</template
         ><template v-if="group.return_reason">: {{ group.return_reason }}</template
         >. The adjuster can edit and resubmit until {{ formatTimestamp(group.stage_due_at) }}.
+      </p>
+
+      <p v-if="activeHold" class="minimum-warning" role="status">
+        On hold until {{ formatTimestamp(activeHold) }}. The calendar will not forward this group.
       </p>
 
       <section class="card" aria-labelledby="section-a-title">
@@ -606,6 +757,44 @@ async function submitCancelReceipt(): Promise<void> {
         </div>
       </section>
 
+      <section class="card" aria-labelledby="messages-title">
+        <header class="card-head">
+          <div>
+            <h2 id="messages-title">Correction messages</h2>
+            <p class="card-sub">Targeted to the adjuster; shown here and emailed. They are not printed on the claim.</p>
+          </div>
+        </header>
+        <ol v-if="group.messages.length > 0" class="notes">
+          <li v-for="message in group.messages" :key="message.id">
+            <p>{{ message.body }}</p>
+            <span class="quiet">
+              {{ message.from_user_name }} → {{ message.to_user_name }}
+              <template v-if="message.line_label"> · {{ message.line_label }}</template>
+              · {{ formatTimestamp(message.created_at) }}
+            </span>
+          </li>
+        </ol>
+        <p v-else class="empty">No correction messages.</p>
+        <div v-if="canMessage" class="note-form">
+          <select v-model="messageLineId" class="input" aria-label="Line this message is about">
+            <option value="">Whole claim</option>
+            <option v-for="line in messageLines" :key="line.id" :value="String(line.id)">{{ line.label }}</option>
+          </select>
+          <textarea v-model="messageBody" rows="3" placeholder="What needs correcting?" />
+          <div class="note-actions">
+            <span v-if="messageError" class="error" role="alert">{{ messageError }}</span>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              :disabled="sendingMessage || !messageBody.trim()"
+              @click="sendMessage"
+            >
+              {{ sendingMessage ? 'Sending…' : 'Send message' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <div class="two-column">
         <section class="card" aria-labelledby="notes-title">
           <header class="card-head">
@@ -764,6 +953,27 @@ async function submitCancelReceipt(): Promise<void> {
         </button>
         <button class="btn btn-danger" type="button" :disabled="cancellingReceipt" @click="submitCancelReceipt">
           {{ cancellingReceipt ? 'Cancelling…' : 'Cancel receipt' }}
+        </button>
+      </template>
+    </AppDialog>
+    <AppDialog v-if="holdDialog" title="Place a hold" tone="warning" @close="holdDialog = false">
+      <div class="dialog-fields">
+        <label class="field">
+          <span>Hold until</span>
+          <input v-model="holdUntil" class="input" type="datetime-local" />
+        </label>
+        <label class="field">
+          <span>Reason</span>
+          <textarea v-model="holdReason" rows="3" placeholder="Why is this claim on hold?" />
+        </label>
+        <p v-if="holdError" class="error" role="alert">{{ holdError }}</p>
+      </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" :disabled="savingHold" @click="holdDialog = false">
+          Cancel
+        </button>
+        <button class="btn btn-primary" type="button" :disabled="savingHold" @click="submitHold">
+          {{ savingHold ? 'Saving…' : 'Place hold' }}
         </button>
       </template>
     </AppDialog>

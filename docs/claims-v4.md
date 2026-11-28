@@ -82,6 +82,12 @@ Out of scope for this version:
 The processing month is derived, not stored as the key. The UI may show “October 2026 · processed in November” but the
 report and all exports use the invoice month.
 
+**V3 confirmation (2026-11-28):** `srs/03-functional-spec/11-claims-v3.md` defines Section A as casefiles with
+`dateFinal` in the target month and status `INFI`/`DISP`/`PDISP`/`CLO`, and says the claim month is the invoice month
+(`dateFinal`). `invoising.vue` sets `dateFinal` when the invoice is issued; `dateClosed` only archives the file.
+`04-casefile-lifecycle.md` notes that a transfer after invoicing keeps `dateFinal`, so the claim stays in its original
+invoice month. **Invoice date wins; close date is irrelevant to the claim month.**
+
 ### Worked example
 
 - A casefile invoiced on 15 October 2026 belongs to invoice month **2026-10**.
@@ -263,6 +269,10 @@ A group is one adjuster's claim for one invoice month. Key: `(adjuster_id, invoi
 - Manager and payroll see it **read-only**; only the owning adjuster edits it.
 - Section A is synced from newly invoiced casefiles. A sync adds new lines; it does not overwrite a line the adjuster has
   edited. A cancelled/removed invoice is flagged for review rather than silently deleted.
+- The current-month forecast is **materialised automatically** for every adjuster with a claimable invoice in the
+  accruing month. The list request creates any missing PRE-DRAFT group and writes a SYSTEM `FORECAST_CREATED` event;
+  the Current tab is therefore not empty merely because nobody clicked **New claim group**. The manual create remains
+  for corrections or an adjuster with no invoice yet.
 - On day 1 of the next month the group becomes the Active DRAFT claim for that invoice month.
 
 ### 7.2 Active claim
@@ -271,6 +281,20 @@ A group is one adjuster's claim for one invoice month. Key: `(adjuster_id, invoi
 - The adjuster edits A/B/C until the day-6 lock.
 - The group is then reviewed by manager, payroll clerk and payroll manager in that order.
 - The report can be downloaded/printed at any status.
+
+### 7.2.1 Tab month contract
+
+The three visible tabs are invoice-month contracts, not status buckets:
+
+| Tab     | Invoice month                   | Statuses                                                                                                |
+| ------- | ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Active  | last month (`processing_month`) | DRAFT, MANAGER_REVIEW, MANAGER_APPROVED, PAYROLL_CLERK_REVIEW/APPROVED, PAYROLL_MANAGER_REVIEW, QUERIED |
+| Current | this month (`invoice_month`)    | PRE-DRAFT                                                                                               |
+| Pending | older than `processing_month`   | PENDING                                                                                                 |
+
+A casefile's **close date does not move its claim month**. A file invoiced in October and closed in November stays in the
+October active claim. A November-invoiced group never appears in Active. An explicit Month filter narrows the chosen
+view; it never removes the month contract of the tab.
 
 ### 7.3 Group fields
 

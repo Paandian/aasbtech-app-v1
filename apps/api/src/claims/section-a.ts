@@ -9,7 +9,7 @@ import type { ClaimLine } from '@aasb/contracts';
  * the month and `fileStatus IN ('INFI','DISP','PDISP','CLO')` (SRS 03.11). V4 keeps that rule, but freezes the rows into
  * `monthly_claim_line` when the group is submitted, so a later casefile edit cannot rewrite an approved month.
  */
-const CLAIMABLE_PHASES = ['INVOICING', 'DISPATCH', 'CLOSED'] as const;
+export const CLAIMABLE_PHASES = ['INVOICING', 'DISPATCH', 'CLOSED'] as const;
 
 const COMPONENTS = [
   'mileage',

@@ -2,6 +2,7 @@ import { buildReference } from '../casefiles/store.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
+import { ensureCurrentMonthForecasts } from './forecast.js';
 import { availableClaimTransitions } from './rules.js';
 import { canReadClaims, claimScopeWhere } from './scope.js';
 import { syncSectionA } from './section-a.js';
@@ -32,6 +33,48 @@ function nextMonth(month: string): string {
   const start = new Date(`${month}-01T00:00:00.000Z`);
   start.setUTCMonth(start.getUTCMonth() + 1);
   return start.toISOString().slice(0, 7);
+}
+
+function previousMonth(month: string): string {
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  start.setUTCMonth(start.getUTCMonth() - 1);
+  return start.toISOString().slice(0, 7);
+}
+
+/** The invoice month still accruing, on the Kuala Lumpur calendar. */
+export function currentInvoiceMonth(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === 'year')?.value ?? '';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '';
+  return `${year}-${month}`;
+}
+
+/**
+ * Active = last month's invoice month, Current = the accruing month, Pending = older than the processing month.
+ * An explicit Month filter narrows that view instead of replacing its contract.
+ */
+export function claimViewMonth(
+  view: string,
+  explicitMonth: string | undefined,
+  now = new Date(),
+): { invoiceMonth: string; processingMonth: string; month: string | { lt: string } | undefined } {
+  const invoiceMonth = currentInvoiceMonth(now);
+  const processingMonth = previousMonth(invoiceMonth);
+  const month =
+    explicitMonth !== undefined
+      ? undefined
+      : view === 'active'
+        ? processingMonth
+        : view === 'current'
+          ? invoiceMonth
+          : view === 'pending'
+            ? { lt: processingMonth }
+            : undefined;
+  return { invoiceMonth, processingMonth, month };
 }
 
 const DEFAULT_MINIMUM = 20_000;
@@ -208,6 +251,19 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         paid: ['PAID'],
         rejected: ['REJECTED'],
       };
+
+      /**
+       * The tabs are month contracts, not status buckets:
+       * - Active is last month's invoice month (October invoices are reviewed in November).
+       * - Current is the invoice month still accruing.
+       * - Pending is older than the processing month; it never means "not from this month".
+       * An explicit Month filter narrows the chosen view instead of overriding its contract.
+       */
+      const { invoiceMonth, processingMonth, month: viewMonth } = claimViewMonth(query.view, query.month);
+      // A forecast must exist for every adjuster with an invoice in the accruing month, not only for whoever clicked
+      // Current. Materialise the missing PRE-DRAFT groups before the counts and the page query.
+      await ensureCurrentMonthForecasts(prisma, auth.tenant_id, invoiceMonth, processingMonth);
+
       if (query.month) base.month = query.month;
       if (query.adjuster_id !== undefined) base.adjuster_id = BigInt(query.adjuster_id);
       if (query.branch_id !== undefined) base.branch_id = BigInt(query.branch_id);
@@ -236,6 +292,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       const where: Prisma.MonthlyClaimGroupWhereInput = { ...base };
       if (query.view !== 'all') {
         where.status = { in: VIEW_STATUSES[query.view] ?? [] };
+        if (viewMonth !== undefined) where.month = viewMonth;
       }
       if (query.status !== undefined) {
         where.status = Array.isArray(query.status) ? { in: query.status } : query.status;
@@ -243,7 +300,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
 
       const skip = (query.page - 1) * query.page_size;
 
-      const [total, rows, statusCounts] = await Promise.all([
+      const [total, rows, statusCounts, activeCount, currentCount, pendingCount] = await Promise.all([
         prisma.monthlyClaimGroup.count({ where }),
         prisma.monthlyClaimGroup.findMany({
           where,
@@ -273,6 +330,27 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           by: ['status'],
           where: base,
           _count: { _all: true },
+        }),
+        prisma.monthlyClaimGroup.count({
+          where: {
+            ...base,
+            status: { in: VIEW_STATUSES['active'] ?? [] },
+            ...(query.month === undefined ? { month: processingMonth } : {}),
+          },
+        }),
+        prisma.monthlyClaimGroup.count({
+          where: {
+            ...base,
+            status: { in: VIEW_STATUSES['current'] ?? [] },
+            ...(query.month === undefined ? { month: invoiceMonth } : {}),
+          },
+        }),
+        prisma.monthlyClaimGroup.count({
+          where: {
+            ...base,
+            status: { in: VIEW_STATUSES['pending'] ?? [] },
+            ...(query.month === undefined ? { month: { lt: processingMonth } } : {}),
+          },
         }),
       ]);
 
@@ -347,7 +425,13 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
 
       const derivedByGroup = new Map(derived.map((row) => [String(row.id), row]));
       const minimumAmount = await loadMinimumAmount(prisma, auth.tenant_id);
-      const counts = { ...toCounts(statusCounts), minimum_amount: minimumAmount };
+      const counts = {
+        ...toCounts(statusCounts),
+        active: activeCount,
+        current: currentCount,
+        pending: pendingCount,
+        minimum_amount: minimumAmount,
+      };
 
       const data: ClaimGroupSummary[] = rows.map((row) => {
         const isDraft = DRAFT_STATUSES.includes(row.status);

@@ -61,6 +61,10 @@ function store(): ClaimStore {
     attachmentContext: async () => null,
     attachmentForDownload: async () => null,
     tenantName: async () => 'Test Tenant',
+    bookkeeping: async () => ({
+      data: [],
+      totals: { claim_total: '0.00', paid_total: '0.00', outstanding_total: '0.00' },
+    }),
     adjusters: async () => [{ id: 5, name: 'Adjuster' }],
   };
 }

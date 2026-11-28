@@ -221,6 +221,46 @@ export const ClaimCountsSchema = z.object({
 });
 export type ClaimCounts = z.infer<typeof ClaimCountsSchema>;
 
+export const ClaimBookkeepingQuerySchema = z.strictObject({
+  view: z.enum(['all', 'paid', 'outstanding']).default('all'),
+  month_from: ClaimMonthSchema.optional(),
+  month_to: ClaimMonthSchema.optional(),
+  adjuster_id: QueryIdSchema.optional(),
+  branch_id: QueryIdSchema.optional(),
+  search: z.string().trim().min(1).max(80).optional(),
+});
+export type ClaimBookkeepingQuery = z.infer<typeof ClaimBookkeepingQuerySchema>;
+
+export const ClaimBookkeepingRowSchema = z.object({
+  id: IdSchema,
+  month: ClaimMonthSchema,
+  adjuster_id: IdSchema,
+  adjuster_name: z.string(),
+  branch_id: IdSchema.nullable(),
+  branch_name: z.string().nullable(),
+  status: ClaimGroupStatusSchema,
+  claim_total: ClaimMoneySchema,
+  amount_payable: ClaimMoneySchema,
+  paid_amount: ClaimMoneySchema,
+  receipt_no: z.string().nullable(),
+  paid_at: IsoDateTimeSchema.nullable(),
+  payment_proof: z.boolean(),
+});
+export type ClaimBookkeepingRow = z.infer<typeof ClaimBookkeepingRowSchema>;
+
+export const ClaimBookkeepingTotalsSchema = z.object({
+  claim_total: ClaimMoneySchema,
+  paid_total: ClaimMoneySchema,
+  outstanding_total: ClaimMoneySchema,
+});
+export type ClaimBookkeepingTotals = z.infer<typeof ClaimBookkeepingTotalsSchema>;
+
+export const ClaimBookkeepingSchema = z.object({
+  data: z.array(ClaimBookkeepingRowSchema),
+  totals: ClaimBookkeepingTotalsSchema,
+});
+export type ClaimBookkeeping = z.infer<typeof ClaimBookkeepingSchema>;
+
 export const ClaimListQuerySchema = z.strictObject({
   month: ClaimMonthSchema.optional(),
   view: z.enum(['all', 'active', 'current', 'pending', 'paid', 'rejected']).default('all'),

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   CancelReceiptRequestSchema,
+  ClaimBookkeepingQuerySchema,
   ClaimCreateSchema,
   ClaimHoldReleaseSchema,
   ClaimHoldRequestSchema,
@@ -24,6 +25,7 @@ import { requirePermission } from '../auth/require-permission.js';
 import { cleanName, fileDisposition, isAllowedFile, MAX_UPLOAD_BYTES } from '../documents/file.js';
 import { AppError } from '../http/errors.js';
 
+import { bookkeepingCsv, bookkeepingFileName, buildBookkeepingReport } from './bookkeeping-report.js';
 import { buildClaimReport, claimReportFileName } from './report.js';
 import { hasClaimOverride } from './scope.js';
 
@@ -79,6 +81,53 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
 
     const input = ClaimCreateSchema.parse(req.body);
     res.status(201).json({ data: await commands.create(auth, input, req.requestId) });
+  });
+
+  router.get('/bookkeeping', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = ClaimBookkeepingQuerySchema.parse(req.query);
+    const register = await store.bookkeeping(auth, query);
+    res.json(register);
+  });
+
+  router.get('/bookkeeping.csv', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = ClaimBookkeepingQuerySchema.parse(req.query);
+    const register = await store.bookkeeping(auth, query);
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', fileDisposition(bookkeepingFileName(query.month_from, query.month_to, 'csv')));
+    res.setHeader('cache-control', 'private, no-store');
+    res.end(bookkeepingCsv(register.data, register.totals));
+  });
+
+  router.get('/bookkeeping.pdf', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = ClaimBookkeepingQuerySchema.parse(req.query);
+    const register = await store.bookkeeping(auth, query);
+    const filters = [
+      `View: ${query.view === 'all' ? 'All' : query.view === 'paid' ? 'Paid' : 'Outstanding'}`,
+      query.month_from === undefined && query.month_to === undefined
+        ? 'Invoice month: All'
+        : `Invoice month: ${query.month_from ?? 'start'} to ${query.month_to ?? 'end'}`,
+      ...(query.search === undefined ? [] : [`Search: ${query.search}`]),
+    ].join('    ');
+    const pdf = await buildBookkeepingReport({
+      tenantName: await store.tenantName(auth),
+      rows: register.data,
+      totals: register.totals,
+      filterLine: filters,
+    });
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', fileDisposition(bookkeepingFileName(query.month_from, query.month_to, 'pdf')));
+    res.setHeader('cache-control', 'private, no-store');
+    res.setHeader('content-length', String(pdf.byteLength));
+    res.end(pdf);
   });
 
   router.get('/adjusters', async (req, res) => {

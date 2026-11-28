@@ -62,6 +62,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true, anyPermission: ['claim.read.own', 'claim.read.all'] },
       },
       {
+        path: '/claims/bookkeeping',
+        name: 'claims-bookkeeping',
+        component: () => import('../views/ClaimsBookkeepingView.vue'),
+        meta: { requiresAuth: true, anyPermission: ['claim.read.own', 'claim.read.all'] },
+      },
+      {
         path: '/claims/:id(\\d+)',
         name: 'claim',
         component: () => import('../views/ClaimDetailView.vue'),

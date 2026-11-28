@@ -531,6 +531,13 @@ A separate bookkeeping view under claims, for payroll/admin:
 - Access: payroll and admin; managers read-only; the owning adjuster may view **their own** report read-only; no adjuster
   sees another adjuster's bookkeeping.
 
+**Implementation (2026-11-29).** `GET /claims/bookkeeping` returns the scoped register and totals. Views are `all`
+(PAID + PENDING), `paid` and `outstanding`; filters are invoice month from/to, adjuster, branch and a search over
+adjuster/branch/receipt number. Columns are invoice month, adjuster, branch, status, claim total, amount payable, paid
+amount, latest active receipt number, paid date and payment-proof indicator. `GET /claims/bookkeeping.csv` and
+`GET /claims/bookkeeping.pdf` export the same filtered rows with totals. The `/claims/bookkeeping` screen is read-only
+and linked from the claims dashboard.
+
 ---
 
 ## 13. Scheduler and operations
@@ -646,8 +653,8 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 **Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
 Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
 the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email,
-manual holds, PENDING line transfer, claim documents and the PDF claim report are live. Remaining: claims bookkeeping
-and the ETL line backfill.
+manual holds, PENDING line transfer, claim documents, the PDF claim report and claims bookkeeping are live. The migrated
+Section A component backfill has been run. Remaining: nothing in P5-08.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,
 receipts, audit and dashboard/detail. The target above requires:

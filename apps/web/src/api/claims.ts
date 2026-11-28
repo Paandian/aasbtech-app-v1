@@ -4,6 +4,8 @@ import type {
   CancelReceiptRequest,
   ClaimAttachment,
   ClaimAttachmentKind,
+  ClaimBookkeeping,
+  ClaimBookkeepingQuery,
   ClaimCounts,
   ClaimCreate,
   ClaimCreateResult,
@@ -225,4 +227,44 @@ export type ClaimAdjuster = { id: number; name: string };
 export async function listClaimAdjusters(): Promise<ClaimAdjuster[]> {
   const body = await apiFetch<{ data: ClaimAdjuster[] }>('/claims/adjusters');
   return body.data;
+}
+
+export type BookkeepingFilters = {
+  view?: ClaimBookkeepingQuery['view'];
+  month_from?: string;
+  month_to?: string;
+  adjuster_id?: number;
+  branch_id?: number;
+  search?: string;
+};
+
+function bookkeepingQuery(filters: BookkeepingFilters): string {
+  const params = new URLSearchParams();
+  if (filters.view) params.set('view', filters.view);
+  if (filters.month_from) params.set('month_from', filters.month_from);
+  if (filters.month_to) params.set('month_to', filters.month_to);
+  if (filters.adjuster_id !== undefined) params.set('adjuster_id', String(filters.adjuster_id));
+  if (filters.branch_id !== undefined) params.set('branch_id', String(filters.branch_id));
+  if (filters.search) params.set('search', filters.search);
+  return params.toString();
+}
+
+export function listBookkeeping(filters: BookkeepingFilters = {}): Promise<ClaimBookkeeping> {
+  const query = bookkeepingQuery(filters);
+  return apiFetch<ClaimBookkeeping>(`/claims/bookkeeping${query ? `?${query}` : ''}`);
+}
+
+export async function downloadBookkeepingExport(
+  format: 'csv' | 'pdf',
+  filters: BookkeepingFilters = {},
+): Promise<void> {
+  const query = bookkeepingQuery(filters);
+  const blob = await apiFetchBlob(`/claims/bookkeeping.${format}${query ? `?${query}` : ''}`);
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = `Claims_Bookkeeping_${filters.month_from ?? 'all'}_${filters.month_to ?? 'all'}.${format}`;
+  link.rel = 'noopener';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }

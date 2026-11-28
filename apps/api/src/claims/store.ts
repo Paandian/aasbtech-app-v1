@@ -2,6 +2,7 @@ import { buildReference } from '../casefiles/store.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
+import { bookkeepingTotals } from './bookkeeping.js';
 import { runClaimCalendarForTenant } from './calendar.js';
 import { ensureCurrentMonthForecasts } from './forecast.js';
 import { availableClaimTransitions } from './rules.js';
@@ -12,6 +13,9 @@ import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type {
   ClaimAttachment,
+  ClaimBookkeeping,
+  ClaimBookkeepingQuery,
+  ClaimBookkeepingRow,
   ClaimCasefileLookup,
   ClaimCounts,
   ClaimGroupDetail,
@@ -272,6 +276,7 @@ export type ClaimStore = {
     attachmentId: bigint,
   ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
   tenantName(auth: AuthContext): Promise<string>;
+  bookkeeping(auth: AuthContext, query: ClaimBookkeepingQuery): Promise<ClaimBookkeeping>;
   adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
 };
 
@@ -864,6 +869,113 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         select: { name: true },
       });
       return tenant?.name ?? 'AASB';
+    },
+
+    async bookkeeping(auth, query) {
+      if (!canReadClaims(auth)) throw AppError.forbidden('You do not have access to monthly claims');
+
+      const where: Prisma.MonthlyClaimGroupWhereInput = {
+        tenant_id: auth.tenant_id,
+        ...claimScopeWhere(auth),
+      };
+      if (query.view === 'paid') where.status = 'PAID';
+      if (query.view === 'outstanding') where.status = 'PENDING';
+      if (query.view === 'all') where.status = { in: ['PAID', 'PENDING'] };
+      if (query.month_from !== undefined || query.month_to !== undefined) {
+        where.month = {
+          ...(query.month_from === undefined ? {} : { gte: query.month_from }),
+          ...(query.month_to === undefined ? {} : { lte: query.month_to }),
+        };
+      }
+      if (query.adjuster_id !== undefined) where.adjuster_id = BigInt(query.adjuster_id);
+      if (query.branch_id !== undefined) where.branch_id = BigInt(query.branch_id);
+      if (query.search !== undefined) {
+        const [users, branches] = await Promise.all([
+          prisma.user.findMany({
+            where: {
+              tenant_id: auth.tenant_id,
+              OR: [{ username: { contains: query.search } }, { full_name: { contains: query.search } }],
+            },
+            select: { id: true },
+          }),
+          prisma.branch.findMany({
+            where: { tenant_id: auth.tenant_id, name: { contains: query.search } },
+            select: { id: true },
+          }),
+        ]);
+        where.OR = [
+          { month: { contains: query.search } },
+          { adjuster_id: { in: users.map((user) => user.id) } },
+          { branch_id: { in: branches.map((branch) => branch.id) } },
+          { receipts: { some: { receipt_no: { contains: query.search } } } },
+        ];
+      }
+
+      const groups = await prisma.monthlyClaimGroup.findMany({
+        where,
+        orderBy: [{ month: 'desc' }, { adjuster_id: 'asc' }],
+        select: {
+          id: true,
+          month: true,
+          status: true,
+          adjuster_id: true,
+          branch_id: true,
+          paid_at: true,
+          paid_amount: true,
+          branch: { select: { name: true } },
+          receipts: {
+            where: { status: 'ACTIVE' },
+            orderBy: [{ paid_at: 'desc' }, { id: 'desc' }],
+            take: 1,
+            select: { receipt_no: true, paid_at: true },
+          },
+          attachments: {
+            where: { kind: 'PAYMENT_PROOF', deleted_at: null },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (groups.length === 0) {
+        return {
+          data: [],
+          totals: { claim_total: '0.00', paid_total: '0.00', outstanding_total: '0.00' },
+        };
+      }
+
+      const sums = await prisma.monthlyClaimLine.groupBy({
+        by: ['group_id'],
+        where: {
+          group_id: { in: groups.map((group) => group.id) },
+          moved_to_group_id: null,
+        },
+        _sum: { amount: true },
+      });
+      const totalByGroup = new Map(sums.map((row) => [String(row.group_id), Number(row._sum.amount ?? 0)]));
+      const names = await adjusterNames(prisma, [...new Set(groups.map((group) => group.adjuster_id))]);
+
+      const data: ClaimBookkeepingRow[] = groups.map((group) => {
+        const total = totalByGroup.get(String(group.id)) ?? 0;
+        const paid = Number(group.paid_amount ?? 0);
+        const receipt = group.receipts[0] ?? null;
+        return {
+          id: Number(group.id),
+          month: group.month as ClaimMonthString,
+          adjuster_id: Number(group.adjuster_id),
+          adjuster_name: names.get(String(group.adjuster_id)) ?? `User ${String(group.adjuster_id)}`,
+          branch_id: group.branch_id === null ? null : Number(group.branch_id),
+          branch_name: group.branch?.name ?? null,
+          status: group.status as ClaimBookkeepingRow['status'],
+          claim_total: total.toFixed(2),
+          amount_payable: total.toFixed(2),
+          paid_amount: paid.toFixed(2),
+          receipt_no: receipt?.receipt_no ?? null,
+          paid_at: (group.paid_at ?? receipt?.paid_at)?.toISOString() ?? null,
+          payment_proof: group.attachments.length > 0,
+        };
+      });
+
+      return { data, totals: bookkeepingTotals(data) };
     },
 
     async adjusters(auth) {

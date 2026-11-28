@@ -153,6 +153,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
         </p>
       </div>
       <div class="head-actions">
+        <RouterLink class="btn btn-secondary" :to="{ name: 'claims-bookkeeping' }">Bookkeeping</RouterLink>
         <button v-if="canCreate" class="btn btn-primary" type="button" @click="showCreate = true">
           New claim group
         </button>

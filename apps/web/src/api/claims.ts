@@ -182,6 +182,17 @@ export async function downloadClaimAttachment(groupId: number, attachment: Claim
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+export async function downloadClaimReport(groupId: number, fileName: string): Promise<void> {
+  const blob = await apiFetchBlob(`/claims/${String(groupId)}/report.pdf`);
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.rel = 'noopener';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export function setClaimHold(id: number, input: ClaimHoldRequest): Promise<ClaimRowVersionResult> {
   return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/hold`, { method: 'POST', body: input }).then(
     (body) => body.data,

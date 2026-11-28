@@ -11,6 +11,7 @@ import {
   claimTransitions,
   deleteClaimAttachment,
   downloadClaimAttachment,
+  downloadClaimReport,
   getClaim,
   recordClaimReceipt,
   releaseClaimHold,
@@ -95,6 +96,24 @@ const canTransfer = computed(() => {
     record !== undefined && record.status === 'PENDING' && (record.adjuster_id === auth.user?.id || canOverride.value)
   );
 });
+const canReport = computed(() => group.value !== undefined && group.value.status !== 'TRANSFERRED');
+const downloadingReport = ref(false);
+
+async function downloadReport(): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  downloadingReport.value = true;
+  try {
+    const name = record.adjuster_name.replace(/\s+/g, '_');
+    await downloadClaimReport(record.id, `Claims_Report_${record.month}_${name}.pdf`);
+  } catch (caught) {
+    const message =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not download the report.';
+    toast.push(message, 'error');
+  } finally {
+    downloadingReport.value = false;
+  }
+}
 const canEditSectionA = computed(() => {
   const record = group.value;
   if (!record) return false;
@@ -692,6 +711,15 @@ async function submitCancelReceipt(): Promise<void> {
         </button>
         <button v-if="canTransfer" class="btn btn-primary" type="button" @click="openTransfer">
           Move to active claim
+        </button>
+        <button
+          v-if="canReport"
+          class="btn btn-secondary"
+          type="button"
+          :disabled="downloadingReport"
+          @click="downloadReport"
+        >
+          {{ downloadingReport ? 'Preparing…' : 'Download PDF report' }}
         </button>
       </section>
 

@@ -489,6 +489,13 @@ in the same stamp position and tone.
 - Available at every status; the stamp shows the current state. Adjusters see only their own; manager/payroll see all in
   scope.
 
+**Implementation (2026-11-29).** `GET /claims/:id/report.pdf` builds the report with `pdfkit` in
+`apps/api/src/claims/report.ts` and returns the bytes with the V3 file name. The page is A4 landscape with the tenant
+name, adjuster/month/branch, status stamp, Section A/B tables (18 columns, repeated header), Section C dynamic rows and
+the payable block, and the three approval levels from claim events. Section A/B/C rows paginate with repeated headers;
+the payable block is kept together; every page carries a `Page X of Y` footer. `TRANSFERRED` has no report. Claims
+documents, messages and payment proof are not printed.
+
 ### 11.5 Reference layout
 
 The manual workbook `docs-files/claims/sample-claim-form.xlsx` is the field/formula reference (sheet `Claims Ver 3.3`):
@@ -628,8 +635,8 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 **Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
 Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
 the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email,
-manual holds, PENDING line transfer and claim documents are live. Remaining: PDF report, bookkeeping and the ETL line
-backfill.
+manual holds, PENDING line transfer, claim documents and the PDF claim report are live. Remaining: claims bookkeeping
+and the ETL line backfill.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,
 receipts, audit and dashboard/detail. The target above requires:

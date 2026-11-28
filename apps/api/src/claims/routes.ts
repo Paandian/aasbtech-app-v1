@@ -24,6 +24,7 @@ import { requirePermission } from '../auth/require-permission.js';
 import { cleanName, fileDisposition, isAllowedFile, MAX_UPLOAD_BYTES } from '../documents/file.js';
 import { AppError } from '../http/errors.js';
 
+import { buildClaimReport, claimReportFileName } from './report.js';
 import { hasClaimOverride } from './scope.js';
 
 import type { DocumentStorage } from '../storage/storage.js';
@@ -335,6 +336,26 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
       req.requestId,
     );
     res.status(201).json({ data: created });
+  });
+
+  router.get('/:id/report.pdf', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const detail = await store.get(auth, parseId(req.params['id']));
+    if (!detail) throw AppError.notFound('Monthly claim group not found');
+    if (detail.status === 'TRANSFERRED') {
+      throw AppError.businessRule('A transferred PENDING claim has no report.');
+    }
+
+    const tenantName = await store.tenantName(auth);
+    const pdf = await buildClaimReport({ tenantName, detail });
+
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', fileDisposition(claimReportFileName(detail.month, detail.adjuster_name)));
+    res.setHeader('cache-control', 'private, no-store');
+    res.setHeader('content-length', String(pdf.byteLength));
+    res.end(pdf);
   });
 
   router.get('/:id', async (req, res) => {

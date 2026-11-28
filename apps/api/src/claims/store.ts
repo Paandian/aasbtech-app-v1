@@ -235,6 +235,7 @@ export type ClaimStore = {
     groupId: bigint,
     attachmentId: bigint,
   ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
+  tenantName(auth: AuthContext): Promise<string>;
   adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
 };
 
@@ -819,6 +820,14 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         },
         select: { storage_key: true, original_name: true, mime_type: true },
       });
+    },
+
+    async tenantName(auth) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: auth.tenant_id },
+        select: { name: true },
+      });
+      return tenant?.name ?? 'AASB';
     },
 
     async adjusters(auth) {

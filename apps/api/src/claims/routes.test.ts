@@ -60,6 +60,7 @@ function store(): ClaimStore {
     transitions: async () => [],
     attachmentContext: async () => null,
     attachmentForDownload: async () => null,
+    tenantName: async () => 'Test Tenant',
     adjusters: async () => [{ id: 5, name: 'Adjuster' }],
   };
 }
@@ -265,10 +266,7 @@ describe('POST /claims/:id/attachments', () => {
       .attach('file', Buffer.from('%PDF-1.4'), { filename: 'proof.pdf', contentType: 'application/pdf' });
 
     expect(response.status).toBe(201);
-    expect(write).toHaveBeenCalledWith(
-      expect.stringMatching(/^claims\/1\/[a-f0-9]{64}$/),
-      expect.any(Buffer),
-    );
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/^claims\/1\/[a-f0-9]{64}$/), expect.any(Buffer));
     expect(addAttachment).toHaveBeenCalledWith(
       expect.objectContaining({ user_id: 5n }),
       1n,

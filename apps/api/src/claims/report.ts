@@ -33,26 +33,28 @@ const TONE_COLORS: Record<ClaimReportStamp['tone'], string> = {
 const PAGE = { width: 841.89, height: 595.28, margin: 28 };
 const USABLE_WIDTH = PAGE.width - PAGE.margin * 2;
 const SECTION_COLUMNS = [
-  'Casefile',
-  'Invoice',
-  'Claim type',
-  'File no',
-  'Vehicle',
-  'Insurer',
-  'Place of loss',
-  'Invoice amt',
-  'Adj fees',
-  'Mileage',
-  'Additional',
-  'SD stamps',
-  'Medical',
-  'Police',
+  'NO.',
+  'TYPE',
+  'FILE NO.',
+  'VEHICLE NO.',
+  'INSURER',
+  'INV NO.',
+  'INV AMT',
+  'ADJ FEES',
+  'PLACE OF LOSS',
+  'TRAVEL',
+  'ADD.',
+  'SD & STAMPS',
+  'MEDICAL',
+  'POLICE',
   'JPJ',
-  'Misc',
-  'Typing',
-  'Amount',
+  'MISC',
+  'TYPING',
+  'TOTAL',
 ];
-const SECTION_WIDTHS = [100, 50, 42, 40, 44, 46, 48, 45, 40, 38, 38, 34, 38, 34, 30, 30, 32, 42];
+const SECTION_WIDTHS = [24, 66, 44, 62, 62, 62, 46, 42, 72, 40, 38, 46, 42, 38, 32, 32, 38, 50];
+/** Columns 6..17 are right-aligned money columns; 8 (place of loss) is text. */
+const NUMERIC_COLUMNS = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
 /** `TRANSFERRED` has no report; every other status keeps the V3 stamp wording. */
 export function claimReportStamp(status: ClaimGroupStatus): ClaimReportStamp | null {
@@ -87,17 +89,36 @@ function shortDate(value: string): string {
   }).format(date);
 }
 
-function lineCells(line: ClaimLine): string[] {
+/** The sample orders Section A/B by invoice number; blank invoice numbers go last. */
+export function sortClaimLinesByInvoice(lines: ClaimLine[]): ClaimLine[] {
+  return [...lines].sort((left, right) => {
+    const a = left.invoice_no?.trim() ?? '';
+    const b = right.invoice_no?.trim() ?? '';
+    if (a === '' && b !== '') return 1;
+    if (b === '' && a !== '') return -1;
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
+function claimType(line: ClaimLine): string {
+  if (line.claim_type) return line.claim_type;
+  const reference = line.casefile_reference ?? '';
+  const parts = reference.split('/').filter(Boolean);
+  if (parts.length >= 3) return `${parts[1] ?? ''}/${parts[2] ?? ''}`;
+  return line.label ?? '';
+}
+
+function lineCells(line: ClaimLine, index: number): string[] {
   return [
-    line.casefile_reference ?? line.file_no ?? '',
-    line.invoice_no ?? '',
-    line.claim_type ?? line.label ?? '',
-    line.file_no ?? '',
+    String(index + 1),
+    claimType(line),
+    line.file_no ?? (line.casefile_id === null ? (line.casefile_reference ?? '') : String(line.casefile_id)),
     line.vehicle_no ?? '',
     line.insurer_name ?? '',
-    line.place_of_loss ?? '',
+    line.invoice_no ?? '',
     money(line.invoice_amount),
     money(line.adj_fees),
+    line.place_of_loss ?? '',
     money(line.trav_mileage),
     money(line.additional),
     money(line.sd_stamps),
@@ -108,6 +129,35 @@ function lineCells(line: ClaimLine): string[] {
     money(line.typing),
     money(line.amount),
   ];
+}
+
+function numericValue(line: ClaimLine, column: number): number {
+  switch (column) {
+    case 6:
+      return Number(line.invoice_amount ?? 0);
+    case 7:
+      return Number(line.adj_fees ?? 0);
+    case 9:
+      return Number(line.trav_mileage);
+    case 10:
+      return Number(line.additional);
+    case 11:
+      return Number(line.sd_stamps);
+    case 12:
+      return Number(line.medical_report);
+    case 13:
+      return Number(line.police_doc);
+    case 14:
+      return Number(line.jpj_doc);
+    case 15:
+      return Number(line.misc);
+    case 16:
+      return Number(line.typing);
+    case 17:
+      return Number(line.amount);
+    default:
+      return 0;
+  }
 }
 
 function normalizedCategory(line: ClaimLine): string {
@@ -203,6 +253,7 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
           height: height - 3,
           ellipsis: true,
           lineBreak: false,
+          align: NUMERIC_COLUMNS.includes(index) ? 'right' : 'left',
         });
       x += width;
     });
@@ -240,24 +291,61 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
     y += 15;
   };
 
-  const sectionTitle = (title: string, subtitle: string): void => {
+  const sectionTitle = (title: string, subtitle: string, count?: number): void => {
     ensure(26);
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#111827').text(title, PAGE.margin, y);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor('#111827')
+      .text(title, PAGE.margin, y, { width: USABLE_WIDTH - 80 });
+    if (count !== undefined) {
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(7.5)
+        .fillColor('#111827')
+        .text(`TOTAL CLAIMS: ${String(count)}`, PAGE.margin, y, {
+          width: USABLE_WIDTH,
+          align: 'right',
+        });
+    }
     y += 10;
     doc.font('Helvetica').fontSize(6.5).fillColor('#6B7280').text(subtitle, PAGE.margin, y);
     y += 10;
   };
 
-  const drawSection = (title: string, subtitle: string, lines: ClaimLine[], empty: string): number => {
-    sectionTitle(title, subtitle);
+  const drawSection = (title: string, subtitle: string, lines: ClaimLine[], empty: string): ClaimLine[] => {
+    const ordered = sortClaimLinesByInvoice(lines);
+    sectionTitle(title, subtitle, ordered.length);
     sectionHeader();
-    let total = 0;
-    lines.forEach((line, index) => {
-      row(lineCells(line), index % 2 === 1);
-      total += Number(line.amount);
-    });
-    if (lines.length === 0) emptyRow(empty);
-    return total;
+    ordered.forEach((line, index) => row(lineCells(line, index), index % 2 === 1));
+    if (ordered.length === 0) emptyRow(empty);
+    return ordered;
+  };
+
+  /** A peach totals row with the label in the text area and per-column sums in the money columns. */
+  const subtotalRow = (label: string, lines: ClaimLine[]): void => {
+    ensure(15);
+    doc.rect(PAGE.margin, y, USABLE_WIDTH, 15).fill('#FBE3D1');
+    const textWidth = widths.slice(0, 6).reduce((sum, width) => sum + width, 0);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(6.8)
+      .fillColor('#111827')
+      .text(label, PAGE.margin, y + 4, { width: textWidth - 4, align: 'right' });
+    let x = PAGE.margin + textWidth;
+    for (let column = 6; column < SECTION_COLUMNS.length; column += 1) {
+      const width = widths[column] ?? 0;
+      if (column !== 8) {
+        const total = lines.reduce((sum, line) => sum + numericValue(line, column), 0);
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(6.5)
+          .fillColor('#111827')
+          .text(money(total), x + 2, y + 4, { width: width - 4, align: 'right' });
+      }
+      x += width;
+    }
+    y += 15;
   };
 
   // Header
@@ -295,86 +383,127 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
   y = Math.max(y + 12, PAGE.margin + 32);
 
   // Sections A and B
-  const totalA = drawSection(
+  const aLines = drawSection(
     'SECTION A — INITIAL CLAIMS',
     'Casefiles invoiced in the month.',
     detail.lines_a,
     'No initial claims',
   );
-  totalRow('Section A total', totalA, true);
+  subtotalRow('SUB-TOTAL (Section A)', aLines);
   y += 4;
-  const totalB = drawSection(
+  const bLines = drawSection(
     'SECTION B — FOLLOW UP / SHARED FILES',
     'Additional or shared casefiles claimed this month.',
     detail.lines_b,
     'No follow up claims',
   );
-  totalRow('Section B total', totalB, true);
-  totalRow('Grand total A + B', totalA + totalB, true);
+  if (bLines.length > 0) subtotalRow('SUB-TOTAL (Section B)', bLines);
+  subtotalRow('GRAND TOTAL (A + B)', [...aLines, ...bLines]);
 
   // Section C
+  ensure(220);
   sectionTitle('SECTION C — DYNAMIC CLAIMS', 'Miscellaneous claims and the amount payable.');
-  const dynamicLines = detail.lines_c.filter((line) => normalizedCategory(line) === 'DYNAMIC');
-  const simpleWidths = [USABLE_WIDTH - 190, 100, 90];
-  const simpleHeader = (): void => {
-    ensure(16);
-    doc.rect(PAGE.margin, y, USABLE_WIDTH, 16).fill('#E5EAF3');
-    ['Description', 'Type', 'Amount'].forEach((label, index) => {
-      const x = PAGE.margin + (index === 0 ? 0 : simpleWidths.slice(0, index).reduce((a, b) => a + b, 0));
-      const width = simpleWidths[index] ?? 0;
-      doc
-        .font('Helvetica-Bold')
-        .fontSize(6.2)
-        .fillColor('#1F2937')
-        .text(label, x + 2, y + 4, {
-          width: width - 4,
-        });
-    });
-    y += 16;
-  };
-  const simpleRow = (cells: string[], shade: boolean): void => {
-    if (y + 12 > PAGE.height - PAGE.margin - 24) {
-      doc.addPage();
-      addedPage();
-      simpleHeader();
-    }
-    if (shade) doc.rect(PAGE.margin, y, USABLE_WIDTH, 12).fill('#F9FAFB');
-    cells.forEach((cell, index) => {
-      const x = PAGE.margin + (index === 0 ? 0 : simpleWidths.slice(0, index).reduce((a, b) => a + b, 0));
-      const width = simpleWidths[index] ?? 0;
-      doc
-        .font('Helvetica')
-        .fontSize(6.5)
-        .fillColor('#111827')
-        .text(cell, x + 2, y + 3, { width: width - 4, ellipsis: true, lineBreak: false });
-    });
-    y += 12;
-  };
-  simpleHeader();
-  if (dynamicLines.length === 0) emptyRow('No dynamic claims');
-  dynamicLines.forEach((line, index) => {
-    simpleRow([line.label ?? line.line_type ?? 'Expense', line.line_type ?? '', money(line.amount)], index % 2 === 1);
-  });
-
   const categoryTotals = new Map<string, number>();
   for (const line of detail.lines_c) {
     const category = normalizedCategory(line);
     categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + Number(line.amount));
   }
+  const accommodation = detail.lines_c.find((line) => normalizedCategory(line) === 'ACCOMODATION');
+  const specified = detail.lines_c.filter((line) => {
+    const category = normalizedCategory(line);
+    return category === 'SPECIFY' || category === 'DYNAMIC';
+  });
+
+  const cWidths = [USABLE_WIDTH - 210, 80, 50, 80];
+  let cY = y;
+  const cHeader = (): void => {
+    if (cY + 16 > PAGE.height - PAGE.margin - 24) {
+      doc.addPage();
+      addedPage();
+      cY = y;
+    }
+    doc.rect(PAGE.margin, cY, USABLE_WIDTH, 16).fill('#E5EAF3');
+    ['ITEM', 'RATE', 'DAYS', 'AMOUNT'].forEach((label, index) => {
+      const x = PAGE.margin + cWidths.slice(0, index).reduce((a, b) => a + b, 0);
+      const width = cWidths[index] ?? 0;
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(6.2)
+        .fillColor('#1F2937')
+        .text(label, x + 2, cY + 4, { width: width - 4, align: index === 0 ? 'left' : 'right' });
+    });
+    cY += 16;
+  };
+  const cRow = (item: string, rate: string, days: string, amount: number): void => {
+    if (cY + 13 > PAGE.height - PAGE.margin - 24) {
+      doc.addPage();
+      addedPage();
+      cY = y;
+      cHeader();
+    }
+    const cells = [item, rate, days, money(amount)];
+    cells.forEach((cell, index) => {
+      const x = PAGE.margin + cWidths.slice(0, index).reduce((a, b) => a + b, 0);
+      const width = cWidths[index] ?? 0;
+      doc
+        .font('Helvetica')
+        .fontSize(6.8)
+        .fillColor('#111827')
+        .text(cell, x + 2, cY + 4, { width: width - 4, align: index === 0 ? 'left' : 'right', ellipsis: true });
+    });
+    cY += 13;
+    doc
+      .moveTo(PAGE.margin, cY)
+      .lineTo(PAGE.margin + USABLE_WIDTH, cY)
+      .lineWidth(0.3)
+      .strokeColor('#E5E7EB')
+      .stroke();
+  };
+
+  cHeader();
+  cRow(
+    'ACCOMODATION',
+    accommodation?.rate ? `@ RM ${money(accommodation.rate)}` : '',
+    accommodation?.days ? `${accommodation.days} (DAYS)` : '',
+    categoryTotals.get('ACCOMODATION') ?? 0,
+  );
+  cRow('HANDPHONE BILL', '', '', categoryTotals.get('HANDPHONE') ?? 0);
+  cRow('MONTHLY PARKING FEES', '', '', categoryTotals.get('PARKING') ?? 0);
+  if (specified.length === 0) {
+    cRow('PLEASE SPECIFY', '', '', 0);
+  } else {
+    specified.forEach((line) => {
+      cRow(`PLEASE SPECIFY: ${line.label ?? line.line_type ?? 'Misc'}`, '', '', Number(line.amount));
+    });
+  }
+  cRow('(LESS) TRAVELLING ADVANCE', '', '', categoryTotals.get('ADVANCE') ?? 0);
+  y = cY;
+
   const sectionCTotal = [...categoryTotals.values()].reduce((sum, value) => sum + value, 0);
+  const advance = categoryTotals.get('ADVANCE') ?? 0;
+  const specifiedTotal = (categoryTotals.get('SPECIFY') ?? 0) + (categoryTotals.get('DYNAMIC') ?? 0);
 
   // Keep the whole payable block together; if it does not fit, it starts the next page with its own heading.
-  ensure(132);
+  ensure(120);
   doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827').text('SECTION C — AMOUNT PAYABLE', PAGE.margin, y);
   y += 12;
-  totalRow('Subtotal (A + B)', totalA + totalB);
-  totalRow('Accommodation', categoryTotals.get('ACCOMODATION') ?? 0);
-  totalRow('Handphone bill', categoryTotals.get('HANDPHONE') ?? 0);
-  totalRow('Monthly parking', categoryTotals.get('PARKING') ?? 0);
-  totalRow('Specified', categoryTotals.get('SPECIFY') ?? 0);
-  totalRow('Less travelling advance', -(categoryTotals.get('ADVANCE') ?? 0));
-  totalRow('Section C total', sectionCTotal);
-  totalRow('Amount payable', totalA + totalB + sectionCTotal, true);
+  totalRow(
+    'SUB-TOTAL (A + B)',
+    aLines.reduce((sum, line) => sum + Number(line.amount), 0) +
+      bLines.reduce((sum, line) => sum + Number(line.amount), 0),
+  );
+  totalRow('ACCOMODATION', categoryTotals.get('ACCOMODATION') ?? 0);
+  totalRow('HANDPHONE BILL', categoryTotals.get('HANDPHONE') ?? 0);
+  totalRow('MONTHLY PARKING FEES', categoryTotals.get('PARKING') ?? 0);
+  totalRow('PLEASE SPECIFY', specifiedTotal);
+  totalRow('(LESS) TRAVELLING ADVANCE', Math.abs(advance));
+  totalRow(
+    'AMOUNT PAYABLE',
+    aLines.reduce((sum, line) => sum + Number(line.amount), 0) +
+      bLines.reduce((sum, line) => sum + Number(line.amount), 0) +
+      sectionCTotal,
+    true,
+  );
 
   // Approval block
   y += 8;

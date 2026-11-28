@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildClaimReport, claimReportFileName, claimReportStamp } from './report.js';
+import { buildClaimReport, claimReportFileName, claimReportStamp, sortClaimLinesByInvoice } from './report.js';
 
 import type { ClaimGroupDetail, ClaimLine } from '@aasb/contracts';
 
@@ -117,6 +117,15 @@ describe('claim report', () => {
     expect(claimReportFileName('2026-10', '../A/B:C')).toBe('Claims_Report_2026-10_ABC.pdf');
   });
 
+  it('orders Section A and B rows by invoice number, with blanks last', () => {
+    const ordered = sortClaimLinesByInvoice([
+      line({ invoice_no: 'INV IP10' }),
+      line({ invoice_no: null }),
+      line({ invoice_no: 'INV IP2' }),
+    ]);
+    expect(ordered.map((row) => row.invoice_no)).toEqual(['INV IP2', 'INV IP10', null]);
+  });
+
   it('renders a PDF with the sections, totals and approvals', async () => {
     const pdf = await buildClaimReport({ tenantName: 'Associated Adjusters Sdn Bhd', detail: detail() });
     expect(Buffer.isBuffer(pdf)).toBe(true);
@@ -132,6 +141,30 @@ describe('claim report', () => {
     });
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.byteLength).toBeGreaterThan(5000);
+  });
+
+  it('renders the permanent Section C rows and please-specify items', async () => {
+    const lines = [
+      line({
+        id: 1,
+        section: 'C',
+        line_type: 'ACCOMODATION',
+        label: 'Accommodation',
+        rate: '80.00',
+        days: '3',
+        amount: '240.00',
+      }),
+      line({ id: 2, section: 'C', line_type: 'HANDPHONE', label: 'Handphone bill', amount: '50.00' }),
+      line({ id: 3, section: 'C', line_type: 'PARKING', label: 'Monthly parking fees', amount: '100.00' }),
+      line({ id: 4, section: 'C', line_type: 'SPECIFY', label: 'Car rental', amount: '200.00' }),
+      line({ id: 5, section: 'C', line_type: 'ADVANCE', label: 'Travelling advance', amount: '-120.00' }),
+    ];
+    const pdf = await buildClaimReport({
+      tenantName: 'Associated Adjusters Sdn Bhd',
+      detail: detail({ lines_c: lines }),
+    });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.byteLength).toBeGreaterThan(1500);
   });
 
   it('refuses a report for a transferred PENDING claim', async () => {

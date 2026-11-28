@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planClaimTransition } from './commands.js';
+import { normalizeSectionCAmount, planClaimTransition } from './commands.js';
 
 import type { ClaimGroupStatus } from '@aasb/contracts';
 
@@ -46,5 +46,24 @@ describe('claim transition plan', () => {
       target: 'MANAGER_REVIEW',
       resubmittingCorrection: false,
     });
+  });
+});
+
+describe('normalizeSectionCAmount', () => {
+  it('multiplies the accommodation nightly rate by the days', () => {
+    expect(normalizeSectionCAmount({ line_type: 'ACCOMODATION', amount: '0.00', rate: '80.00', days: '3' })).toBe(
+      '240.00',
+    );
+  });
+
+  it('keeps the ordinary amount when rate or days are missing', () => {
+    expect(normalizeSectionCAmount({ line_type: 'ACCOMODATION', amount: '150.00', rate: '', days: '3' })).toBe(
+      '150.00',
+    );
+  });
+
+  it('stores a travel advance as a negative amount', () => {
+    expect(normalizeSectionCAmount({ line_type: 'ADVANCE', amount: '120.00' })).toBe('-120.00');
+    expect(normalizeSectionCAmount({ line_type: 'HANDPHONE', amount: '50.00' })).toBe('50.00');
   });
 });

@@ -218,6 +218,22 @@ export type ClaimTransitionPlan = {
   resubmittingCorrection: boolean;
 };
 
+/** Section C: accommodation is rate × days; a travel advance is always stored negative. */
+export function normalizeSectionCAmount(row: {
+  line_type: string;
+  amount: string;
+  rate?: string | undefined;
+  days?: string | undefined;
+}): string {
+  if (row.line_type === 'ACCOMODATION' && row.rate && row.days) {
+    return new Prisma.Decimal(row.rate).times(new Prisma.Decimal(row.days)).toFixed(2);
+  }
+  if (row.line_type === 'ADVANCE') {
+    return new Prisma.Decimal(row.amount).abs().negated().toFixed(2);
+  }
+  return row.amount;
+}
+
 /**
  * A correction is a round trip: a manager or payroll clerk reopens DRAFT, and the adjuster's normal submit returns the
  * group to the stage that asked for it. This keeps the state machine in `rules.ts` small while still recording the
@@ -650,7 +666,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
               label: row.label ?? null,
               rate: row.rate ?? null,
               days: row.days ?? null,
-              amount: row.amount,
+              amount: normalizeSectionCAmount(row),
               invoice_no: null,
               invoice_amount: null,
               adj_fees: null,

@@ -119,30 +119,65 @@ async function adjusterNames(prisma: PrismaClient, ids: bigint[]): Promise<Map<s
   return new Map(users.map((user) => [String(user.id), userLabel(user)]));
 }
 
-/** Casefile references for stored Section A lines. The line keeps only the id, so the reference stays current. */
-async function casefileReferences(prisma: PrismaClient, ids: bigint[]): Promise<Map<string, string>> {
+/** Casefile reference and the reference fields a migrated claim line may not have stored yet. */
+type CasefileHint = {
+  reference: string;
+  invoice_no: string | null;
+  invoice_amount: string | null;
+  adj_fees: string | null;
+  place_of_loss: string | null;
+  claim_type: string | null;
+  file_no: string;
+  vehicle_no: string | null;
+  insurer_name: string | null;
+};
+
+async function casefileHints(prisma: PrismaClient, ids: bigint[]): Promise<Map<string, CasefileHint>> {
   if (ids.length === 0) return new Map();
   const files = await prisma.casefile.findMany({
     where: { id: { in: ids } },
     select: {
       id: true,
       created_at: true,
+      invoice_no: true,
+      invoice_total: true,
+      invoice_fee_note: true,
+      place_of_loss: true,
+      vehicle_no: true,
       department: { select: { name: true } },
       file_classification: { select: { code: true } },
       branch: { select: { code: true } },
+      insurer: { select: { name: true } },
     },
   });
   return new Map(
-    files.map((file) => [
-      String(file.id),
-      buildReference({
-        id: file.id,
-        created_at: file.created_at,
-        departmentName: file.department?.name ?? null,
-        classificationCode: file.file_classification?.code ?? null,
-        branchCode: file.branch?.code ?? null,
-      }),
-    ]),
+    files.map((file) => {
+      const claimType = [file.department?.name, file.file_classification?.code].filter(Boolean).join('/') || null;
+      const adjFees =
+        file.invoice_fee_note && /^\d+(\.\d{1,2})?$/.test(file.invoice_fee_note.trim())
+          ? Number(file.invoice_fee_note).toFixed(2)
+          : null;
+      return [
+        String(file.id),
+        {
+          reference: buildReference({
+            id: file.id,
+            created_at: file.created_at,
+            departmentName: file.department?.name ?? null,
+            classificationCode: file.file_classification?.code ?? null,
+            branchCode: file.branch?.code ?? null,
+          }),
+          invoice_no: file.invoice_no,
+          invoice_amount: file.invoice_total === null ? null : file.invoice_total.toFixed(2),
+          adj_fees: adjFees,
+          place_of_loss: file.place_of_loss,
+          claim_type: claimType,
+          file_no: String(file.id),
+          vehicle_no: file.vehicle_no,
+          insurer_name: file.insurer?.name ?? null,
+        },
+      ];
+    }),
   );
 }
 
@@ -180,12 +215,13 @@ type StoredLine = {
   edit_reason: string | null;
 };
 
-function storedLine(line: StoredLine, references: Map<string, string>): ClaimLine {
+function storedLine(line: StoredLine, hints: Map<string, CasefileHint>): ClaimLine {
+  const hint = line.casefile_id === null ? null : (hints.get(String(line.casefile_id)) ?? null);
   return {
     id: Number(line.id),
     group_id: Number(line.group_id),
     casefile_id: line.casefile_id === null ? null : Number(line.casefile_id),
-    casefile_reference: line.casefile_id === null ? null : (references.get(String(line.casefile_id)) ?? null),
+    casefile_reference: hint?.reference ?? null,
     section: line.section as ClaimLine['section'],
     source: line.source as ClaimLine['source'],
     line_type: line.line_type,
@@ -193,14 +229,14 @@ function storedLine(line: StoredLine, references: Map<string, string>): ClaimLin
     rate: money(line.rate),
     days: line.days === null ? null : line.days.toFixed(2),
     amount: line.amount.toFixed(2),
-    invoice_no: line.invoice_no,
-    invoice_amount: money(line.invoice_amount),
-    adj_fees: money(line.adj_fees),
-    place_of_loss: line.place_of_loss,
-    claim_type: line.claim_type,
-    file_no: line.file_no,
-    vehicle_no: line.vehicle_no,
-    insurer_name: line.insurer_name,
+    invoice_no: line.invoice_no ?? hint?.invoice_no ?? null,
+    invoice_amount: money(line.invoice_amount) ?? hint?.invoice_amount ?? null,
+    adj_fees: money(line.adj_fees) ?? hint?.adj_fees ?? null,
+    place_of_loss: line.place_of_loss ?? hint?.place_of_loss ?? null,
+    claim_type: line.claim_type ?? hint?.claim_type ?? null,
+    file_no: line.file_no ?? hint?.file_no ?? null,
+    vehicle_no: line.vehicle_no ?? hint?.vehicle_no ?? null,
+    insurer_name: line.insurer_name ?? hint?.insurer_name ?? null,
     trav_mileage: line.trav_mileage.toFixed(2),
     additional: line.additional.toFixed(2),
     sd_stamps: line.sd_stamps.toFixed(2),
@@ -584,10 +620,10 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         },
       });
 
-      const references = await casefileReferences(prisma, [
+      const hints = await casefileHints(prisma, [
         ...new Set(stored.flatMap((line) => (line.casefile_id === null ? [] : [line.casefile_id]))),
       ]);
-      const storedLines = stored.map((line) => storedLine(line, references));
+      const storedLines = stored.map((line) => storedLine(line, hints));
       const activeLines = storedLines.filter((line) => line.moved_to_group_id === null);
       const linesA = activeLines.filter((line) => line.section === 'A');
       const linesB = activeLines.filter((line) => line.section === 'B');

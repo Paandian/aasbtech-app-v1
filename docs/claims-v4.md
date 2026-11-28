@@ -380,18 +380,25 @@ view; it never removes the month contract of the tab.
 
 Section C contains:
 
-- On-demand dynamic rows: description and amount (for example phone bills, internet, courier, stationery, toll).
-- Fixed report rows:
-  - Accommodation: rate (RM 80 or RM 100) × days.
+- **Permanent rows**, always present in the editor and the report:
+  - Accommodation: nightly rate × days = total (the overall amount is computed, not typed).
   - Handphone bill.
   - Monthly parking fees.
-  - Up to four “Please specify” rows, with a configurable option list (accommodation, car rental, cleaner services,
-    courier, flight ticket, internet, marketing, parking, stationery, toll, computer upkeep, office upkeep).
-  - Less travelling advance.
+  - Less travelling advance (entered positive, stored negative).
+- **Please specify** rows on demand. The row's drop-list is:
+  `Accommodation`, `Car rental`, `Cleaner services`, `Courier service`, `Flight ticket`, `Internet bill`,
+  `Marketing expense`, `Monthly parking fees`, `Stationeries`, `Toll`, `Up keep computer`, `Up keep office`, `Misc`.
+  Selecting an item keeps that row labelled and appends a fresh `PLEASE SPECIFY` row for the next item.
+- On-demand dynamic rows remain supported for migrated data and are shown under `PLEASE SPECIFY` when no category is
+  recorded.
 - Formula:
   `amount payable = Section A total + Section B total + accommodation + handphone + parking + specified − travelling advance`.
 - Section C documents and receipts are uploaded here.
 - Section C is editable by the adjuster before the lock and by the manager/payroll clerk afterwards.
+
+**Implementation (2026-11-29).** The editor always sends the four permanent rows, even when zero, and the API
+recomputes accommodation as `rate × days` and stores the travel advance negative. The report renders the permanent rows
+with their rate/day detail and the amount payable block. The full editor still uses `PUT /claims/:id/section-c/full`.
 
 ### 8.4 Totals
 
@@ -472,10 +479,14 @@ in the same stamp position and tone.
 
 ### 11.3 Body
 
-- **Section A — INITIAL CLAIMS**: 18 columns, one row per casefile, subtotal.
-- **Section B — FOLLOW UP / SHARED FILES**: the same 18 columns, “No follow up claims” when empty, grand total A+B.
-- **Section C — DYNAMIC CLAIMS**: dynamic description/amount rows, subtotal (A+B), accommodation, handphone, parking,
-  specified, less travel advance, amount payable.
+- **Section A — INITIAL CLAIMS**: the V3 18 columns — **NO., TYPE, FILE NO., VEHICLE NO., INSURER, INV NO., INV AMT,
+  ADJ FEES, PLACE OF LOSS, TRAVEL, ADD., SD & STAMPS, MEDICAL, POLICE, JPJ, MISC, TYPING, TOTAL** — one numbered row per
+  casefile, ordered by **INV NO.**, with a `SUB-TOTAL (Section A)` row and `TOTAL CLAIMS: N`.
+- **Section B — FOLLOW UP / SHARED FILES**: the same columns and numbering, “No follow up claims” when empty, its own
+  subtotal when present, and a `GRAND TOTAL (A + B)` row with per-column sums.
+- **Section C — DYNAMIC CLAIMS**: the permanent accommodation row (nightly rate × days), handphone bill, monthly parking
+  fees, each `PLEASE SPECIFY` item, less travel advance, then `SUB-TOTAL (A + B)`, the fixed component totals and
+  **AMOUNT PAYABLE**.
 - **APPROVED BY**: Level 1 Manager, Level 2 Payroll Clerk, Level 3 Payroll Manager, with names and dates filled from
   the approval events; blank if not reached.
 - Messages and payment proof are not included.
@@ -491,10 +502,10 @@ in the same stamp position and tone.
 
 **Implementation (2026-11-29).** `GET /claims/:id/report.pdf` builds the report with `pdfkit` in
 `apps/api/src/claims/report.ts` and returns the bytes with the V3 file name. The page is A4 landscape with the tenant
-name, adjuster/month/branch, status stamp, Section A/B tables (18 columns, repeated header), Section C dynamic rows and
-the payable block, and the three approval levels from claim events. Section A/B/C rows paginate with repeated headers;
-the payable block is kept together; every page carries a `Page X of Y` footer. `TRANSFERRED` has no report. Claims
-documents, messages and payment proof are not printed.
+name, adjuster/month/branch, status stamp, the V3 numbered columns and Section A/B rows ordered by invoice number,
+per-column subtotals, Section C permanent/please-specify rows and the payable block, and the three approval levels from
+claim events. Section A/B/C rows paginate with repeated headers; the payable block is kept together; every page carries a
+`Page X of Y` footer. `TRANSFERRED` has no report. Claims documents, messages and payment proof are not printed.
 
 ### 11.5 Reference layout
 

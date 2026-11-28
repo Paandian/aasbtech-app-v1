@@ -1,9 +1,12 @@
-# Claims module — assumptions register (P5-08)
+# Claims module - assumptions register (P5-08)
 
-**Purpose.** The current monthly-claims implementation is a V4 reconstruction of the V3 module. The V3 source and
-`aasbtech-v3/srs/03-functional-spec/11-claims-v3.md` are the evidence; there is no separate, current client
-specification in the repository. This register separates **confirmed from the codebase** from **inferred** and records
-what would change if the client requirement differs. Update it as the owner explains the real flow.
+> **Superseded for agreed behaviour.** `docs/claims-v4.md` is now the authoritative claims SRS. This register is kept
+> as the record of what was inferred before the owner's walkthrough and what changed; use the SRS for the target flow.
+
+**Purpose.** The first monthly-claims implementation was a V4 reconstruction of the V3 module. The V3 source and
+`aasbtech-v3/srs/03-functional-spec/11-claims-v3.md` were the evidence; there was no separate, current client
+specification in the repository at that point. This register separates **confirmed from the codebase** from **inferred**
+and records what would change if the client requirement differs.
 
 **Data integrity.** Every casefile, claim group, amount and name on the screens is migrated V3 data. No claim data was
 fabricated. The live lifecycle check created one scratch group with synthetic B/C rows, drove it to PAID, and deleted it;

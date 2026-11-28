@@ -45,6 +45,12 @@ Anything past `ae59511` is unreviewed for this codebase. Before adopting it:
 3. Re-check the generated documents (`01-data-dictionary.md`, `02-er-model.md`, `06-api-catalogue.md`) for a
    baseline drift diff.
 
+## V4 claims supplement
+
+The external SRS predates the owner's claims walkthrough. **`docs/claims-v4.md` is the authoritative monthly-claims
+specification for V4** and supersedes `aasbtech-v3/srs/03-functional-spec/11-claims-v3.md` wherever they differ. The
+V3 source and sample report/workbook are reference material only.
+
 ## Reading order
 
 `AGENTS.md` → `progress.md` → `task.md` → `00-overview.md` → `04-workflow-state-machine.md` → `05-rbac-matrix.md` →

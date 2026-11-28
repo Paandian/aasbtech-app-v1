@@ -248,7 +248,9 @@ leaving it open forever. Section A is re-synced on resubmission.
 
 A correction also creates a targeted message to the adjuster (`claim_message`) and queues a bell and email notification.
 Reviewers can send further messages from the group to the adjuster, optionally tied to a Section B or C line
-(`POST /claims/:id/messages`); the detail screen lists the thread and marks messages to the caller as read.
+(`POST /claims/:id/messages`); the detail screen lists the thread and marks messages to the caller as read. The global
+bell UI is the P5-10 slice: claims already writes its **BELL** row through `apps/api/src/notifications/queue.ts`, so the
+bell slice reads the same module instead of adding a second notification path.
 
 ### 5.4 PENDING and accumulation
 
@@ -266,6 +268,17 @@ Reviewers can send further messages from the group to the adjuster, optionally t
   Section B and C do not.
 - When the last A/B line is moved, the source PENDING group becomes **`TRANSFERRED`**. It stays in the audit trail but is
   hidden from the PENDING tab.
+
+**Implementation (2026-11-29).** `POST /claims/:id/transfer-lines` accepts selected line ids and the source
+`expected_version`. It resolves the adjuster's current active draft (or an explicit `target_group_id`), requires the
+target to be a DRAFT inside the edit window (or a correction), copies the Section A/B lines with
+`original_group_id`/`original_line_id`/`moved_from_group_id`, marks the source lines `moved_to_group_id`, and writes
+`CLAIM_LINES_MOVED` on the source plus `CLAIM_LINES_RECEIVED` on the target. When no A/B lines remain the source becomes
+`TRANSFERRED` and gets `CLAIM_TRANSFERRED`. The PENDING detail screen offers **Move to active claim** with a line picker;
+moved lines are excluded from the source totals and included in the target's Section A total and minimum.
+
+The active-target rule is the processing month: a PENDING claim can only move lines into the DRAFT whose
+`processing_month` is the current Kuala Lumpur month, and only before its day-6 lock (or during its correction window).
 
 REJECTED groups do not carry forward.
 
@@ -605,8 +618,8 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 
 **Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
 Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
-the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email
-and manual holds are live. Remaining: PENDING line transfer, claim documents, PDF report, bookkeeping and the ETL line
+the 1/6/9/13 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email,
+manual holds and PENDING line transfer are live. Remaining: claim documents, PDF report, bookkeeping and the ETL line
 backfill.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,

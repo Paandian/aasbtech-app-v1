@@ -362,12 +362,12 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       const draftIds = rows.filter((row) => DRAFT_STATUSES.includes(row.status)).map((row) => row.id);
       const frozenIds = rows.filter((row) => !DRAFT_STATUSES.includes(row.status)).map((row) => row.id);
 
-      const [frozen, manual] = await Promise.all([
+      const [frozen, manual, movedA] = await Promise.all([
         frozenIds.length === 0
           ? Promise.resolve([])
           : prisma.monthlyClaimLine.groupBy({
               by: ['group_id', 'section'],
-              where: { group_id: { in: frozenIds } },
+              where: { group_id: { in: frozenIds }, moved_to_group_id: null },
               _sum: { amount: true },
               _count: { _all: true },
             }),
@@ -375,7 +375,20 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           ? Promise.resolve([])
           : prisma.monthlyClaimLine.groupBy({
               by: ['group_id', 'section'],
-              where: { group_id: { in: draftIds }, section: { in: ['B', 'C'] } },
+              where: { group_id: { in: draftIds }, section: { in: ['B', 'C'] }, moved_to_group_id: null },
+              _sum: { amount: true },
+              _count: { _all: true },
+            }),
+        draftIds.length === 0
+          ? Promise.resolve([])
+          : prisma.monthlyClaimLine.groupBy({
+              by: ['group_id'],
+              where: {
+                group_id: { in: draftIds },
+                section: 'A',
+                moved_from_group_id: { not: null },
+                moved_to_group_id: null,
+              },
               _sum: { amount: true },
               _count: { _all: true },
             }),
@@ -427,6 +440,13 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       }
 
       const derivedByGroup = new Map(derived.map((row) => [String(row.id), row]));
+      const movedAByGroup = new Map<string, { amount: number; count: number }>();
+      for (const row of movedA) {
+        movedAByGroup.set(String(row.group_id), {
+          amount: Number(row._sum.amount ?? 0),
+          count: row._count._all,
+        });
+      }
       const minimumAmount = await loadMinimumAmount(prisma, auth.tenant_id);
       const counts = {
         ...toCounts(statusCounts),
@@ -445,9 +465,11 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         if (isDraft) {
           const live = derivedByGroup.get(String(row.id));
           const extras = manualByGroup.get(String(row.id));
-          sectionATotal = live ? Number(live.total).toFixed(2) : '0.00';
+          const moved = movedAByGroup.get(String(row.id));
+          // Section A is derived from the month's invoices plus any Section A lines moved in from PENDING.
+          sectionATotal = sumMoney(live ? Number(live.total).toFixed(2) : null, moved ? moved.amount.toFixed(2) : null);
           totalAmount = sumMoney(sectionATotal, extras?.b.toFixed(2) ?? null, extras?.c.toFixed(2) ?? null);
-          lineCount = Number(live?.line_count ?? 0n) + (extras?.count ?? 0);
+          lineCount = Number(live?.line_count ?? 0n) + (moved?.count ?? 0) + (extras?.count ?? 0);
         } else {
           const stored = frozenByGroup.get(String(row.id));
           sectionATotal = (stored?.a ?? 0).toFixed(2);
@@ -558,9 +580,10 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         ...new Set(stored.flatMap((line) => (line.casefile_id === null ? [] : [line.casefile_id]))),
       ]);
       const storedLines = stored.map((line) => storedLine(line, references));
-      const linesA = storedLines.filter((line) => line.section === 'A');
-      const linesB = storedLines.filter((line) => line.section === 'B');
-      const linesC = storedLines.filter((line) => line.section === 'C');
+      const activeLines = storedLines.filter((line) => line.moved_to_group_id === null);
+      const linesA = activeLines.filter((line) => line.section === 'A');
+      const linesB = activeLines.filter((line) => line.section === 'B');
+      const linesC = activeLines.filter((line) => line.section === 'C');
       const allLines = [...linesA, ...linesB, ...linesC];
       const lineById = new Map(storedLines.map((line) => [String(line.id), line]));
 

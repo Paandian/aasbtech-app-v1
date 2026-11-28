@@ -1,6 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
+import { runClaimCalendarForTenant } from './calendar.js';
 import { CLAIM_REVIEWER_PERMISSIONS, createClaimMessage } from './messages.js';
 import { resolveClaimTransition } from './rules.js';
 import { claimScopeWhere, hasClaimOverride } from './scope.js';
@@ -14,6 +15,8 @@ import type {
   ClaimCreateResult,
   ClaimHoldRelease,
   ClaimHoldRequest,
+  ClaimLineTransferRequest,
+  ClaimLineTransferResult,
   ClaimMessage,
   ClaimMessageCreate,
   ClaimNote,
@@ -86,6 +89,12 @@ export type ClaimCommandService = {
     input: ClaimHoldRelease,
     correlationId: string,
   ): Promise<ClaimRowVersionResult>;
+  transferLines(
+    auth: AuthContext,
+    id: bigint,
+    input: ClaimLineTransferRequest,
+    correlationId: string,
+  ): Promise<ClaimLineTransferResult>;
   recordReceipt(
     auth: AuthContext,
     id: bigint,
@@ -568,7 +577,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           });
         }
 
-        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'B' } });
+        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'B', moved_to_group_id: null } });
         if (data.length > 0) await tx.monthlyClaimLine.createMany({ data });
 
         const updated = await tx.monthlyClaimGroup.update({
@@ -795,7 +804,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           throw AppError.forbidden('Missing permission: claim.submit');
         }
 
-        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'B' } });
+        await tx.monthlyClaimLine.deleteMany({ where: { group_id: id, section: 'B', moved_to_group_id: null } });
         if (input.rows.length > 0) {
           await tx.monthlyClaimLine.createMany({
             data: input.rows.map((row) => ({
@@ -1078,6 +1087,207 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           },
         });
         return { id: Number(id), row_version: updated.row_version };
+      });
+    },
+
+    async transferLines(auth, id, input, correlationId) {
+      // The day-1 activation may not have run yet; catch up so the target DRAFT exists on the first action of the month.
+      await runClaimCalendarForTenant(prisma, auth.tenant_id);
+      return prisma.$transaction(async (tx) => {
+        const source = await visibleGroup(tx, auth, id);
+        if (source.status !== 'PENDING') {
+          throw AppError.businessRule('Only a PENDING claim can move lines into the active claim.');
+        }
+        if (source.adjuster_id !== auth.user_id && !hasClaimOverride(auth)) {
+          throw AppError.forbidden('Only the adjuster who owns the PENDING claim can move its lines.');
+        }
+        if (source.row_version !== input.expected_version) throw AppError.staleVersion();
+
+        const now = new Date();
+        const processingMonth = currentInvoiceMonth();
+        const target =
+          input.target_group_id === undefined
+            ? await tx.monthlyClaimGroup.findFirst({
+                where: {
+                  tenant_id: auth.tenant_id,
+                  adjuster_id: source.adjuster_id,
+                  status: 'DRAFT',
+                  processing_month: processingMonth,
+                },
+                orderBy: { month: 'desc' },
+                select: { id: true, status: true, stage_due_at: true, correction_open: true },
+              })
+            : await tx.monthlyClaimGroup.findFirst({
+                where: {
+                  id: BigInt(input.target_group_id),
+                  tenant_id: auth.tenant_id,
+                  adjuster_id: source.adjuster_id,
+                },
+                select: { id: true, status: true, stage_due_at: true, correction_open: true },
+              });
+        if (!target) {
+          throw AppError.businessRule('There is no active draft claim to move lines into.');
+        }
+        if (target.id === source.id) throw AppError.businessRule('A claim cannot move lines into itself.');
+        if (target.status !== 'DRAFT') {
+          throw AppError.businessRule('Lines can only move into the active draft claim.');
+        }
+        const editable =
+          target.correction_open || target.stage_due_at === null || target.stage_due_at.getTime() > now.getTime();
+        if (!editable) {
+          throw AppError.businessRule('The active claim is locked; lines can only move during the adjuster window.');
+        }
+
+        const lineIds = [...new Set(input.line_ids.map((lineId) => BigInt(lineId)))];
+        const lines = await tx.monthlyClaimLine.findMany({
+          where: { group_id: source.id, id: { in: lineIds } },
+          select: {
+            id: true,
+            casefile_id: true,
+            section: true,
+            source: true,
+            line_type: true,
+            label: true,
+            rate: true,
+            days: true,
+            amount: true,
+            invoice_no: true,
+            invoice_amount: true,
+            adj_fees: true,
+            place_of_loss: true,
+            claim_type: true,
+            file_no: true,
+            vehicle_no: true,
+            insurer_name: true,
+            trav_mileage: true,
+            additional: true,
+            sd_stamps: true,
+            medical_report: true,
+            police_doc: true,
+            jpj_doc: true,
+            misc: true,
+            typing: true,
+            original_group_id: true,
+            original_line_id: true,
+            moved_to_group_id: true,
+          },
+        });
+        const movable = lines.filter(
+          (line) => (line.section === 'A' || line.section === 'B') && line.moved_to_group_id === null,
+        );
+        if (movable.length !== lineIds.length) {
+          throw AppError.businessRule('Select only Section A or B lines still held by this PENDING claim.');
+        }
+
+        await tx.monthlyClaimLine.createMany({
+          data: movable.map((line) => ({
+            group_id: target.id,
+            casefile_id: line.casefile_id,
+            section: line.section,
+            source: line.source,
+            line_type: line.line_type,
+            label: line.label,
+            rate: line.rate,
+            days: line.days,
+            amount: line.amount,
+            invoice_no: line.invoice_no,
+            invoice_amount: line.invoice_amount,
+            adj_fees: line.adj_fees,
+            place_of_loss: line.place_of_loss,
+            claim_type: line.claim_type,
+            file_no: line.file_no,
+            vehicle_no: line.vehicle_no,
+            insurer_name: line.insurer_name,
+            trav_mileage: line.trav_mileage,
+            additional: line.additional,
+            sd_stamps: line.sd_stamps,
+            medical_report: line.medical_report,
+            police_doc: line.police_doc,
+            jpj_doc: line.jpj_doc,
+            misc: line.misc,
+            typing: line.typing,
+            original_group_id: line.original_group_id ?? source.id,
+            original_line_id: line.original_line_id ?? line.id,
+            moved_from_group_id: source.id,
+            moved_to_group_id: null,
+            edit_reason: 'Moved from a PENDING claim',
+            edited_by: auth.user_id,
+            edited_at: now,
+          })),
+        });
+        await tx.monthlyClaimLine.updateMany({
+          where: { id: { in: movable.map((line) => line.id) } },
+          data: { moved_to_group_id: target.id, edited_by: auth.user_id, edited_at: now },
+        });
+
+        const remaining = await tx.monthlyClaimLine.count({
+          where: { group_id: source.id, section: { in: ['A', 'B'] }, moved_to_group_id: null },
+        });
+        const sourceStatus: ClaimGroupStatus = remaining === 0 ? 'TRANSFERRED' : 'PENDING';
+        const sourceUpdate = await tx.monthlyClaimGroup.update({
+          where: { id: source.id },
+          data: { status: sourceStatus, row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+        const targetUpdate = await tx.monthlyClaimGroup.update({
+          where: { id: target.id },
+          data: { row_version: { increment: 1 } },
+          select: { row_version: true },
+        });
+
+        await tx.claimEvent.createMany({
+          data: [
+            {
+              tenant_id: auth.tenant_id,
+              group_id: source.id,
+              event_code: 'CLAIM_LINES_MOVED',
+              actor_user_id: auth.user_id,
+              source: 'API',
+              payload: {
+                target_group_id: Number(target.id),
+                line_ids: movable.map((line) => Number(line.id)),
+                count: movable.length,
+                remaining,
+              },
+              correlation_id: correlationId,
+            },
+            {
+              tenant_id: auth.tenant_id,
+              group_id: target.id,
+              event_code: 'CLAIM_LINES_RECEIVED',
+              actor_user_id: auth.user_id,
+              source: 'API',
+              payload: {
+                source_group_id: Number(source.id),
+                source_month: source.month,
+                count: movable.length,
+              },
+              correlation_id: correlationId,
+            },
+            ...(sourceStatus === 'TRANSFERRED'
+              ? [
+                  {
+                    tenant_id: auth.tenant_id,
+                    group_id: source.id,
+                    event_code: 'CLAIM_TRANSFERRED',
+                    actor_user_id: auth.user_id,
+                    source: 'API' as const,
+                    payload: { target_group_id: Number(target.id) },
+                    correlation_id: correlationId,
+                  },
+                ]
+              : []),
+          ],
+        });
+
+        return {
+          source_group_id: Number(source.id),
+          target_group_id: Number(target.id),
+          moved: movable.length,
+          source_status: sourceStatus,
+          source_row_version: sourceUpdate.row_version,
+          target_row_version: targetUpdate.row_version,
+        };
       });
     },
 

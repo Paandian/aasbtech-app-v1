@@ -30,6 +30,8 @@ describe('claim labels', () => {
     expect(claimEventLabel('CLAIM_MESSAGE_SENT')).toBe('Correction message sent');
     expect(claimEventLabel('CLAIM_HOLD_SET')).toBe('Claim placed on hold');
     expect(claimEventLabel('CLAIM_HOLD_RELEASED')).toBe('Claim hold released');
+    expect(claimEventLabel('CLAIM_LINES_MOVED')).toBe('Lines moved to the active claim');
+    expect(claimEventDetail({ count: 3, remaining: 1 })).toBe('3 lines · 1 remaining');
     expect(claimEventDetail({ rows: 2 })).toBe('2 rows');
   });
 });

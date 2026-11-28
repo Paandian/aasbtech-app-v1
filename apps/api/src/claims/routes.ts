@@ -3,6 +3,7 @@ import {
   ClaimCreateSchema,
   ClaimHoldReleaseSchema,
   ClaimHoldRequestSchema,
+  ClaimLineTransferRequestSchema,
   ClaimListQuerySchema,
   ClaimMessageCreateSchema,
   ClaimNoteCreateSchema,
@@ -147,6 +148,14 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService): R
 
     const input = ClaimMessageCreateSchema.parse(req.body);
     res.status(201).json({ data: await commands.addMessage(auth, parseId(req.params['id']), input, req.requestId) });
+  });
+
+  router.post('/:id/transfer-lines', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimLineTransferRequestSchema.parse(req.body);
+    res.json({ data: await commands.transferLines(auth, parseId(req.params['id']), input, req.requestId) });
   });
 
   router.post('/:id/hold', async (req, res) => {

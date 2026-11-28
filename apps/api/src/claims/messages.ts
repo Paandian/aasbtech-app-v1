@@ -1,3 +1,5 @@
+import { queueUserNotification } from '../notifications/queue.js';
+
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** A targeted correction message, queued for the in-app bell and (when the recipient has an email) the outbox. */
@@ -39,11 +41,6 @@ export async function createClaimMessage(tx: Prisma.TransactionClient, draft: Cl
     select: { id: true },
   });
 
-  const recipient = await tx.user.findUnique({
-    where: { id: draft.toUserId },
-    select: { email: true },
-  });
-
   const payload = {
     group_id: Number(draft.groupId),
     month: draft.groupMonth,
@@ -51,25 +48,12 @@ export async function createClaimMessage(tx: Prisma.TransactionClient, draft: Cl
     section: draft.section,
     body: draft.body.length > PREVIEW_LIMIT ? `${draft.body.slice(0, PREVIEW_LIMIT)}…` : draft.body,
   };
-  const rows: Prisma.NotificationCreateManyInput[] = [
-    {
-      tenant_id: draft.tenantId,
-      user_id: draft.toUserId,
-      channel: 'BELL',
-      template_code: CLAIM_MESSAGE_TEMPLATE,
-      payload,
-    },
-  ];
-  if (recipient?.email) {
-    rows.push({
-      tenant_id: draft.tenantId,
-      user_id: draft.toUserId,
-      channel: 'EMAIL',
-      template_code: CLAIM_MESSAGE_TEMPLATE,
-      payload,
-    });
-  }
+  await queueUserNotification(tx, {
+    tenantId: draft.tenantId,
+    userId: draft.toUserId,
+    templateCode: CLAIM_MESSAGE_TEMPLATE,
+    payload,
+  });
 
-  await tx.notification.createMany({ data: rows });
   return message.id;
 }

@@ -263,6 +263,25 @@ export const ClaimHoldReleaseSchema = z.strictObject({
 });
 export type ClaimHoldRelease = z.infer<typeof ClaimHoldReleaseSchema>;
 
+/** Move selected Section A/B lines from a PENDING group into this month's active draft. */
+export const ClaimLineTransferRequestSchema = z.strictObject({
+  line_ids: z.array(IdSchema).min(1).max(300),
+  /** Omit to use the adjuster's active draft for the current processing month. */
+  target_group_id: IdSchema.optional(),
+  expected_version: z.number().int().positive(),
+});
+export type ClaimLineTransferRequest = z.infer<typeof ClaimLineTransferRequestSchema>;
+
+export const ClaimLineTransferResultSchema = z.object({
+  source_group_id: IdSchema,
+  target_group_id: IdSchema,
+  moved: z.number().int().min(0),
+  source_status: ClaimGroupStatusSchema,
+  source_row_version: z.number().int().positive(),
+  target_row_version: z.number().int().positive(),
+});
+export type ClaimLineTransferResult = z.infer<typeof ClaimLineTransferResultSchema>;
+
 export const ClaimTransitionResultSchema = z.object({
   id: IdSchema,
   status: ClaimGroupStatusSchema,

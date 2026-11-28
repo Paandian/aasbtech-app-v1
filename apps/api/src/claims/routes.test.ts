@@ -81,6 +81,14 @@ function commands(): ClaimCommandService {
     addMessage: async () => ({ id: 1 }) as never,
     setHold: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     releaseHold: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
+    transferLines: async (_auth, id) => ({
+      source_group_id: Number(id),
+      target_group_id: 2,
+      moved: 1,
+      source_status: 'TRANSFERRED',
+      source_row_version: 2,
+      target_row_version: 2,
+    }),
     recordReceipt: async () => ({ id: 1 }) as never,
     cancelReceipt: async () => ({ id: 1 }) as never,
   };

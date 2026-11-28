@@ -13,6 +13,7 @@ import {
   recordClaimReceipt,
   releaseClaimHold,
   setClaimHold,
+  transferClaimLines,
   transitionClaim,
 } from '../api/claims';
 import AppDialog from '../components/AppDialog.vue';
@@ -85,6 +86,12 @@ const activeHold = computed(() => {
   return until && new Date(until).getTime() > Date.now() ? until : null;
 });
 const canMessage = computed(() => group.value !== undefined && group.value.adjuster_id !== auth.user?.id);
+const canTransfer = computed(() => {
+  const record = group.value;
+  return (
+    record !== undefined && record.status === 'PENDING' && (record.adjuster_id === auth.user?.id || canOverride.value)
+  );
+});
 const canEditSectionA = computed(() => {
   const record = group.value;
   if (!record) return false;
@@ -364,6 +371,52 @@ async function releaseHold(): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------------------------------------ PENDING transfer */
+
+const transferDialog = ref(false);
+const transferIds = ref<number[]>([]);
+const transferring = ref(false);
+const transferError = ref<string | null>(null);
+
+const transferableLines = computed(() => {
+  const record = group.value;
+  if (!record) return [];
+  return [...record.lines_a, ...record.lines_b].filter((line) => line.id !== null && line.moved_to_group_id === null);
+});
+
+function openTransfer(): void {
+  transferIds.value = transferableLines.value.flatMap((line) => (line.id === null ? [] : [line.id]));
+  transferError.value = null;
+  transferDialog.value = true;
+}
+
+async function submitTransfer(): Promise<void> {
+  const record = group.value;
+  if (!record) return;
+  if (transferIds.value.length === 0) {
+    transferError.value = 'Select at least one Section A or B line.';
+    return;
+  }
+
+  transferring.value = true;
+  transferError.value = null;
+  try {
+    const result = await transferClaimLines(record.id, {
+      line_ids: transferIds.value,
+      expected_version: record.row_version,
+    });
+    transferDialog.value = false;
+    await refreshAll();
+    const suffix = result.source_status === 'TRANSFERRED' ? ' The PENDING claim is now transferred.' : '';
+    toast.push(`${result.moved} line${result.moved === 1 ? '' : 's'} moved.${suffix}`, 'success');
+  } catch (caught) {
+    transferError.value =
+      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not move the lines.';
+  } finally {
+    transferring.value = false;
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------ receipts */
 
 const receiptDialog = ref(false);
@@ -517,6 +570,9 @@ async function submitCancelReceipt(): Promise<void> {
           @click="releaseHold"
         >
           {{ releasingHold ? 'Releasing…' : 'Release hold' }}
+        </button>
+        <button v-if="canTransfer" class="btn btn-primary" type="button" @click="openTransfer">
+          Move to active claim
         </button>
       </section>
 
@@ -956,6 +1012,43 @@ async function submitCancelReceipt(): Promise<void> {
         </button>
       </template>
     </AppDialog>
+    <AppDialog
+      v-if="transferDialog"
+      title="Move lines to the active claim"
+      subtitle="Section A and B lines move into this month's active draft. Section C stays with the PENDING claim."
+      @close="transferDialog = false"
+    >
+      <div class="dialog-fields">
+        <ul v-if="transferableLines.length > 0" class="transfer-list">
+          <li v-for="(line, index) in transferableLines" :key="line.id ?? index">
+            <label>
+              <input v-model="transferIds" type="checkbox" :value="line.id" />
+              <span>{{ line.section }} · {{ line.label ?? line.casefile_reference ?? `Line ${String(line.id)}` }}</span>
+              <span class="money">{{ formatMoney(line.amount) }}</span>
+            </label>
+          </li>
+        </ul>
+        <p v-else class="empty">There are no Section A or B lines left to move.</p>
+        <p class="quiet">
+          The PENDING claim becomes transferred when no Section A or B lines remain. Its audit trail and Section C stay.
+        </p>
+        <p v-if="transferError" class="error" role="alert">{{ transferError }}</p>
+      </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" :disabled="transferring" @click="transferDialog = false">
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="transferring || transferIds.length === 0"
+          @click="submitTransfer"
+        >
+          {{ transferring ? 'Moving…' : 'Move selected lines' }}
+        </button>
+      </template>
+    </AppDialog>
+
     <AppDialog v-if="holdDialog" title="Place a hold" tone="warning" @close="holdDialog = false">
       <div class="dialog-fields">
         <label class="field">
@@ -1317,6 +1410,29 @@ tbody tr:last-child td {
 .dialog-fields {
   display: grid;
   gap: 14px;
+}
+
+.transfer-list {
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.transfer-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.transfer-list .money {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .field {

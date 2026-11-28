@@ -108,6 +108,12 @@ export function claimEventLabel(code: string): string {
       return 'Claim placed on hold';
     case 'CLAIM_HOLD_RELEASED':
       return 'Claim hold released';
+    case 'CLAIM_LINES_MOVED':
+      return 'Lines moved to the active claim';
+    case 'CLAIM_LINES_RECEIVED':
+      return 'Lines received from a PENDING claim';
+    case 'CLAIM_TRANSFERRED':
+      return 'PENDING claim transferred';
     case 'CLAIM_NOTE_ADDED':
       return 'Note added';
     case 'CLAIM_RECEIPT_RECORDED':
@@ -124,7 +130,15 @@ export function claimEventLabel(code: string): string {
 
 export function claimEventDetail(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
-  const value = payload as { from?: unknown; to?: unknown; comment?: unknown; reason?: unknown; rows?: unknown };
+  const value = payload as {
+    from?: unknown;
+    to?: unknown;
+    comment?: unknown;
+    reason?: unknown;
+    rows?: unknown;
+    count?: unknown;
+    remaining?: unknown;
+  };
 
   if (typeof value.from === 'string' && typeof value.to === 'string') {
     const detail = `${claimStatusLabel(value.from as ClaimGroupStatus)} → ${claimStatusLabel(value.to as ClaimGroupStatus)}`;
@@ -134,5 +148,9 @@ export function claimEventDetail(payload: unknown): string | null {
   }
 
   if (typeof value.rows === 'number') return `${String(value.rows)} row${value.rows === 1 ? '' : 's'}`;
+  if (typeof value.count === 'number') {
+    const lines = `${String(value.count)} line${value.count === 1 ? '' : 's'}`;
+    return typeof value.remaining === 'number' ? `${lines} · ${String(value.remaining)} remaining` : lines;
+  }
   return null;
 }

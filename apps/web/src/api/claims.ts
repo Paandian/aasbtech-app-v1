@@ -10,6 +10,8 @@ import type {
   ClaimGroupSummary,
   ClaimHoldRelease,
   ClaimHoldRequest,
+  ClaimLineTransferRequest,
+  ClaimLineTransferResult,
   ClaimMessage,
   ClaimMessageCreate,
   ClaimNote,
@@ -138,6 +140,13 @@ export function addClaimMessage(id: number, input: ClaimMessageCreate): Promise<
   return apiFetch<{ data: ClaimMessage }>(`/claims/${String(id)}/messages`, { method: 'POST', body: input }).then(
     (body) => body.data,
   );
+}
+
+export function transferClaimLines(id: number, input: ClaimLineTransferRequest): Promise<ClaimLineTransferResult> {
+  return apiFetch<{ data: ClaimLineTransferResult }>(`/claims/${String(id)}/transfer-lines`, {
+    method: 'POST',
+    body: input,
+  }).then((body) => body.data);
 }
 
 export function setClaimHold(id: number, input: ClaimHoldRequest): Promise<ClaimRowVersionResult> {

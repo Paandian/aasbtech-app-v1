@@ -158,3 +158,26 @@ export function claimEventDetail(payload: unknown): string | null {
   }
   return null;
 }
+
+/** The sample orders Section A/B by invoice number; blank invoice numbers go last. */
+export function sortClaimLinesByInvoice<T extends { invoice_no: string | null }>(lines: readonly T[]): T[] {
+  return [...lines].sort((left, right) => {
+    const a = left.invoice_no?.trim() ?? '';
+    const b = right.invoice_no?.trim() ?? '';
+    if (a === '' && b !== '') return 1;
+    if (b === '' && a !== '') return -1;
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  });
+}
+
+/** The V3 TYPE column: the stored type, otherwise the department/classification from the casefile reference. */
+export function claimLineType(line: {
+  claim_type: string | null;
+  casefile_reference: string | null;
+  label: string | null;
+}): string {
+  if (line.claim_type) return line.claim_type;
+  const parts = (line.casefile_reference ?? '').split('/').filter(Boolean);
+  if (parts.length >= 3) return `${parts[1] ?? ''}/${parts[2] ?? ''}`;
+  return line.label ?? '—';
+}

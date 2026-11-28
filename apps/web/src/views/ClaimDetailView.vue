@@ -25,6 +25,7 @@ import AppShell from '../components/AppShell.vue';
 import ClaimSectionAEditor from '../components/ClaimSectionAEditor.vue';
 import ClaimSectionBEditor from '../components/ClaimSectionBEditor.vue';
 import ClaimSectionCEditor from '../components/ClaimSectionCEditor.vue';
+import ClaimLinesTable from '../components/ClaimLinesTable.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimEventDetail, claimEventLabel, claimMonthLabel, claimStatusLabel } from '../lib/claims';
 import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
@@ -786,35 +787,7 @@ async function submitCancelReceipt(): Promise<void> {
           </div>
         </header>
         <p v-if="group.lines_a.length === 0" class="empty">No invoiced casefiles for this adjuster and month.</p>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Casefile</th>
-                <th scope="col">Invoice</th>
-                <th scope="col">Place of loss</th>
-                <th scope="col" class="num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="line in group.lines_a" :key="line.id ?? `a-${line.casefile_id}`">
-                <td>
-                  <RouterLink
-                    v-if="line.casefile_id"
-                    class="ref-link"
-                    :to="{ name: 'casefile', params: { id: String(line.casefile_id) } }"
-                  >
-                    {{ line.casefile_reference ?? `#${line.casefile_id}` }}
-                  </RouterLink>
-                  <span v-else>{{ line.casefile_reference ?? '—' }}</span>
-                </td>
-                <td>{{ line.invoice_no ?? '—' }}</td>
-                <td>{{ line.place_of_loss ?? '—' }}</td>
-                <td class="num money">{{ formatMoney(line.amount) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ClaimLinesTable v-else :lines="group.lines_a" label="SUB-TOTAL (Section A)" />
       </section>
 
       <section class="card" aria-labelledby="section-b-title">
@@ -831,44 +804,7 @@ async function submitCancelReceipt(): Promise<void> {
           </div>
         </header>
         <p v-if="group.lines_b.length === 0" class="empty">No follow-up rows.</p>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Reference</th>
-                <th scope="col">Type</th>
-                <th scope="col">Vehicle</th>
-                <th scope="col">Insurer</th>
-                <th scope="col">Invoice</th>
-                <th scope="col">Place of loss</th>
-                <th scope="col" class="num">Claim</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="line in group.lines_b" :key="line.id ?? `b-${line.label}`">
-                <td>
-                  <RouterLink
-                    v-if="line.casefile_id"
-                    class="ref-link"
-                    :to="{ name: 'casefile', params: { id: String(line.casefile_id) } }"
-                  >
-                    {{ line.casefile_reference ?? `#${line.casefile_id}` }}
-                  </RouterLink>
-                  <span v-else>{{ line.label ?? '—' }}</span>
-                </td>
-                <td>{{ line.claim_type ?? line.line_type ?? '—' }}</td>
-                <td>{{ (line.vehicle_no ?? '—').toUpperCase() }}</td>
-                <td>{{ line.insurer_name ?? '—' }}</td>
-                <td>
-                  {{ line.invoice_no ?? '—' }}
-                  <span v-if="line.invoice_amount" class="quiet"> · {{ formatMoney(line.invoice_amount) }}</span>
-                </td>
-                <td>{{ line.place_of_loss ?? '—' }}</td>
-                <td class="num money">{{ formatMoney(line.amount) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ClaimLinesTable v-else :lines="group.lines_b" label="SUB-TOTAL (Section B)" />
       </section>
 
       <section class="card" aria-labelledby="section-c-title">

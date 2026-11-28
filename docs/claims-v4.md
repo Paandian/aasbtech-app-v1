@@ -613,7 +613,8 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 ### 15.2 Screens
 
 - **Claims dashboard** with **Active claims** and **Current month** tabs, minimum progress, status cards, filters.
-- **Claim detail** with stage-aware action bar, Section A/B/C, totals, documents, messages, activity.
+- **Claim detail** with stage-aware action bar, Section A/B/C, totals, documents, messages, activity. Section A/B tables use
+  the same 18 V3 columns and invoice-number order as the report, with a subtotal row.
 - **PENDING group** with line selection and “Move to active claim”.
 - **Bookkeeping** register.
 - **Admin claim settings** for the minimum and scheduler.

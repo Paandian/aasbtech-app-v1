@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatAmount,
   formatBusinessDate,
   formatBytes,
   formatMoment,
@@ -31,6 +32,14 @@ describe('formatMoney', () => {
 
   it('renders missing money as an em dash', () => {
     expect(formatMoney(null)).toBe('—');
+  });
+});
+
+describe('formatAmount', () => {
+  it('groups the decimal without the currency prefix', () => {
+    expect(formatAmount('1234.50')).toBe('1,234.50');
+    expect(formatAmount('0.00')).toBe('0.00');
+    expect(formatAmount(null)).toBe('—');
   });
 });
 

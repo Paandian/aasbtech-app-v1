@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { claimLineType, sortClaimLinesByInvoice } from '../lib/claims';
-import { formatMoney } from '../lib/format';
+import { formatAmount } from '../lib/format';
 
 import type { ClaimGroupDetail } from '@aasb/contracts';
 
@@ -51,13 +51,33 @@ function fileNo(line: ClaimGroupDetail['lines_a'][number]): string {
 }
 
 function money(value: string | null): string {
-  return value === null ? '—' : formatMoney(value);
+  return formatAmount(value);
 }
 </script>
 
 <template>
   <div class="claim-lines-wrap">
     <table class="claim-lines">
+      <colgroup>
+        <col style="width: 3.5%" />
+        <col style="width: 7%" />
+        <col style="width: 5%" />
+        <col style="width: 7%" />
+        <col style="width: 10.5%" />
+        <col style="width: 7%" />
+        <col style="width: 6.5%" />
+        <col style="width: 6.5%" />
+        <col style="width: 7.5%" />
+        <col style="width: 4.5%" />
+        <col style="width: 4%" />
+        <col style="width: 4.5%" />
+        <col style="width: 4.5%" />
+        <col style="width: 4%" />
+        <col style="width: 3.5%" />
+        <col style="width: 4%" />
+        <col style="width: 4%" />
+        <col style="width: 6.5%" />
+      </colgroup>
       <thead>
         <tr>
           <th scope="col">No.</th>
@@ -101,32 +121,32 @@ function money(value: string | null): string {
           <td class="num money">{{ money(line.invoice_amount) }}</td>
           <td class="num money">{{ money(line.adj_fees) }}</td>
           <td>{{ line.place_of_loss ?? '—' }}</td>
-          <td class="num money">{{ formatMoney(line.trav_mileage) }}</td>
-          <td class="num money">{{ formatMoney(line.additional) }}</td>
-          <td class="num money">{{ formatMoney(line.sd_stamps) }}</td>
-          <td class="num money">{{ formatMoney(line.medical_report) }}</td>
-          <td class="num money">{{ formatMoney(line.police_doc) }}</td>
-          <td class="num money">{{ formatMoney(line.jpj_doc) }}</td>
-          <td class="num money">{{ formatMoney(line.misc) }}</td>
-          <td class="num money">{{ formatMoney(line.typing) }}</td>
-          <td class="num money">{{ formatMoney(line.amount) }}</td>
+          <td class="num money">{{ formatAmount(line.trav_mileage) }}</td>
+          <td class="num money">{{ formatAmount(line.additional) }}</td>
+          <td class="num money">{{ formatAmount(line.sd_stamps) }}</td>
+          <td class="num money">{{ formatAmount(line.medical_report) }}</td>
+          <td class="num money">{{ formatAmount(line.police_doc) }}</td>
+          <td class="num money">{{ formatAmount(line.jpj_doc) }}</td>
+          <td class="num money">{{ formatAmount(line.misc) }}</td>
+          <td class="num money">{{ formatAmount(line.typing) }}</td>
+          <td class="num money">{{ formatAmount(line.amount) }}</td>
         </tr>
       </tbody>
       <tfoot>
         <tr class="subtotal-row">
           <td colspan="6" class="num">{{ label }}</td>
-          <td class="num money">{{ formatMoney(totals.invoiceAmount) }}</td>
-          <td class="num money">{{ formatMoney(totals.adjFees) }}</td>
+          <td class="num money">{{ formatAmount(totals.invoiceAmount) }}</td>
+          <td class="num money">{{ formatAmount(totals.adjFees) }}</td>
           <td></td>
-          <td class="num money">{{ formatMoney(totals.travel) }}</td>
-          <td class="num money">{{ formatMoney(totals.additional) }}</td>
-          <td class="num money">{{ formatMoney(totals.sdStamps) }}</td>
-          <td class="num money">{{ formatMoney(totals.medical) }}</td>
-          <td class="num money">{{ formatMoney(totals.police) }}</td>
-          <td class="num money">{{ formatMoney(totals.jpj) }}</td>
-          <td class="num money">{{ formatMoney(totals.misc) }}</td>
-          <td class="num money">{{ formatMoney(totals.typing) }}</td>
-          <td class="num money">{{ formatMoney(totals.amount) }}</td>
+          <td class="num money">{{ formatAmount(totals.travel) }}</td>
+          <td class="num money">{{ formatAmount(totals.additional) }}</td>
+          <td class="num money">{{ formatAmount(totals.sdStamps) }}</td>
+          <td class="num money">{{ formatAmount(totals.medical) }}</td>
+          <td class="num money">{{ formatAmount(totals.police) }}</td>
+          <td class="num money">{{ formatAmount(totals.jpj) }}</td>
+          <td class="num money">{{ formatAmount(totals.misc) }}</td>
+          <td class="num money">{{ formatAmount(totals.typing) }}</td>
+          <td class="num money">{{ formatAmount(totals.amount) }}</td>
         </tr>
       </tfoot>
     </table>
@@ -135,31 +155,34 @@ function money(value: string | null): string {
 
 <style scoped>
 .claim-lines-wrap {
-  overflow-x: auto;
+  overflow: hidden;
   border-top: 1px solid var(--color-hairline);
 }
 
 .claim-lines {
   width: 100%;
-  min-width: 1320px;
+  min-width: 0;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .claim-lines th,
 .claim-lines td {
-  padding: 7px 6px;
+  padding: 6px 4px;
   border-bottom: 1px solid var(--color-hairline);
+  overflow: hidden;
   text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .claim-lines th {
   background: var(--color-mist-panel);
   color: var(--color-ash-gray);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: var(--weight-medium);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 

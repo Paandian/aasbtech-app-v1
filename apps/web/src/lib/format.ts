@@ -103,6 +103,14 @@ export function formatMoney(value: string | null): string {
   return `RM ${amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** Grouped amount without the currency prefix, for tables whose column heading already carries it. */
+export function formatAmount(value: string | null): string {
+  if (value === null) return '—';
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return value;
+  return amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function formatQuantity(value: number): string {
   return value.toLocaleString('en-MY');
 }

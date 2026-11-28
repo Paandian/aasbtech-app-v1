@@ -12,7 +12,11 @@ import type {
   ClaimNoteCreate,
   ClaimReceipt,
   ClaimRowVersionResult,
+  ClaimCasefileLookup,
+  ClaimSectionAUpdate,
+  ClaimSectionBFullRow,
   ClaimSectionBRow,
+  ClaimSectionCFullRow,
   ClaimSectionCRow,
   ClaimTransitionOption,
   ClaimTransitionRequest,
@@ -80,11 +84,37 @@ export function transitionClaim(id: number, input: ClaimTransitionRequest): Prom
   }).then((body) => body.data);
 }
 
-export function replaceClaimSectionB(id: number, rows: ClaimSectionBRow[]): Promise<ClaimRowVersionResult> {
+export async function replaceClaimSectionB(id: number, rows: ClaimSectionBRow[]): Promise<ClaimRowVersionResult> {
   return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-b`, {
     method: 'PUT',
     body: { rows },
   }).then((body) => body.data);
+}
+
+export function replaceClaimSectionA(id: number, input: ClaimSectionAUpdate): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-a`, {
+    method: 'PUT',
+    body: input,
+  }).then((body) => body.data);
+}
+
+export function replaceClaimSectionBFull(id: number, rows: ClaimSectionBFullRow[]): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-b/full`, {
+    method: 'PUT',
+    body: { rows },
+  }).then((body) => body.data);
+}
+
+export function replaceClaimSectionCFull(id: number, rows: ClaimSectionCFullRow[]): Promise<ClaimRowVersionResult> {
+  return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-c/full`, {
+    method: 'PUT',
+    body: { rows },
+  }).then((body) => body.data);
+}
+
+export async function lookupClaimCasefile(casefileId: number): Promise<ClaimCasefileLookup> {
+  const body = await apiFetch<{ data: ClaimCasefileLookup }>(`/claims/casefile/${String(casefileId)}`);
+  return body.data;
 }
 
 export function replaceClaimSectionC(id: number, rows: ClaimSectionCRow[]): Promise<ClaimRowVersionResult> {

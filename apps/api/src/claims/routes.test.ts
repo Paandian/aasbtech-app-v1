@@ -39,6 +39,23 @@ function store(): ClaimStore {
   return {
     list: async () => ({ data: [], meta: { page: 1, page_size: 20, total: 0 }, counts: emptyCounts }),
     get: async (_auth, id) => (id === 1n ? ({ id: 1 } as never) : null),
+    lookupCasefile: async (_auth, id) =>
+      id === 192938n
+        ? ({
+            casefile_id: 192938,
+            casefile_reference: 'AA/TPBI/MISC/192938/26/KL',
+            claim_type: 'TPBI/MISC',
+            file_no: '192938',
+            vehicle_no: 'TEST 1',
+            insurer_name: 'Test Insurer',
+            invoice_no: 'INV-1',
+            invoice_amount: '500.00',
+            adj_fees: '300.00',
+            place_of_loss: 'Kuala Lumpur',
+            existing_group_id: null,
+            existing_month: null,
+          } as never)
+        : null,
     transitions: async () => [],
     adjusters: async () => [{ id: 5, name: 'Adjuster' }],
   };
@@ -100,6 +117,15 @@ describe('GET /claims', () => {
     const response = await request(appWith()).get('/claims/adjusters');
     expect(response.status).toBe(200);
     expect(response.body.data).toEqual([{ id: 5, name: 'Adjuster' }]);
+  });
+
+  it('looks up a casefile for Section B', async () => {
+    const response = await request(appWith()).get('/claims/casefile/192938');
+    expect(response.status).toBe(200);
+    expect(response.body.data.casefile_reference).toContain('192938');
+
+    const missing = await request(appWith()).get('/claims/casefile/999');
+    expect(missing.status).toBe(404);
   });
 });
 

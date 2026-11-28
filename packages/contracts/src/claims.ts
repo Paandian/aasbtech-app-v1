@@ -351,7 +351,8 @@ export const ClaimSectionCFullRowSchema = z.strictObject({
     .string()
     .regex(/^\d{1,6}(\.\d{1,2})?$/, 'days must have at most 2 decimals')
     .optional(),
-  amount: ClaimInputMoneySchema,
+  /** Negative for the travel-advance deduction. */
+  amount: ClaimMoneySchema,
 });
 export type ClaimSectionCFullRow = z.infer<typeof ClaimSectionCFullRowSchema>;
 
@@ -359,6 +360,23 @@ export const ClaimSectionCFullUpdateSchema = z.strictObject({
   rows: z.array(ClaimSectionCFullRowSchema).max(50),
 });
 export type ClaimSectionCFullUpdate = z.infer<typeof ClaimSectionCFullUpdateSchema>;
+
+/** Section B lookup: the casefile's report fields plus any existing claim that already uses it. */
+export const ClaimCasefileLookupSchema = z.object({
+  casefile_id: IdSchema,
+  casefile_reference: z.string(),
+  claim_type: z.string().nullable(),
+  file_no: z.string().nullable(),
+  vehicle_no: z.string().nullable(),
+  insurer_name: z.string().nullable(),
+  invoice_no: z.string().nullable(),
+  invoice_amount: ClaimMoneySchema.nullable(),
+  adj_fees: ClaimMoneySchema.nullable(),
+  place_of_loss: z.string().nullable(),
+  existing_group_id: IdSchema.nullable(),
+  existing_month: ClaimMonthSchema.nullable(),
+});
+export type ClaimCasefileLookup = z.infer<typeof ClaimCasefileLookupSchema>;
 
 export const RecordReceiptRequestSchema = z.strictObject({
   receipt_no: z.string().trim().min(1).max(60),

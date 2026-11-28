@@ -10,19 +10,20 @@ import {
   claimTransitions,
   getClaim,
   recordClaimReceipt,
-  replaceClaimSectionB,
-  replaceClaimSectionC,
   transitionClaim,
 } from '../api/claims';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
+import ClaimSectionAEditor from '../components/ClaimSectionAEditor.vue';
+import ClaimSectionBEditor from '../components/ClaimSectionBEditor.vue';
+import ClaimSectionCEditor from '../components/ClaimSectionCEditor.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimEventDetail, claimEventLabel, claimMonthLabel } from '../lib/claims';
 import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 
-import type { ClaimLine, ClaimTransitionOption } from '@aasb/contracts';
+import type { ClaimTransitionOption } from '@aasb/contracts';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -58,11 +59,33 @@ const errorMessage = computed(() => {
 
 const canOverride = computed(() => auth.hasPermission('claim.admin.override'));
 const canPay = computed(() => auth.hasPermission('claim.pay'));
-const canEditSections = computed(() => {
+const canEditSectionA = computed(() => {
   const record = group.value;
   if (!record) return false;
   if (record.status !== 'DRAFT' && record.status !== 'PRE-DRAFT') return false;
   return record.adjuster_id === auth.user?.id || canOverride.value;
+});
+
+const canEditSections = computed(() => {
+  const record = group.value;
+  if (!record) return false;
+  if (canOverride.value) return true;
+  if (record.adjuster_id === auth.user?.id && (record.status === 'DRAFT' || record.status === 'PRE-DRAFT')) {
+    return true;
+  }
+  if (
+    auth.hasPermission('claim.review.manager') &&
+    (record.status === 'MANAGER_REVIEW' || record.status === 'MANAGER_APPROVED')
+  ) {
+    return true;
+  }
+  if (
+    auth.hasPermission('claim.review.payroll_clerk') &&
+    (record.status === 'PAYROLL_CLERK_REVIEW' || record.status === 'PAYROLL_CLERK_APPROVED')
+  ) {
+    return true;
+  }
+  return false;
 });
 
 const total = computed(() => {
@@ -175,149 +198,11 @@ function transitionClass(tone: ClaimTransitionOption['tone']): string {
 
 /* ------------------------------------------------------------------------------------------------ sections */
 
-type SectionBRow = {
-  line_type: string;
-  label: string;
-  invoice_no: string;
-  invoice_amount: string;
-  adj_fees: string;
-  place_of_loss: string;
-  amount: string;
-};
+const sectionEditor = ref<'A' | 'B' | 'C' | null>(null);
 
-type SectionCRow = {
-  line_type: string;
-  label: string;
-  rate: string;
-  days: string;
-  amount: string;
-};
-
-const sectionEditor = ref<'B' | 'C' | null>(null);
-const sectionB = ref<SectionBRow[]>([]);
-const sectionC = ref<SectionCRow[]>([]);
-const savingSection = ref(false);
-const sectionError = ref<string | null>(null);
-
-function blankB(): SectionBRow {
-  return { line_type: '', label: '', invoice_no: '', invoice_amount: '', adj_fees: '', place_of_loss: '', amount: '' };
-}
-
-function blankC(): SectionCRow {
-  return { line_type: '', label: '', rate: '', days: '', amount: '' };
-}
-
-function lineToB(line: ClaimLine): SectionBRow {
-  return {
-    line_type: line.line_type ?? '',
-    label: line.label ?? '',
-    invoice_no: line.invoice_no ?? '',
-    invoice_amount: line.invoice_amount ?? '',
-    adj_fees: line.adj_fees ?? '',
-    place_of_loss: line.place_of_loss ?? '',
-    amount: line.amount,
-  };
-}
-
-function lineToC(line: ClaimLine): SectionCRow {
-  return {
-    line_type: line.line_type ?? '',
-    label: line.label ?? '',
-    rate: line.rate ?? '',
-    days: line.days ?? '',
-    amount: line.amount,
-  };
-}
-
-function openSection(section: 'B' | 'C'): void {
-  const record = group.value;
-  if (!record) return;
-  sectionError.value = null;
-  if (section === 'B') sectionB.value = record.lines_b.map(lineToB);
-  else sectionC.value = record.lines_c.map(lineToC);
-  sectionEditor.value = section;
-}
-
-function addSectionRow(): void {
-  if (sectionEditor.value === 'B') sectionB.value.push(blankB());
-  else if (sectionEditor.value === 'C') sectionC.value.push(blankC());
-}
-
-function removeSectionRow(index: number): void {
-  if (sectionEditor.value === 'B') sectionB.value.splice(index, 1);
-  else if (sectionEditor.value === 'C') sectionC.value.splice(index, 1);
-}
-
-const amountPattern = /^\d{1,12}(\.\d{1,2})?$/;
-const optionalAmountPattern = /^(\d{1,12}(\.\d{1,2})?)?$/;
-
-async function saveSection(): Promise<void> {
-  const record = group.value;
-  if (!record || !sectionEditor.value) return;
-  const section = sectionEditor.value;
-
-  if (section === 'B') {
-    const row = sectionB.value.find(
-      (entry) =>
-        !entry.label.trim() ||
-        !amountPattern.test(entry.amount.trim()) ||
-        !optionalAmountPattern.test(entry.invoice_amount.trim()) ||
-        !optionalAmountPattern.test(entry.adj_fees.trim()),
-    );
-    if (row) {
-      sectionError.value = 'Every Section B row needs a label and a valid claim amount; invoice and fees are optional.';
-      return;
-    }
-  } else {
-    const row = sectionC.value.find(
-      (entry) =>
-        !amountPattern.test(entry.amount.trim()) ||
-        !optionalAmountPattern.test(entry.rate.trim()) ||
-        !optionalAmountPattern.test(entry.days.trim()),
-    );
-    if (row) {
-      sectionError.value = 'Every Section C row needs a valid amount; rate and days are optional.';
-      return;
-    }
-  }
-
-  savingSection.value = true;
-  sectionError.value = null;
-  try {
-    if (section === 'B') {
-      await replaceClaimSectionB(
-        record.id,
-        sectionB.value.map((entry) => ({
-          label: entry.label.trim(),
-          amount: entry.amount.trim(),
-          ...(entry.line_type.trim() ? { line_type: entry.line_type.trim() } : {}),
-          ...(entry.invoice_no.trim() ? { invoice_no: entry.invoice_no.trim() } : {}),
-          ...(entry.invoice_amount.trim() ? { invoice_amount: entry.invoice_amount.trim() } : {}),
-          ...(entry.adj_fees.trim() ? { adj_fees: entry.adj_fees.trim() } : {}),
-          ...(entry.place_of_loss.trim() ? { place_of_loss: entry.place_of_loss.trim() } : {}),
-        })),
-      );
-    } else {
-      await replaceClaimSectionC(
-        record.id,
-        sectionC.value.map((entry) => ({
-          amount: entry.amount.trim(),
-          ...(entry.line_type.trim() ? { line_type: entry.line_type.trim() } : {}),
-          ...(entry.label.trim() ? { label: entry.label.trim() } : {}),
-          ...(entry.rate.trim() ? { rate: entry.rate.trim() } : {}),
-          ...(entry.days.trim() ? { days: entry.days.trim() } : {}),
-        })),
-      );
-    }
-    sectionEditor.value = null;
-    await refreshAll();
-    toast.push(`Section ${section} saved.`, 'success');
-  } catch (caught) {
-    sectionError.value =
-      caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not save the section.';
-  } finally {
-    savingSection.value = false;
-  }
+async function onSectionSaved(section: 'A' | 'B' | 'C'): Promise<void> {
+  await refreshAll();
+  toast.push(`Section ${section} saved.`, 'success');
 }
 
 /* ------------------------------------------------------------------------------------------------ notes */
@@ -368,6 +253,7 @@ function openReceipt(): void {
 async function submitReceipt(): Promise<void> {
   const record = group.value;
   if (!record) return;
+  const amountPattern = /^\d{1,12}(\.\d{1,2})?$/;
   if (!receiptNo.value.trim()) {
     receiptError.value = 'Enter the receipt number.';
     return;
@@ -531,7 +417,12 @@ async function submitCancelReceipt(): Promise<void> {
               }}
             </p>
           </div>
-          <span class="card-meta">{{ formatQuantity(group.lines_a.length) }} lines</span>
+          <div class="card-tools">
+            <span class="card-meta">{{ formatQuantity(group.lines_a.length) }} lines</span>
+            <button v-if="canEditSectionA" class="btn btn-secondary btn-sm" type="button" @click="sectionEditor = 'A'">
+              Edit amounts
+            </button>
+          </div>
         </header>
         <p v-if="group.lines_a.length === 0" class="empty">No invoiced casefiles for this adjuster and month.</p>
         <div v-else class="table-wrap">
@@ -573,7 +464,7 @@ async function submitCancelReceipt(): Promise<void> {
           </div>
           <div class="card-tools">
             <span class="card-meta">{{ formatQuantity(group.lines_b.length) }} lines</span>
-            <button v-if="canEditSections" class="btn btn-secondary btn-sm" type="button" @click="openSection('B')">
+            <button v-if="canEditSections" class="btn btn-secondary btn-sm" type="button" @click="sectionEditor = 'B'">
               Edit
             </button>
           </div>
@@ -583,21 +474,35 @@ async function submitCancelReceipt(): Promise<void> {
           <table>
             <thead>
               <tr>
-                <th scope="col">Label</th>
+                <th scope="col">Reference</th>
                 <th scope="col">Type</th>
+                <th scope="col">Vehicle</th>
+                <th scope="col">Insurer</th>
                 <th scope="col">Invoice</th>
                 <th scope="col">Place of loss</th>
-                <th scope="col" class="num">Invoice amount</th>
                 <th scope="col" class="num">Claim</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="line in group.lines_b" :key="line.id ?? `b-${line.label}`">
-                <td>{{ line.label ?? '—' }}</td>
-                <td>{{ line.line_type ?? '—' }}</td>
-                <td>{{ line.invoice_no ?? '—' }}</td>
+                <td>
+                  <RouterLink
+                    v-if="line.casefile_id"
+                    class="ref-link"
+                    :to="{ name: 'casefile', params: { id: String(line.casefile_id) } }"
+                  >
+                    {{ line.casefile_reference ?? `#${line.casefile_id}` }}
+                  </RouterLink>
+                  <span v-else>{{ line.label ?? '—' }}</span>
+                </td>
+                <td>{{ line.claim_type ?? line.line_type ?? '—' }}</td>
+                <td>{{ line.vehicle_no ?? '—' }}</td>
+                <td>{{ line.insurer_name ?? '—' }}</td>
+                <td>
+                  {{ line.invoice_no ?? '—' }}
+                  <span v-if="line.invoice_amount" class="quiet"> · {{ formatMoney(line.invoice_amount) }}</span>
+                </td>
                 <td>{{ line.place_of_loss ?? '—' }}</td>
-                <td class="num money">{{ line.invoice_amount ? formatMoney(line.invoice_amount) : '—' }}</td>
                 <td class="num money">{{ formatMoney(line.amount) }}</td>
               </tr>
             </tbody>
@@ -613,7 +518,7 @@ async function submitCancelReceipt(): Promise<void> {
           </div>
           <div class="card-tools">
             <span class="card-meta">{{ formatQuantity(group.lines_c.length) }} lines</span>
-            <button v-if="canEditSections" class="btn btn-secondary btn-sm" type="button" @click="openSection('C')">
+            <button v-if="canEditSections" class="btn btn-secondary btn-sm" type="button" @click="sectionEditor = 'C'">
               Edit
             </button>
           </div>
@@ -751,6 +656,24 @@ async function submitCancelReceipt(): Promise<void> {
           <p v-else class="empty">No activity recorded.</p>
         </section>
       </div>
+      <ClaimSectionAEditor
+        v-if="sectionEditor === 'A'"
+        :group="group"
+        @close="sectionEditor = null"
+        @saved="onSectionSaved('A')"
+      />
+      <ClaimSectionBEditor
+        v-if="sectionEditor === 'B'"
+        :group="group"
+        @close="sectionEditor = null"
+        @saved="onSectionSaved('B')"
+      />
+      <ClaimSectionCEditor
+        v-if="sectionEditor === 'C'"
+        :group="group"
+        @close="sectionEditor = null"
+        @saved="onSectionSaved('C')"
+      />
     </template>
 
     <AppDialog
@@ -782,86 +705,6 @@ async function submitCancelReceipt(): Promise<void> {
         </button>
         <button class="btn btn-primary" type="button" :disabled="applying" @click="submitTransition">
           {{ applying ? 'Saving…' : transitionDraft.option.label }}
-        </button>
-      </template>
-    </AppDialog>
-
-    <AppDialog
-      v-if="sectionEditor"
-      :title="`Section ${sectionEditor}`"
-      subtitle="Changes are only possible while the group is a draft."
-      wide
-      @close="sectionEditor = null"
-    >
-      <div class="rows-editor">
-        <table v-if="sectionEditor === 'B'">
-          <thead>
-            <tr>
-              <th scope="col">Label</th>
-              <th scope="col">Type</th>
-              <th scope="col">Invoice</th>
-              <th scope="col">Invoice amount</th>
-              <th scope="col">Place of loss</th>
-              <th scope="col">Claim</th>
-              <th scope="col"><span class="visually-hidden">Remove</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(row, index) in sectionB" :key="index">
-              <td><input v-model="row.label" aria-label="Label" /></td>
-              <td><input v-model="row.line_type" aria-label="Type" /></td>
-              <td><input v-model="row.invoice_no" aria-label="Invoice number" /></td>
-              <td><input v-model="row.invoice_amount" aria-label="Invoice amount" inputmode="decimal" /></td>
-              <td><input v-model="row.place_of_loss" aria-label="Place of loss" /></td>
-              <td><input v-model="row.amount" aria-label="Claim amount" inputmode="decimal" /></td>
-              <td>
-                <button class="icon-button" type="button" aria-label="Remove row" @click="removeSectionRow(index)">
-                  ×
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <table v-else>
-          <thead>
-            <tr>
-              <th scope="col">Type</th>
-              <th scope="col">Label / specify</th>
-              <th scope="col">Rate</th>
-              <th scope="col">Days</th>
-              <th scope="col">Amount</th>
-              <th scope="col"><span class="visually-hidden">Remove</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(row, index) in sectionC" :key="index">
-              <td><input v-model="row.line_type" aria-label="Type" /></td>
-              <td><input v-model="row.label" aria-label="Label" /></td>
-              <td><input v-model="row.rate" aria-label="Rate" inputmode="decimal" /></td>
-              <td><input v-model="row.days" aria-label="Days" inputmode="decimal" /></td>
-              <td><input v-model="row.amount" aria-label="Amount" inputmode="decimal" /></td>
-              <td>
-                <button class="icon-button" type="button" aria-label="Remove row" @click="removeSectionRow(index)">
-                  ×
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="editor-actions">
-          <button class="btn btn-secondary btn-sm" type="button" @click="addSectionRow">Add row</button>
-          <span class="quiet">Amounts use at most two decimals.</span>
-        </div>
-        <p v-if="sectionError" class="error" role="alert">{{ sectionError }}</p>
-      </div>
-      <template #footer>
-        <button class="btn btn-secondary" type="button" :disabled="savingSection" @click="sectionEditor = null">
-          Cancel
-        </button>
-        <button class="btn btn-primary" type="button" :disabled="savingSection" @click="saveSection">
-          {{ savingSection ? 'Saving…' : `Save Section ${sectionEditor}` }}
         </button>
       </template>
     </AppDialog>

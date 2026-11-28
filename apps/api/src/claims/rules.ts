@@ -29,13 +29,6 @@ export type ClaimTransitionRule = {
 const ACTIONS: ReadonlyArray<ClaimTransitionRule> = [
   // Owner
   {
-    from: 'PRE-DRAFT',
-    to: 'DRAFT',
-    permission: 'claim.submit',
-    ownerOnly: true,
-    label: 'Activate draft',
-  },
-  {
     from: 'DRAFT',
     to: 'MANAGER_REVIEW',
     permission: 'claim.submit',

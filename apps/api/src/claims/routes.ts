@@ -57,6 +57,16 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService): R
     res.json({ data: await store.adjusters(auth) });
   });
 
+  /** Section B lookup by casefile id. It returns report fields only, never insured/NRIC data. */
+  router.get('/casefile/:id', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const lookup = await store.lookupCasefile(auth, parseId(req.params['id']));
+    if (!lookup) throw AppError.notFound('Casefile not found');
+    res.json({ data: lookup });
+  });
+
   router.get('/:id/transitions', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

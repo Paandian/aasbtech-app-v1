@@ -3,12 +3,13 @@ import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
 import { availableClaimTransitions } from './rules.js';
-import { claimScopeWhere } from './scope.js';
+import { canReadClaims, claimScopeWhere } from './scope.js';
 import { syncSectionA } from './section-a.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type {
+  ClaimCasefileLookup,
   ClaimCounts,
   ClaimGroupDetail,
   ClaimGroupStatus,
@@ -48,6 +49,12 @@ async function loadMinimumAmount(prisma: PrismaClient, tenantId: bigint): Promis
 
 function money(value: Prisma.Decimal | null): string | null {
   return value === null ? null : value.toFixed(2);
+}
+
+function parseAdjFees(note: string | null): string | null {
+  if (!note) return null;
+  const value = note.trim();
+  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value).toFixed(2) : null;
 }
 
 function sumMoney(...values: Array<string | null>): string {
@@ -175,6 +182,7 @@ export type ClaimStore = {
     counts: ClaimCounts;
   }>;
   get(auth: AuthContext, id: bigint): Promise<ClaimGroupDetail | null>;
+  lookupCasefile(auth: AuthContext, casefileId: bigint): Promise<ClaimCasefileLookup | null>;
   transitions(auth: AuthContext, id: bigint): Promise<ClaimTransitionOption[]>;
   adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
 };
@@ -552,6 +560,55 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           payload: event.payload,
           occurred_at: event.occurred_at.toISOString(),
         })),
+      };
+    },
+
+    async lookupCasefile(auth, casefileId) {
+      if (!canReadClaims(auth)) throw AppError.forbidden('You do not have access to monthly claims');
+
+      const file = await prisma.casefile.findFirst({
+        where: { id: casefileId, tenant_id: auth.tenant_id, deleted_at: null },
+        select: {
+          id: true,
+          created_at: true,
+          vehicle_no: true,
+          invoice_no: true,
+          invoice_total: true,
+          invoice_fee_note: true,
+          place_of_loss: true,
+          department: { select: { name: true } },
+          file_classification: { select: { code: true } },
+          branch: { select: { code: true } },
+          insurer: { select: { name: true } },
+        },
+      });
+      if (!file) return null;
+
+      const previous = await prisma.monthlyClaimLine.findFirst({
+        where: { casefile_id: casefileId },
+        orderBy: { id: 'desc' },
+        select: { group: { select: { id: true, month: true } } },
+      });
+
+      return {
+        casefile_id: Number(file.id),
+        casefile_reference: buildReference({
+          id: file.id,
+          created_at: file.created_at,
+          departmentName: file.department?.name ?? null,
+          classificationCode: file.file_classification?.code ?? null,
+          branchCode: file.branch?.code ?? null,
+        }),
+        claim_type: [file.department?.name, file.file_classification?.code].filter(Boolean).join('/') || null,
+        file_no: String(file.id),
+        vehicle_no: file.vehicle_no,
+        insurer_name: file.insurer?.name ?? null,
+        invoice_no: file.invoice_no,
+        invoice_amount: money(file.invoice_total),
+        adj_fees: parseAdjFees(file.invoice_fee_note),
+        place_of_loss: file.place_of_loss,
+        existing_group_id: previous ? Number(previous.group.id) : null,
+        existing_month: previous ? (previous.group.month as ClaimMonth) : null,
       };
     },
 

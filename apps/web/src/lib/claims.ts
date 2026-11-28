@@ -86,6 +86,18 @@ export function claimEventLabel(code: string): string {
       return 'Claim group created';
     case 'CLAIM_STATUS_CHANGED':
       return 'Status changed';
+    case 'CLAIM_ACTIVATED':
+      return 'Claim activated';
+    case 'CLAIM_UNLOCKED':
+      return 'Unlocked for correction';
+    case 'CLAIM_RESUBMITTED':
+      return 'Correction resubmitted';
+    case 'CLAIM_CORRECTION_EXPIRED':
+      return 'Correction window expired';
+    case 'FORECAST_CREATED':
+      return 'Current-month forecast created';
+    case 'FORECAST_REPAIRED':
+      return 'Current-month forecast repaired';
     case 'CLAIM_SECTION_B_UPDATED':
       return 'Section B updated';
     case 'CLAIM_SECTION_C_UPDATED':

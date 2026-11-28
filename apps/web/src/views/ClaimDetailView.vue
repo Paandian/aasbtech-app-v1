@@ -18,7 +18,7 @@ import ClaimSectionAEditor from '../components/ClaimSectionAEditor.vue';
 import ClaimSectionBEditor from '../components/ClaimSectionBEditor.vue';
 import ClaimSectionCEditor from '../components/ClaimSectionCEditor.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
-import { claimEventDetail, claimEventLabel, claimMonthLabel } from '../lib/claims';
+import { claimEventDetail, claimEventLabel, claimMonthLabel, claimStatusLabel } from '../lib/claims';
 import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
@@ -172,7 +172,7 @@ function submitTransition(): void {
   const draft = transitionDraft.value;
   if (!draft) return;
   if (draft.option.requires_comment && !draft.comment.trim()) {
-    transitionError.value = 'Enter the reason for the query or rejection.';
+    transitionError.value = 'Enter the reason for the correction, query or rejection.';
     return;
   }
   if (draft.option.requires_reason && !draft.reason.trim()) {
@@ -403,6 +403,13 @@ async function submitCancelReceipt(): Promise<void> {
       <p v-if="group.below_minimum" class="minimum-warning" role="status">
         Section A is {{ formatMoney(group.section_a_total) }}, below the
         {{ formatMoney(group.minimum_amount) }} minimum. This is a warning; payroll makes the final decision.
+      </p>
+
+      <p v-if="group.correction_open" class="minimum-warning" role="status">
+        Correction open<template v-if="group.returned_from">
+          · returned from {{ claimStatusLabel(group.returned_from) }}</template
+        ><template v-if="group.return_reason">: {{ group.return_reason }}</template
+        >. The adjuster can edit and resubmit until {{ formatTimestamp(group.stage_due_at) }}.
       </p>
 
       <section class="card" aria-labelledby="section-a-title">
@@ -685,7 +692,11 @@ async function submitCancelReceipt(): Promise<void> {
       <div class="dialog-fields">
         <label v-if="transitionDraft.option.requires_comment" class="field">
           <span>Reason</span>
-          <textarea v-model="transitionDraft.comment" rows="3" placeholder="Explain the query or rejection." />
+          <textarea
+            v-model="transitionDraft.comment"
+            rows="3"
+            placeholder="Explain the correction, query or rejection."
+          />
         </label>
         <label v-if="transitionDraft.option.requires_reason" class="field">
           <span>Override reason</span>

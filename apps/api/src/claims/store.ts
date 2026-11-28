@@ -263,7 +263,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       const { invoiceMonth, processingMonth, month: viewMonth } = claimViewMonth(query.view, query.month);
       // A forecast must exist for every adjuster with an invoice in the accruing month, not only for whoever clicked
       // Current. Materialise the missing PRE-DRAFT groups before the counts and the page query.
-      await ensureCurrentMonthForecasts(prisma, auth.tenant_id, invoiceMonth, processingMonth);
+      await ensureCurrentMonthForecasts(prisma, auth.tenant_id, invoiceMonth);
       // Catch up any missed 1/6/9/13 transition before listing; the worker runs the same calendar for idle tenants.
       await runClaimCalendarForTenant(prisma, auth.tenant_id);
 
@@ -606,6 +606,8 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         stage_due_at: group.stage_due_at?.toISOString() ?? null,
         hold_until: group.hold_until?.toISOString() ?? null,
         correction_open: group.correction_open,
+        returned_from: group.returned_from as ClaimGroupDetail['returned_from'],
+        return_reason: group.return_reason,
         carried_from_month: group.carried_from_month as ClaimMonthString | null,
         carried_forward_at: group.carried_forward_at?.toISOString() ?? null,
         paid_at: group.paid_at?.toISOString() ?? null,
@@ -702,13 +704,24 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
     async transitions(auth, id) {
       const group = await prisma.monthlyClaimGroup.findFirst({
         where: { id, tenant_id: auth.tenant_id, ...claimScopeWhere(auth) },
-        select: { status: true, adjuster_id: true },
+        select: { status: true, adjuster_id: true, correction_open: true, returned_from: true },
       });
       if (!group) throw AppError.notFound('Monthly claim group not found');
-      return availableClaimTransitions(auth, {
+      const options = availableClaimTransitions(auth, {
         status: group.status as ClaimGroupStatus,
         adjuster_id: group.adjuster_id,
       });
+      // The submit action goes back to the stage that opened the correction, not always to the manager.
+      if (
+        group.status === 'DRAFT' &&
+        group.correction_open &&
+        (group.returned_from === 'MANAGER_REVIEW' || group.returned_from === 'PAYROLL_CLERK_REVIEW')
+      ) {
+        const label =
+          group.returned_from === 'PAYROLL_CLERK_REVIEW' ? 'Resubmit to payroll clerk' : 'Resubmit to manager';
+        return options.map((option) => (option.status === 'MANAGER_REVIEW' ? { ...option, label } : option));
+      }
+      return options;
     },
 
     async adjusters(auth) {

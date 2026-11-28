@@ -10,6 +10,7 @@ export type ClaimCalendarSettings = {
   adjusterLockDay: number;
   managerForwardDay: number;
   payrollForwardDay: number;
+  correctionHours: number;
 };
 
 export type ClaimCalendarResult = {
@@ -25,6 +26,7 @@ const DEFAULT_SETTINGS: ClaimCalendarSettings = {
   adjusterLockDay: 6,
   managerForwardDay: 9,
   payrollForwardDay: 13,
+  correctionHours: 24,
 };
 
 const ACTIVE_STATUSES = [
@@ -71,7 +73,12 @@ export async function loadClaimCalendarSettings(
     where: {
       tenant_id: tenantId,
       key: {
-        in: ['claims.adjuster_lock_day', 'claims.manager_forward_day', 'claims.payroll_forward_day'],
+        in: [
+          'claims.adjuster_lock_day',
+          'claims.manager_forward_day',
+          'claims.payroll_forward_day',
+          'claims.correction_hours',
+        ],
       },
     },
     select: { key: true, value: true },
@@ -81,6 +88,7 @@ export async function loadClaimCalendarSettings(
     adjusterLockDay: numberSetting(byKey.get('claims.adjuster_lock_day'), DEFAULT_SETTINGS.adjusterLockDay),
     managerForwardDay: numberSetting(byKey.get('claims.manager_forward_day'), DEFAULT_SETTINGS.managerForwardDay),
     payrollForwardDay: numberSetting(byKey.get('claims.payroll_forward_day'), DEFAULT_SETTINGS.payrollForwardDay),
+    correctionHours: numberSetting(byKey.get('claims.correction_hours'), DEFAULT_SETTINGS.correctionHours),
   };
 }
 
@@ -93,8 +101,15 @@ type GroupRow = {
   stage_due_at: Date | null;
   hold_until: Date | null;
   correction_open: boolean;
+  returned_from: string | null;
   row_version: number;
 };
+
+const REVIEW_STAGES: ReadonlySet<string> = new Set(['MANAGER_REVIEW', 'PAYROLL_CLERK_REVIEW']);
+
+function hoursFrom(now: Date, hours: number): Date {
+  return new Date(now.getTime() + hours * 3600_000);
+}
 
 type Transition = {
   from: string;
@@ -111,8 +126,9 @@ function transitionFor(
   settings: ClaimCalendarSettings,
 ): Transition | { deadline: Date } | null {
   const processingMonth = group.processing_month ?? nextMonth(group.month);
-  const onHold = group.correction_open || (group.hold_until !== null && group.hold_until > now);
-  if (onHold) return null;
+  if (group.hold_until !== null && group.hold_until > now) return null;
+  // A correction is skipped while its window is open; once the window expires the draft returns to the reviewer.
+  if (group.correction_open && group.status !== 'DRAFT') return null;
 
   if (group.status === 'PRE-DRAFT') {
     if (processingMonth > currentMonth) return null;
@@ -133,15 +149,24 @@ function transitionFor(
   if (group.status === 'DRAFT') {
     const deadline = group.stage_due_at ?? stageDueAt(processingMonth, settings.adjusterLockDay);
     if (deadline > now) return group.stage_due_at === null ? { deadline } : null;
+    const back =
+      group.correction_open && group.returned_from !== null && REVIEW_STAGES.has(group.returned_from)
+        ? group.returned_from
+        : 'MANAGER_REVIEW';
     return {
       from: 'DRAFT',
-      to: 'MANAGER_REVIEW',
-      event: 'CLAIM_STATUS_CHANGED',
+      to: back,
+      event: group.correction_open ? 'CLAIM_CORRECTION_EXPIRED' : 'CLAIM_STATUS_CHANGED',
       bucket: 'locked',
       data: {
-        status: 'MANAGER_REVIEW',
+        status: back,
         submitted_at: now,
-        stage_due_at: stageDueAt(processingMonth, settings.managerForwardDay),
+        stage_due_at: group.correction_open
+          ? hoursFrom(now, settings.correctionHours)
+          : stageDueAt(processingMonth, settings.managerForwardDay),
+        correction_open: false,
+        returned_from: null,
+        return_reason: null,
         row_version: { increment: 1 },
       },
     };
@@ -208,6 +233,7 @@ export async function runClaimCalendarForTenant(
         stage_due_at: true,
         hold_until: true,
         correction_open: true,
+        returned_from: true,
         row_version: true,
       },
     }),

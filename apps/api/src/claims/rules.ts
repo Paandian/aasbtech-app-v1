@@ -44,6 +44,13 @@ const ACTIONS: ReadonlyArray<ClaimTransitionRule> = [
   },
   {
     from: 'MANAGER_REVIEW',
+    to: 'DRAFT',
+    permission: 'claim.review.manager',
+    requiresComment: true,
+    label: 'Unlock for correction',
+  },
+  {
+    from: 'MANAGER_REVIEW',
     to: 'QUERIED',
     permission: 'claim.review.manager',
     requiresComment: true,
@@ -68,6 +75,13 @@ const ACTIONS: ReadonlyArray<ClaimTransitionRule> = [
     to: 'PAYROLL_CLERK_APPROVED',
     permission: 'claim.review.payroll_clerk',
     label: 'Verify and approve',
+  },
+  {
+    from: 'PAYROLL_CLERK_REVIEW',
+    to: 'DRAFT',
+    permission: 'claim.review.payroll_clerk',
+    requiresComment: true,
+    label: 'Request correction',
   },
   {
     from: 'PAYROLL_CLERK_REVIEW',

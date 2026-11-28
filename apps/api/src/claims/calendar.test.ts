@@ -16,6 +16,7 @@ function group(overrides: Record<string, unknown> = {}): Record<string, unknown>
     stage_due_at: new Date('2026-11-06T00:01:00+08:00'),
     hold_until: null,
     correction_open: false,
+    returned_from: null,
     row_version: 1,
     ...overrides,
   };
@@ -57,6 +58,33 @@ describe('claim calendar', () => {
     expect(events[0]).toMatchObject({ event_code: 'CLAIM_ACTIVATED', source: 'SYSTEM' });
   });
 
+  it('never activates the current-month forecast before its processing month starts', async () => {
+    const november = setup([group({ status: 'PRE-DRAFT', processing_month: '2026-12', stage_due_at: null })]);
+    await expect(runClaimCalendarForTenant(november.prisma, 1n, NOW)).resolves.toMatchObject({
+      activated: 0,
+      deadlinesSet: 0,
+    });
+    expect(november.updates).toHaveLength(0);
+
+    const december = setup([group({ status: 'PRE-DRAFT', processing_month: '2026-12', stage_due_at: null })]);
+    await expect(
+      runClaimCalendarForTenant(december.prisma, 1n, new Date('2026-12-01T00:02:00+08:00')),
+    ).resolves.toMatchObject({ activated: 1 });
+    expect(december.updates[0]?.data).toMatchObject({
+      status: 'DRAFT',
+      stage_due_at: new Date('2026-12-06T00:01:00+08:00'),
+    });
+  });
+
+  it('derives next month for a manual PRE-DRAFT with no processing month', async () => {
+    const { prisma, updates } = setup([
+      group({ status: 'PRE-DRAFT', month: '2026-11', processing_month: null, stage_due_at: null }),
+    ]);
+
+    await expect(runClaimCalendarForTenant(prisma, 1n, NOW)).resolves.toMatchObject({ activated: 0 });
+    expect(updates).toHaveLength(0);
+  });
+
   it('locks a due DRAFT into manager review', async () => {
     const { prisma, updates, events } = setup([group()]);
 
@@ -85,15 +113,41 @@ describe('claim calendar', () => {
     expect(clerk.updates[0]?.data).toMatchObject({ status: 'PAYROLL_MANAGER_REVIEW', stage_due_at: null });
   });
 
-  it('sets a future deadline without forwarding and skips a held group', async () => {
+  it('sets a future deadline without forwarding and skips an open correction', async () => {
     const future = setup([
       group({ processing_month: '2026-12', stage_due_at: null }),
-      group({ id: 2n, correction_open: true }),
+      group({
+        id: 2n,
+        correction_open: true,
+        returned_from: 'PAYROLL_CLERK_REVIEW',
+        stage_due_at: new Date('2026-11-30T00:01:00+08:00'),
+      }),
     ]);
     const result = await runClaimCalendarForTenant(future.prisma, 1n, NOW);
     expect(result.deadlinesSet).toBe(1);
     expect(result.locked).toBe(0);
     expect(future.updates[0]?.data).toMatchObject({ stage_due_at: new Date('2026-12-06T00:01:00+08:00') });
+  });
+
+  it('returns an expired correction to the stage that asked for it', async () => {
+    const { prisma, updates, events } = setup([
+      group({
+        correction_open: true,
+        returned_from: 'PAYROLL_CLERK_REVIEW',
+        stage_due_at: new Date('2026-11-28T00:01:00+08:00'),
+      }),
+    ]);
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+
+    expect(result.locked).toBe(1);
+    expect(updates[0]?.data).toMatchObject({
+      status: 'PAYROLL_CLERK_REVIEW',
+      correction_open: false,
+      returned_from: null,
+      stage_due_at: new Date('2026-11-30T04:00:00.000Z'),
+    });
+    expect(events[0]).toMatchObject({ event_code: 'CLAIM_CORRECTION_EXPIRED', source: 'SYSTEM' });
   });
 
   it('does not write an event when the row version changed under it', async () => {

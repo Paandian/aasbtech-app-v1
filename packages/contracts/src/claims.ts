@@ -146,6 +146,8 @@ export type ClaimEvent = z.infer<typeof ClaimEventSchema>;
 export const ClaimGroupDetailSchema = ClaimGroupSummarySchema.extend({
   carried_from_month: ClaimMonthSchema.nullable(),
   carried_forward_at: IsoDateTimeSchema.nullable(),
+  returned_from: ClaimGroupStatusSchema.nullable(),
+  return_reason: z.string().nullable(),
   legacy_approval: z.unknown().nullable(),
   minimum_amount: ClaimMoneySchema,
   below_minimum: z.boolean(),

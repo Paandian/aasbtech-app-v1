@@ -220,6 +220,10 @@ Auto-forward is **per claim**, never for all of an adjuster's claims. A group wi
 
 A manager may also place a manual hold while reviewing a claim, so the midnight job cannot move it mid-review.
 
+**Implementation (2026-11-29).** The calendar honours `hold_until` and an open correction. The manual hold control and
+the targeted correction messages/email are not exposed yet; the unlock comment is recorded on the claim event and shown
+in the activity feed.
+
 ### 5.3 Unlock
 
 - A manager or payroll clerk may reopen the DRAFT with a reason and a targeted message.
@@ -231,6 +235,14 @@ A manager may also place a manual hold while reviewing a claim, so the midnight 
 
 The correction window is **one working day** by default and is configurable. Only the **manager and payroll clerk** may
 unlock; the payroll manager does not. All unlocks, reasons, messages and resubmissions are claim events.
+
+**Implementation (2026-11-29).** The transitions above are `rules.ts` entries (`MANAGER_REVIEW → DRAFT` and
+`PAYROLL_CLERK_REVIEW → DRAFT`, both requiring a comment). The transition service sets `correction_open`,
+`returned_from`, `return_reason`, `unlocked_by/at` and a `stage_due_at` of now plus `claims.correction_hours` (default
+24). The adjuster's normal submit returns the group to `returned_from` with the same fresh window, and is audited as
+`CLAIM_RESUBMITTED`; the unlock is `CLAIM_UNLOCKED`. The calendar skips an open correction, and when the window expires
+it returns the draft to the stage that asked for it (`CLAIM_CORRECTION_EXPIRED`) with a fresh review window instead of
+leaving it open forever. Section A is re-synced on resubmission.
 
 ### 5.4 PENDING and accumulation
 
@@ -279,6 +291,10 @@ A group is one adjuster's claim for one invoice month. Key: `(adjuster_id, invoi
   accruing month. The list request creates any missing PRE-DRAFT group and writes a SYSTEM `FORECAST_CREATED` event;
   the Current tab is therefore not empty merely because nobody clicked **New claim group**. The manual create remains
   for corrections or an adjuster with no invoice yet.
+- The group's processing month is always the **month after its invoice month** (`M + 1`). It stays PRE-DRAFT for the
+  whole of `M`, so the calendar cannot activate it early. If a current-month group is found in an active status (for
+  example after an earlier bad activation), the list repairs it back to PRE-DRAFT for `M + 1` and writes a SYSTEM
+  `FORECAST_REPAIRED` event before building the tabs.
 - On day 1 of the next month the group becomes the Active DRAFT claim for that invoice month.
 
 ### 7.2 Active claim
@@ -581,9 +597,10 @@ Add the eight component columns (`trav_mileage`, `additional`, `sd_stamps`, `med
 
 ## 17. Implementation delta (current code → target)
 
-**Status 2026-11-28:** the foundation schema, PRE-DRAFT current-month forecast, materialised editable Section A,
-full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs and the Section A minimum warning are live.
-Remaining: the 1/6/9/13 scheduler/locks, unlock/correction messages, PENDING transfer, claim documents, PDF report,
+**Status 2026-11-29:** the foundation schema, automatic PRE-DRAFT current-month forecast, materialised editable
+Section A, full Section A/B/C editors, casefile lookup, Active/Current/Pending tabs, the Section A minimum warning,
+the 1/6/9/13 calendar/stage locks and the manager/payroll-clerk unlock/correction loop are live.
+Remaining: targeted correction messages/email, the manual hold control, PENDING line transfer, claim documents, PDF report,
 bookkeeping and the ETL line backfill.
 
 The current `/claims` slice already provides the group, status machine, Section A derivation, simplified B/C, notes,

@@ -25,6 +25,8 @@ describe('claim labels', () => {
 
   it('summarises a section edit', () => {
     expect(claimEventLabel('CLAIM_SECTION_C_UPDATED')).toBe('Section C updated');
+    expect(claimEventLabel('CLAIM_UNLOCKED')).toBe('Unlocked for correction');
+    expect(claimEventLabel('CLAIM_RESUBMITTED')).toBe('Correction resubmitted');
     expect(claimEventDetail({ rows: 2 })).toBe('2 rows');
   });
 });

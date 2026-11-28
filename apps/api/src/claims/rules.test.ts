@@ -27,7 +27,7 @@ describe('claim transition rules', () => {
     expect(availableClaimTransitions(auth(['claim.submit'], 6n), GROUP)).toEqual([]);
   });
 
-  it('offers the manager the three review decisions', () => {
+  it('offers the manager the three review decisions and a correction unlock', () => {
     const options = availableClaimTransitions(auth(['claim.review.manager'], 9n, ['manager']), {
       status: 'MANAGER_REVIEW',
       adjuster_id: 5n,
@@ -35,9 +35,29 @@ describe('claim transition rules', () => {
 
     expect(options.map((option) => [option.status, option.requires_comment])).toEqual([
       ['MANAGER_APPROVED', false],
+      ['DRAFT', true],
       ['QUERIED', true],
       ['REJECTED', true],
     ]);
+  });
+
+  it('lets the payroll clerk request a correction but not unlock as a manager', () => {
+    const clerk = availableClaimTransitions(auth(['claim.review.payroll_clerk'], 9n, ['payroll_clerk']), {
+      status: 'PAYROLL_CLERK_REVIEW',
+      adjuster_id: 5n,
+    });
+    expect(clerk.map((option) => [option.status, option.requires_comment])).toEqual([
+      ['PAYROLL_CLERK_APPROVED', false],
+      ['DRAFT', true],
+      ['QUERIED', true],
+      ['REJECTED', true],
+    ]);
+
+    const manager = availableClaimTransitions(auth(['claim.review.manager'], 9n, ['manager']), {
+      status: 'PAYROLL_CLERK_REVIEW',
+      adjuster_id: 5n,
+    });
+    expect(manager).toEqual([]);
   });
 
   it('requires an amount before marking a group paid', () => {

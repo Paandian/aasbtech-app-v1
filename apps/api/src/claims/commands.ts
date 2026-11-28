@@ -99,6 +99,8 @@ async function visibleGroup(prisma: PrismaClient | Tx, auth: AuthContext, id: bi
       month: true,
       processing_month: true,
       status: true,
+      correction_open: true,
+      returned_from: true,
       row_version: true,
     },
   });
@@ -139,6 +141,61 @@ function nextMonth(month: string): string {
 /** Day N at 00:01 Kuala Lumpur. */
 function stageDueAt(month: string, day: number): Date {
   return new Date(`${month}-${String(day).padStart(2, '0')}T00:01:00+08:00`);
+}
+
+const DEFAULT_CORRECTION_HOURS = 24;
+const REVIEW_STATUSES: ReadonlySet<string> = new Set(['MANAGER_REVIEW', 'PAYROLL_CLERK_REVIEW']);
+
+/** The configured correction window; one working day by default. */
+async function loadCorrectionHours(tx: Tx, tenantId: bigint): Promise<number> {
+  const row = await tx.setting.findFirst({
+    where: { tenant_id: tenantId, key: 'claims.correction_hours' },
+    select: { value: true },
+  });
+  const raw = row?.value;
+  const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;
+  return Number.isFinite(value) && value >= 1 && value <= 720 ? Math.trunc(value) : DEFAULT_CORRECTION_HOURS;
+}
+
+function hoursFrom(now: Date, hours: number): Date {
+  return new Date(now.getTime() + hours * 3600_000);
+}
+
+export type ClaimTransitionPlan = {
+  /** Where the group actually goes. A correction resubmission returns to the stage that unlocked it. */
+  target: ClaimGroupStatus;
+  /** The reviewer is reopening the draft and starting the correction window. */
+  openingCorrection: boolean;
+  /** The adjuster is resubmitting a corrected draft to the stage that asked for it. */
+  resubmittingCorrection: boolean;
+};
+
+/**
+ * A correction is a round trip: a manager or payroll clerk reopens DRAFT, and the adjuster's normal submit returns the
+ * group to the stage that asked for it. This keeps the state machine in `rules.ts` small while still recording the
+ * exact return stage on the group.
+ */
+export function planClaimTransition(
+  group: { status: ClaimGroupStatus; correction_open: boolean; returned_from: string | null },
+  requested: ClaimGroupStatus,
+): ClaimTransitionPlan {
+  if (requested === 'DRAFT' && REVIEW_STATUSES.has(group.status)) {
+    return { target: 'DRAFT', openingCorrection: true, resubmittingCorrection: false };
+  }
+  if (
+    group.status === 'DRAFT' &&
+    group.correction_open &&
+    group.returned_from !== null &&
+    REVIEW_STATUSES.has(group.returned_from) &&
+    requested === 'MANAGER_REVIEW'
+  ) {
+    return {
+      target: group.returned_from as ClaimGroupStatus,
+      openingCorrection: false,
+      resubmittingCorrection: true,
+    };
+  }
+  return { target: requested, openingCorrection: false, resubmittingCorrection: false };
 }
 
 const COMPONENTS = [
@@ -564,6 +621,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
         const group = await visibleGroup(tx, auth, id);
         if (group.row_version !== input.expected_version) throw AppError.staleVersion();
 
+        const plan = planClaimTransition(group, input.status);
         const { rule, override } = resolveClaimTransition(auth, group, input.status);
         const comment = input.comment?.trim() || null;
         const reason = input.reason?.trim() || null;
@@ -579,22 +637,39 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
         }
 
         const now = new Date();
+        const correctionHours =
+          plan.openingCorrection || plan.resubmittingCorrection ? await loadCorrectionHours(tx, auth.tenant_id) : null;
 
         if (group.status === 'DRAFT' && input.status === 'MANAGER_REVIEW') {
           await syncSectionA(tx as unknown as PrismaClient, group);
         }
 
         const data: Prisma.MonthlyClaimGroupUncheckedUpdateInput = {
-          status: input.status,
+          status: plan.target,
           row_version: { increment: 1 },
         };
-        if (group.status === 'PRE-DRAFT' && input.status === 'DRAFT') data.activated_at = now;
+        if (group.status === 'PRE-DRAFT' && plan.target === 'DRAFT') data.activated_at = now;
         if (group.status === 'DRAFT' && input.status === 'MANAGER_REVIEW') data.submitted_at = now;
-        if (input.status === 'PENDING') {
+        if (plan.openingCorrection && correctionHours !== null) {
+          data.correction_open = true;
+          data.returned_from = group.status;
+          data.return_reason = comment;
+          data.unlocked_by = auth.user_id;
+          data.unlocked_at = now;
+          data.stage_due_at = hoursFrom(now, correctionHours);
+          data.hold_until = null;
+        }
+        if (plan.resubmittingCorrection && correctionHours !== null) {
+          data.correction_open = false;
+          data.returned_from = null;
+          data.return_reason = null;
+          data.stage_due_at = hoursFrom(now, correctionHours);
+        }
+        if (plan.target === 'PENDING') {
           data.carried_forward_at = now;
           data.carried_from_month = group.month;
         }
-        if (input.status === 'PAID') {
+        if (plan.target === 'PAID') {
           data.paid_at = now;
           data.paid_amount = input.paid_amount ?? '0.00';
         }
@@ -605,21 +680,26 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           data: {
             tenant_id: auth.tenant_id,
             group_id: id,
-            event_code: 'CLAIM_STATUS_CHANGED',
+            event_code: plan.openingCorrection
+              ? 'CLAIM_UNLOCKED'
+              : plan.resubmittingCorrection
+                ? 'CLAIM_RESUBMITTED'
+                : 'CLAIM_STATUS_CHANGED',
             actor_user_id: auth.user_id,
             source: 'API',
             payload: {
               from: group.status,
-              to: input.status,
+              to: plan.target,
               comment,
               reason,
               override,
+              ...(plan.openingCorrection ? { correction_hours: correctionHours } : {}),
             },
             correlation_id: correlationId,
           },
         });
 
-        if (input.status === 'PAID' && input.paid_amount !== undefined) {
+        if (plan.target === 'PAID' && input.paid_amount !== undefined) {
           const receiptNo = await nextReceiptNo(tx, now);
           const receipt = await tx.paymentReceipt.create({
             data: {
@@ -646,7 +726,7 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           });
         }
 
-        return { id: Number(id), status: input.status, row_version: group.row_version + 1 };
+        return { id: Number(id), status: plan.target, row_version: group.row_version + 1 };
       });
     },
 

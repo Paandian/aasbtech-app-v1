@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
-**Last updated:** 2026-11-29
-**Latest code commit:** `c3c94f1` - local gates green; CI follows this push. The claims handoff and laptop database sequence are in §9.
+**Last updated:** 2026-11-30
+**Latest code commit:** `e369905` - local gates green; P5-07 reports and the V3 acknowledgement letter are committed. The next implementation backlog is documented in `docs/next-implementation.md`.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -20,14 +20,16 @@ complete**, including the migrated V3 thread (1,622 non-empty comments) and admi
 Detail-Search (P5-05) are complete**: four Home cards from one aggregate call, effective-dated TAT urgency on the list,
 and a filtered `/casefiles/search` page with the V3-style Excel File Report export. **NRIC decryption (P5-02) is live**:
 a dedicated `casefile.nric.read` permission reveals one sealed field at a time on a file the caller may already read,
-never in list/search/export responses, and every reveal writes an `NRIC_REVEALED` event. **Monthly claims (P5-08) is in
-progress**: the agreed V4 workflow is documented in **`docs/claims-v4.md`** (active/current lists, PRE-DRAFT forecast,
+never in list/search/export responses, and every reveal writes an `NRIC_REVEALED` event. **Monthly claims (P5-08) is
+complete:** the agreed V4 workflow is documented in **`docs/claims-v4.md`** (active/current lists, PRE-DRAFT forecast,
 1/6/9/13 calendar, section locks, unlock/correction, PENDING accumulation, RM 20,000 Section A warning and the PDF report).
 The PRE-DRAFT forecast, full Section A/B/C editors, casefile lookup, the Section A minimum warning, the 1/6/9/13
 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email and manual
 holds, PENDING line transfer, claim documents, the PDF report and bookkeeping are live on `/claims`; P5-08 is complete.
-Deferred V4-only features (delete-request notifications, remaining product modules) are
-listed in `docs/parity.md`.
+**P5-07 is complete:** all 17 compliance reports and the server-side acknowledgement letter are live. The next
+UI/feature pass is in `docs/next-implementation.md` (fraud tri-state, profile/avatar, welcome/TAT summary, My Tasks,
+Listing, Director dashboard and the side-nav/icon top bar). Deferred V4-only features (delete-request notifications,
+remaining product modules) are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
 
@@ -195,7 +197,7 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-7 live check     | Created four notices through the API (everyone, manager, adjuster, scheduled) and one through the dialog. The sign-in board showed only the everyone notice; a manager's workspace feed showed the everyone and manager notices but not the adjuster one; the public payload had no author or audience. Status filtering, a foreign branch (422), an unknown tenant (404) and dialog deactivation were verified. Audit rows appeared; temporary notices, users and audit rows were removed.                                                                                                                |
 | ADM-8 live check     | `pnpm test:e2e` passed 4 Playwright specs against the real API, Vue app and MySQL: super admin created a user, a bulletin and a new casefile through the UI, the audit feed showed `ADMIN_BULLETIN_CREATED`, the public board showed everyone notices only, the manager feed was role-scoped, and super-only routes returned 403 while a permissioned route returned 200. Global teardown removed every `zz_e2e_` user, `E2E ` notice, `E2E-` casefile and `E2E-HQ` branch.                                                                                                                                |
 | Tests                | **472 API + 58 web + 4 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Next                 | P5-07 is complete: all 17 compliance reports have their V3 `.xlsx` layouts, filters, catalogue entries and filenames, and the V3 acknowledgement letter is generated server-side. Next: the Merimen SFTP connector and the Phase 4 close-out.                                                                                                                                                                                                                                                                                                                                                              |
+| Next                 | P5-07 is complete: all 17 compliance reports have their V3 `.xlsx` layouts, filters, catalogue entries and filenames, and the V3 acknowledgement letter is generated server-side. The next UI/feature pass is documented in **`docs/next-implementation.md`**: fraud tri-state, profile/avatar, welcome/TAT summary, My Tasks, Listing, Director dashboard and the side-nav/icon top bar. P5-09 Merimen SFTP and the Phase 4 close-out follow.                                                                                                                                                             |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -438,12 +440,28 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
 5. **G9–G13** once the casefile screens and reports exist (Phase 5).
 6. **Feature parity** (Phase 5/6) before any cutover date is set.
 
+### Next implementation backlog (documented 2026-11-30)
+
+**Spec:** `docs/next-implementation.md`. These are genuine V3 gaps or owner-requested V4 features, not part of P5-07.
+
+| #   | Slice                    | Why it is open                                                                                                   | Main work                                                                                                           |
+| --- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1   | Casefile fraud tri-state | V4 only has generic `is_flagged`/`flag_reason`; V3 had Genuine / Suspected Fraud / Fraud with a mandatory remark | `fraud_status` model + backfill, permission, audited PATCH/event, detail dialog and list chip                       |
+| 2   | Profile page + avatar    | Schema fields exist but there is no self-service profile/photo API or `/profile` page                            | Token-scoped profile GET/PATCH, 2 MB image upload/replace/delete, audit, profile cards and header avatar            |
+| 3   | Welcome + TAT summary    | Home has one TAT card and the digest exists; V3 `/welcome` had alert-level and max-level counts                  | Scope-aware alert/overdue counts, `/welcome` greeting/cards/overdue panel/quick links                               |
+| 4   | My Tasks                 | V4 has no personal queue or bulk accept                                                                          | Token-derived active-assignment query, `/my-tasks`, bulk accept with per-row results, badge                         |
+| 5   | Listing                  | V4 has no department/branch cards with stage counts                                                              | One grouped-count API, `/listing` tabs, drill-down and shared table                                                 |
+| 6   | Director dashboard       | V3 documented a director oversight view but did not build it                                                     | New permission, firm-wide scorecard/read-only metrics and `/dashboard`                                              |
+| 7   | Navigation shell         | Top bar is text links; no shared side nav outside Admin                                                          | Side nav for Welcome/Casefiles/My Tasks/Listing/Search/Claims/Reports/Admin; icon top bar with tooltips/aria-labels |
+
+Order: fraud → profile → welcome → My Tasks → Listing → Director → navigation. The separate P5-09 Merimen SFTP connector
+and Phase 4 close-out remain as below.
+
 ---
 
 ## 7. How to resume
 
-**Current state (2026-11-28):** ADM-0 through ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal and the P5-08 claims
-foundation are live. The claims migrations not yet on an older database are `20261128120000_claim_event` and
+**Current state (2026-11-30):** ADM-0 through ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal, P5-07 reports/acknowledgement and the P5-08 claims module are live. The next UI/feature pass is documented in `docs/next-implementation.md`. The claims migrations not yet on an older database are `20261128120000_claim_event` and
 `20261128130000_claims_v4_foundation`; the seed adds `claim.admin.override` and now reports **39 permissions / 168
 role_permissions**. `db:deploy` and `db:seed` are safe to rerun.
 
@@ -534,6 +552,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 - `department.code` is still the ETL's synthetic `DEPT-<id>`; the reference uses `department.name` (as V3 did). Normalise
   the code before department filters and URLs depend on it.
 - Claims contracts now cover groups, lines, transitions, notes and receipts (P5-08 first slice).
+- **Next UI/feature backlog (documented, not built):** fraud tri-state, profile/avatar, welcome/TAT summary, My Tasks, Listing by department/branch, Director dashboard and the side-nav/icon top bar. See `docs/next-implementation.md`; this is not covered by the completed P5-07 slice.
 - The Prisma CLI's `migrate dev` hangs after applying on this machine; `db:migration` (create-only → normalise →
   apply) and `db:deploy` both work.
 
@@ -698,5 +717,6 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-Finish Phase 5 parity (detail-search/export, queue stats/TAT, monthly claims, reports), then
-Phase 4 close-out (orphan-file decisions, staging rehearsal, G1-G13) and cutover.
+Build the next implementation backlog in `docs/next-implementation.md` (fraud tri-state, profile/avatar, welcome/TAT,
+My Tasks, Listing, Director dashboard, navigation), then P5-09 Merimen, Phase 5 parity close-out and Phase 4
+(orphan-file decisions, staging rehearsal, G1-G13) before cutover.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../api/notifications';
@@ -18,7 +18,7 @@ const bell = ref<HTMLDetailsElement | null>(null);
 useDismissableDetails(bell);
 
 const query = useQuery({
-  queryKey: ['notifications'],
+  queryKey: computed(() => ['notifications', auth.user?.id ?? 0]),
   queryFn: () => listNotifications(15),
   enabled: computed(() => auth.isAuthenticated),
   refetchInterval: 60_000,
@@ -47,6 +47,8 @@ function title(notification: Notification): string {
       return 'Claim correction message';
     case 'CASEFILE_ASSIGNED':
       return 'Casefile assigned to you';
+    case 'CASEFILE_BRANCH_ASSIGNED':
+      return 'Casefile assigned to your branch';
     default:
       return notification.template_code
         .replaceAll('_', ' ')
@@ -59,11 +61,35 @@ function description(notification: Notification): string {
   const value = payload(notification);
   if (value.body) return value.body;
   if (value.reference_no) {
+    if (notification.template_code === 'CASEFILE_BRANCH_ASSIGNED') {
+      return `${value.reference_no} · Awaiting branch acceptance`;
+    }
     const stage = [value.phase, value.state].filter(Boolean).join(' · ');
     return stage ? `${value.reference_no} · ${stage}` : value.reference_no;
   }
   return '';
 }
+
+let announcedThisMount = false;
+
+/** Show the panel once per browser session when the feed has anything in it, then leave the badge in charge. */
+function announceOnce(): void {
+  if (announcedThisMount || !query.isSuccess.value || notifications.value.length === 0) return;
+  const userId = auth.user?.id;
+  if (userId === undefined) return;
+
+  announcedThisMount = true;
+  const key = `aasb.bell.announced.${String(userId)}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    // Storage can be disabled; opening once per mount is still better than reopening on every route change.
+  }
+  if (bell.value) bell.value.open = true;
+}
+
+watch([notifications, () => query.isSuccess.value], announceOnce, { immediate: true, flush: 'post' });
 
 async function refresh(): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -96,7 +122,7 @@ async function readAll(): Promise<void> {
 
 <template>
   <details ref="bell" class="bell">
-    <summary class="bell-button" aria-label="Notifications">
+    <summary class="bell-button" :aria-label="unread > 0 ? `Notifications, ${String(unread)} unread` : 'Notifications'">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 9a6 6 0 0 1 12 0v4l2 3H4l2-3V9Z" />
         <path d="M10 20h4" />
@@ -148,7 +174,7 @@ async function readAll(): Promise<void> {
   place-items: center;
   border: 1px solid transparent;
   border-radius: var(--radius-nav);
-  color: var(--color-graphite);
+  color: var(--color-primary);
   cursor: pointer;
   list-style: none;
 }
@@ -160,8 +186,8 @@ async function readAll(): Promise<void> {
 .bell-button:hover,
 .bell[open] .bell-button {
   border-color: var(--color-hairline);
-  background: var(--color-mist-panel);
-  color: var(--color-ink);
+  background: var(--color-info-wash);
+  color: var(--color-primary-hover);
 }
 
 .bell-button svg {

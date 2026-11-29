@@ -891,6 +891,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                 class="row"
                 :class="{
                   'is-closed': row.legacy_stage === 'CLO' || row.legacy_stage === 'CANC',
+                  'is-branch-accept': row.legacy_stage === 'BRAC',
                   'is-tat-alert': row.tat_state === 'alert',
                   'is-tat-overdue': row.tat_state === 'overdue',
                 }"
@@ -1706,6 +1707,11 @@ label.menu-item {
   box-shadow: inset 6px 0 0 #b42318;
 }
 
+/* Branch acceptance is the branch's own blocker, so it gets the brand-blue edge above the TAT colours. */
+.case-table tbody tr.is-branch-accept td:first-child {
+  box-shadow: inset 6px 0 0 var(--color-primary);
+}
+
 .flag {
   margin-left: 5px;
   color: var(--color-danger);
@@ -1903,8 +1909,13 @@ label.menu-item {
     border-left: 6px solid #b42318;
   }
 
+  .case-table tbody tr.is-branch-accept {
+    border-left: 6px solid var(--color-primary);
+  }
+
   .case-table tbody tr.is-tat-alert td:first-child,
-  .case-table tbody tr.is-tat-overdue td:first-child {
+  .case-table tbody tr.is-tat-overdue td:first-child,
+  .case-table tbody tr.is-branch-accept td:first-child {
     box-shadow: none;
   }
 

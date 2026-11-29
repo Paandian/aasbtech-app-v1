@@ -212,4 +212,100 @@ describe('transition claim capture', () => {
       ],
     });
   });
+
+  it('notifies the receiving branch managers and clerks on a branch handoff', async () => {
+    const createMany = vi.fn();
+    const findRecipients = vi.fn().mockResolvedValue([{ id: 88n }, { id: 89n }]);
+
+    const tx = {
+      casefile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 1n,
+          reference_no: 'AA/TPBI/BI/1/26/JB',
+          phase: 'INTAKE',
+          work_state: 'UNASSIGNED',
+          row_version: 3,
+          workflow_definition_id: 1n,
+          branch_id: null,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      workflowTransition: {
+        findFirst: vi.fn().mockResolvedValue({
+          action_code: 'ASSIGN_BRANCH',
+          from_phase: 'INTAKE',
+          from_state: 'UNASSIGNED',
+          to_phase: 'INTAKE',
+          to_state: 'ASSIGNED',
+          required_permission: 'casefile.assign.branch',
+          requires_comment: false,
+          requires_assignee_role: null,
+        }),
+      },
+      casefileAssignment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+      },
+      casefileEvent: { create: vi.fn().mockResolvedValue({ id: 79n }) },
+      casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
+      setting: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: {
+        findFirst: vi.fn(),
+        findMany: findRecipients,
+        findUnique: vi.fn().mockResolvedValue({ email: 'branch@example.test' }),
+      },
+      notification: { createMany },
+      idempotencyKey: { create: vi.fn() },
+    };
+
+    const prisma = {
+      idempotencyKey: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as PrismaClient;
+
+    const service = createTransitionService(prisma);
+    await service.apply(
+      {
+        ...auth,
+        roles: ['admin'],
+        permissions: ['casefile.assign.branch'],
+      },
+      1n,
+      { action: 'ASSIGN_BRANCH', branch_id: 2, expected_version: 3 },
+      'idem-3',
+    );
+
+    expect(findRecipients).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        tenant_id: 1n,
+        user_branches: { some: { branch_id: 2n } },
+        user_roles: { some: { role: { code: { in: ['branchmanager', 'branchclerk'] } } } },
+      }),
+      select: { id: true },
+    });
+    expect(createMany).toHaveBeenCalledTimes(2);
+    expect(createMany).toHaveBeenNthCalledWith(1, {
+      data: [
+        expect.objectContaining({
+          channel: 'BELL',
+          user_id: 88n,
+          template_code: 'CASEFILE_BRANCH_ASSIGNED',
+          payload: expect.objectContaining({
+            casefile_id: 1,
+            reference_no: 'AA/TPBI/BI/1/26/JB',
+            branch_id: 2,
+          }),
+        }),
+        expect.objectContaining({ channel: 'EMAIL', user_id: 88n, template_code: 'CASEFILE_BRANCH_ASSIGNED' }),
+      ],
+    });
+    expect(createMany).toHaveBeenNthCalledWith(2, {
+      data: [
+        expect.objectContaining({ channel: 'BELL', user_id: 89n, template_code: 'CASEFILE_BRANCH_ASSIGNED' }),
+        expect.objectContaining({ channel: 'EMAIL', user_id: 89n, template_code: 'CASEFILE_BRANCH_ASSIGNED' }),
+      ],
+    });
+  });
 });

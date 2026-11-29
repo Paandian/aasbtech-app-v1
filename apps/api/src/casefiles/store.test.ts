@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertCanReadCasefiles, buildCasefileWhere, buildOrderBy, parseSort } from './store.js';
+import {
+  assertCanReadCasefiles,
+  branchPriority,
+  buildCasefileWhere,
+  buildOrderBy,
+  isAwaitingBranchAccept,
+  parseSort,
+} from './store.js';
 
 import type { AuthContext } from '../auth/context.js';
 import type { PermissionCode, RoleCode } from '@aasb/contracts';
@@ -244,5 +251,22 @@ describe('parseSort', () => {
   it('extracts the direction', () => {
     expect(parseSort('-branch')).toEqual({ field: 'branch', descending: true });
     expect(parseSort('reference')).toEqual({ field: 'reference', descending: false });
+  });
+});
+
+describe('branch acceptance priority', () => {
+  it('recognises the branch-acceptance stage', () => {
+    expect(isAwaitingBranchAccept({ phase: 'INTAKE', work_state: 'ASSIGNED' })).toBe(true);
+    expect(isAwaitingBranchAccept({ phase: 'INTAKE', work_state: 'UNASSIGNED' })).toBe(false);
+    expect(isAwaitingBranchAccept({ phase: 'INVESTIGATION', work_state: 'IN_PROGRESS' })).toBe(false);
+  });
+
+  it('puts an awaiting file first in either direction', () => {
+    const incoming = { phase: 'INTAKE', work_state: 'ASSIGNED' };
+    const investigation = { phase: 'INVESTIGATION', work_state: 'IN_PROGRESS' };
+
+    expect(branchPriority(incoming, investigation, true)).toBeLessThan(0);
+    expect(branchPriority(investigation, incoming, true)).toBeGreaterThan(0);
+    expect(branchPriority(investigation, incoming, false)).toBe(0);
   });
 });

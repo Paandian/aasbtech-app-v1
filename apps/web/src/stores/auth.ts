@@ -26,6 +26,16 @@ function setSessionHint(present: boolean): void {
   }
 }
 
+/** A fresh sign-in is a fresh bell announcement, even in a tab that already held the key. */
+function clearBellAnnouncement(userId: number | undefined): void {
+  if (userId === undefined) return;
+  try {
+    sessionStorage.removeItem(`aasb.bell.announced.${String(userId)}`);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export type AuthStatus = 'unknown' | 'restoring' | 'anonymous' | 'authenticated';
 export type SignInOutcome = 'signed-in' | 'mfa-required';
 
@@ -41,6 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clear(): void {
     setAccessToken(null);
+    clearBellAnnouncement(user.value?.id);
     user.value = null;
     status.value = 'anonymous';
     setSessionHint(false);
@@ -73,6 +84,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const result = await signInRequest(input);
       setAccessToken(result.access_token);
+      clearBellAnnouncement(result.user.id);
       user.value = result.user;
       status.value = 'authenticated';
       setSessionHint(true);

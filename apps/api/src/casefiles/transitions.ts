@@ -124,6 +124,7 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             workflow_definition_id: true,
             branch_id: true,
             reference_no: true,
+            claim_no: true,
           },
         });
         if (!casefile) throw AppError.notFound('Casefile not found');
@@ -268,7 +269,39 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
               templateCode: 'CASEFILE_ASSIGNED',
               payload: {
                 casefile_id: Number(casefileId),
-                reference_no: casefile.reference_no,
+                reference_no: casefile.reference_no ?? casefile.claim_no ?? `#${String(casefileId)}`,
+                action: request.action,
+                phase: decision.toPhase,
+                state: decision.toState,
+              },
+            });
+          }
+        }
+
+        // A branch handoff is not a person assignment, so tell the branch managers and clerks who can accept it.
+        if (request.action === 'ASSIGN_BRANCH' && request.branch_id) {
+          const branchId = BigInt(request.branch_id);
+          const recipients = await tx.user.findMany({
+            where: {
+              tenant_id: auth.tenant_id,
+              is_active: true,
+              deleted_at: null,
+              id: { not: auth.user_id },
+              user_branches: { some: { branch_id: branchId } },
+              user_roles: { some: { role: { code: { in: ['branchmanager', 'branchclerk'] } } } },
+            },
+            select: { id: true },
+          });
+
+          for (const recipient of recipients) {
+            await queueUserNotification(tx, {
+              tenantId: auth.tenant_id,
+              userId: recipient.id,
+              templateCode: 'CASEFILE_BRANCH_ASSIGNED',
+              payload: {
+                casefile_id: Number(casefileId),
+                reference_no: casefile.reference_no ?? casefile.claim_no ?? `#${String(casefileId)}`,
+                branch_id: Number(branchId),
                 action: request.action,
                 phase: decision.toPhase,
                 state: decision.toState,

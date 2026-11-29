@@ -311,17 +311,35 @@ function compareIds(left: bigint, right: bigint): number {
 
 type SortCandidate = { id: bigint; phase: string; work_state: string };
 
+/** Branch acceptance is the one stage where the branch itself is the blocker; pin it above the normal urgency order. */
+export function isAwaitingBranchAccept(row: { phase: string; work_state: string }): boolean {
+  return legacyStageFor(row.phase, row.work_state) === 'BRAC';
+}
+
+/** A branch manager/clerk sees incoming files first, in both sort directions, until they accept or decline them. */
+export function branchPriority(
+  left: { phase: string; work_state: string },
+  right: { phase: string; work_state: string },
+  enabled: boolean,
+): number {
+  if (!enabled) return 0;
+  return Number(isAwaitingBranchAccept(right)) - Number(isAwaitingBranchAccept(left));
+}
+
 function sortCandidates(
   rows: SortCandidate[],
   field: 'stage' | 'adjuster',
   descending: boolean,
   adjusters: Map<string, string>,
+  prioritizeBranchAccept = false,
 ): SortCandidate[] {
   const direction = descending ? -1 : 1;
 
   return rows
     .map((row) => ({ ...row, assignee: field === 'adjuster' ? (adjusters.get(String(row.id)) ?? '') : '' }))
     .sort((left, right) => {
+      const byBranch = branchPriority(left, right, prioritizeBranchAccept);
+      if (byBranch !== 0) return byBranch;
       if (field === 'stage') {
         const diff = stageRank(left.phase, left.work_state) - stageRank(right.phase, right.work_state);
         if (diff !== 0) return diff * direction;
@@ -339,17 +357,20 @@ function sortCandidates(
 const TAT_RANK: Record<CasefileSummary['tat_state'], number> = { overdue: 0, alert: 1, ok: 2, none: 3 };
 
 /** Most urgent first: overdue, alert, within TAT, then files with no threshold. */
-function sortByTat<T extends Parameters<typeof tatFor>[0] & { id: bigint }>(
+function sortByTat<T extends Parameters<typeof tatFor>[0] & { id: bigint; phase: string; work_state: string }>(
   rows: T[],
   rules: readonly TatRule[],
   now: Date,
   descending: boolean,
+  prioritizeBranchAccept = false,
 ): Array<T & { tat: ReturnType<typeof tatFor> }> {
   const direction = descending ? -1 : 1;
 
   return rows
     .map((row) => ({ ...row, tat: tatFor(row, rules, now) }))
     .sort((left, right) => {
+      const byBranch = branchPriority(left, right, prioritizeBranchAccept);
+      if (byBranch !== 0) return byBranch;
       const byState = TAT_RANK[left.tat.tat_state] - TAT_RANK[right.tat.tat_state];
       if (byState !== 0) return byState * direction;
       const byDays = right.tat.days_open - left.tat.days_open;
@@ -359,17 +380,20 @@ function sortByTat<T extends Parameters<typeof tatFor>[0] & { id: bigint }>(
 }
 
 /** Raw DOA age, including files with no threshold. Home uses this by default. */
-function sortByDays<T extends Parameters<typeof tatFor>[0] & { id: bigint }>(
+function sortByDays<T extends Parameters<typeof tatFor>[0] & { id: bigint; phase: string; work_state: string }>(
   rows: T[],
   rules: readonly TatRule[],
   now: Date,
   descending: boolean,
+  prioritizeBranchAccept = false,
 ): Array<T & { tat: ReturnType<typeof tatFor> }> {
   const direction = descending ? -1 : 1;
 
   return rows
     .map((row) => ({ ...row, tat: tatFor(row, rules, now) }))
     .sort((left, right) => {
+      const byBranch = branchPriority(left, right, prioritizeBranchAccept);
+      if (byBranch !== 0) return byBranch;
       const byDays = left.tat.days_open - right.tat.days_open;
       if (byDays !== 0) return byDays * direction;
       return compareIds(left.id, right.id) * direction;
@@ -596,8 +620,10 @@ async function listWithWhere(
   auth: AuthContext,
   query: CasefileListQuery,
   where: CasefileWhere,
+  options: { prioritizeBranchAccept?: boolean } = {},
 ): Promise<{ data: CasefileSummary[]; meta: { page: number; page_size: number; total: number } }> {
   const { field, descending } = parseSort(query.sort);
+  const prioritizeBranchAccept = options.prioritizeBranchAccept ?? false;
   const skip = (query.page - 1) * query.page_size;
   const take = query.page_size;
   const now = new Date();
@@ -638,10 +664,10 @@ async function listWithWhere(
 
     const sorted =
       field === 'tat'
-        ? sortByTat(candidates, tatRules, now, descending)
+        ? sortByTat(candidates, tatRules, now, descending, prioritizeBranchAccept)
         : field === 'days'
-          ? sortByDays(candidates, tatRules, now, descending)
-          : sortCandidates(candidates, field, descending, adjusters);
+          ? sortByDays(candidates, tatRules, now, descending, prioritizeBranchAccept)
+          : sortCandidates(candidates, field, descending, adjusters, prioritizeBranchAccept);
     const pageIds = sorted.slice(skip, skip + take).map((candidate) => candidate.id);
 
     if (pageIds.length === 0) return { data: [], meta: { page: query.page, page_size: take, total } };
@@ -758,7 +784,9 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
     async list(auth, query) {
       assertCanReadCasefiles(auth);
       const adjusterIds = query.adjuster ? await adjusterIdsFor(prisma, auth.tenant_id, query.adjuster) : [];
-      return listWithWhere(prisma, auth, query, buildCasefileWhere(auth, query, adjusterIds));
+      return listWithWhere(prisma, auth, query, buildCasefileWhere(auth, query, adjusterIds), {
+        prioritizeBranchAccept: auth.roles.includes('branchmanager') || auth.roles.includes('branchclerk'),
+      });
     },
 
     async search(auth, query) {

@@ -34,8 +34,10 @@ AppShell
 
 - `AppHeader.vue` owns the global destinations: **Casefiles**, **Search**, **Claims** (claim read) and **Admin**
   (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right with the
-  notification bell before the name and role. Below 760px the menu moves to a second row instead of squeezing the
-  account, and the bell panel becomes a full-width sheet under that row.
+  notification bell before the name and role. The bell uses the brand blue so it reads as a global action, not passive
+  chrome; its unread badge is the danger red. Below 760px the menu moves to a second row instead of squeezing the
+  account, and the bell panel becomes a full-width sheet under that row. When the feed is not empty, the panel opens once
+  per browser session after login; closing it leaves the badge in charge until the session is renewed.
 - A page-level **Back** button sits at the top-right of the content on every authenticated page. It uses router history
   and falls back to Casefiles for a deep link; it is hidden on the Casefiles landing page unless there is history. On
   narrow screens it becomes full width. It is a convenience, never a substitute for the breadcrumb.
@@ -159,7 +161,7 @@ Composition, top to bottom:
 1. Breadcrumb.
 2. Page head: "Working queue" / "Archive" pill, total in scope, **Casefiles** title, one-sentence description,
    `New casefile` (opens the Register casefile dialog; hidden for a role without `casefile.create`), and the
-   **Detail search** link.
+   **Search** link.
 3. **Queue summary** (see §7): Active files, Archived, TAT due today, New / pending docs.
 4. Toolbar: Active/Archive tabs; search; stage filter; Sort menu.
 5. Table card and pager.
@@ -179,6 +181,9 @@ Table columns (7):
 
 - Whole row opens the casefile. The reference is a real link stretched over the row; keyboard and middle-click work.
 - **No hover underline on the reference.** Hover washes the whole row; the TAT accent stays red or amber.
+- **Branch acceptance is pinned.** For a branch manager or branch clerk, rows at `INTAKE/ASSIGNED` (the BRAC stage)
+  sort ahead of everything else in either direction, with a 6px brand-blue left edge. It overrides the TAT amber/red
+  edge because the branch itself is the blocker; the TAT days and state remain in their cells.
 - All sort keys are server-side (`sort` query parameter). Home and Detail-Search start on **Days open**, largest first, so
   they also list files with no TAT threshold. Stage, adjuster, TAT and days are computed sorts; the server appends `id`
   as a stable tiebreaker. **TAT due** orders overdue first, then alert, then within TAT, then files with no threshold;

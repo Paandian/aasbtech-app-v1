@@ -257,6 +257,11 @@ it into view with an 84px sticky-header offset; it is not a hash anchor, so a se
 hash cannot turn it into a no-op. Do not add a second "View documents" link in the workflow footer. The Documents card is
 collapsible and keeps its tinted green header, four groups and role-gated upload/download/delete.
 
+**Completing editing.** The transition dialog requires **I have uploaded the edited case report** and the API refuses a
+`COMPLETE_EDITING` transition when the Editor's Report section has no active file, so the confirmation is not a
+client-only checkbox. If the section is empty, the dialog says so and offers **Upload now**. Completing investigation
+keeps the V3 claim-check confirmation.
+
 **Comments.** A collapsible blue card after the four detail cards. It shows the thread oldest-first with author
 (username, falling back to full name), timestamp and body. **Any reader may post**; management (`casefile.update`) may
 soft-delete. Posting writes `COMMENT_ADDED`; deleting writes `COMMENT_DELETED`. The composer is a 2000-character
@@ -688,7 +693,7 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                 |
 | P5-10              | TAT midnight digest and double-language email (bell live; digest default off; Merimen connector pending) |
-| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done   |
+| Casefile lifecycle | Creation, branch handoff, transfer, upload confirmation and P5-02 NRIC reveal are done                   |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                     |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                               |
 

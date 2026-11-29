@@ -128,6 +128,8 @@ const documentGroups = computed(() =>
   })),
 );
 
+const hasEditedReport = computed(() => (files.value ?? []).some((file) => file.section_code === 'EDITED'));
+
 const downloading = ref<number | null>(null);
 const fileError = ref<{ id: number; message: string } | null>(null);
 
@@ -643,6 +645,8 @@ const claim = reactive<Record<ClaimKey, string>>({
 });
 
 const zeroConfirm = ref(false);
+const claimChecked = ref(false);
+const uploadConfirmed = ref(false);
 const claimValid = computed(() =>
   CLAIM_FIELDS.every((field) => /^\d+(\.\d{1,2})?$/.test(claim[field.key]) && Number(claim[field.key]) >= 0),
 );
@@ -677,6 +681,8 @@ const canSubmit = computed(() => {
   if (action.action === 'ASSIGN_BRANCH' && branchId.value === '') return false;
   if (action.action === 'INVOICE' && (invoiceNo.value.trim() === '' || invoiceTotal.value.trim() === '')) return false;
   if (action.action === 'COMPLETE_INVESTIGATION' && !claimValid.value) return false;
+  if (action.action === 'COMPLETE_INVESTIGATION' && !claimChecked.value) return false;
+  if (action.action === 'COMPLETE_EDITING' && (!uploadConfirmed.value || !hasEditedReport.value)) return false;
   return true;
 });
 
@@ -696,6 +702,8 @@ function openAction(action: AvailableTransition): void {
   invoiceNote.value = '';
   submitError.value = null;
   zeroConfirm.value = false;
+  claimChecked.value = false;
+  uploadConfirmed.value = false;
 
   const existing = detail.value?.claim;
   for (const field of CLAIM_FIELDS) {
@@ -706,6 +714,12 @@ function openAction(action: AvailableTransition): void {
 function closeAction(): void {
   if (submitting.value) return;
   chosen.value = null;
+}
+
+/** Close the transition and jump straight to the Editor's Report upload. */
+function uploadEditedReport(): void {
+  chosen.value = null;
+  openUpload('EDITED');
 }
 
 async function submitAction(): Promise<void> {
@@ -1622,7 +1636,28 @@ async function submitAction(): Promise<void> {
             </label>
           </div>
           <p v-if="zeroConfirm" class="claim-warning" role="alert">
-            You are submitting <strong>0.00</strong> for every claim category. Press “Confirm 0.00” to proceed.
+            You are submitting <strong>0.00</strong> for every claim category. Press "Confirm 0.00" to proceed.
+          </p>
+        </div>
+
+        <div v-if="chosen.action === 'COMPLETE_INVESTIGATION'" class="confirmation-block">
+          <label class="check-row">
+            <input v-model="claimChecked" type="checkbox" />
+            <span>I have checked the claim amount and all in order.</span>
+          </label>
+        </div>
+
+        <div v-if="chosen.action === 'COMPLETE_EDITING'" class="confirmation-block">
+          <p class="dialog-note">The edited case report must be attached before this step.</p>
+          <label class="check-row" :class="{ 'is-disabled': !hasEditedReport }">
+            <input v-model="uploadConfirmed" type="checkbox" :disabled="!hasEditedReport" />
+            <span>I have uploaded the edited case report.</span>
+          </label>
+          <p v-if="!hasEditedReport" class="claim-warning" role="alert">
+            No file is attached to the Editor's Report section.
+            <button v-if="canUploadSection('EDITED')" class="btn-link" type="button" @click="uploadEditedReport">
+              Upload now
+            </button>
           </p>
         </div>
 
@@ -3073,6 +3108,31 @@ async function submitAction(): Promise<void> {
   margin: 0;
   color: var(--color-danger);
   font-size: var(--text-date);
+}
+
+.confirmation-block {
+  display: grid;
+  gap: var(--space-8);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.check-row input {
+  margin-top: 2px;
+}
+
+.check-row.is-disabled {
+  color: var(--color-ash-gray);
+  cursor: not-allowed;
 }
 
 /* Responsive -------------------------------------------------------------------------------------------------- */

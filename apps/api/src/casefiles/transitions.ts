@@ -152,6 +152,21 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
         const decision = decideTransition({ auth, casefile, request, transition, liveAssignments });
         if (!decision.ok) throw new AppError(decision.error, decision.message);
 
+        // Completing editing is an attestation that the edited report exists. Enforce it, not just a checkbox.
+        if (request.action === 'COMPLETE_EDITING') {
+          const editedReports = await tx.document.count({
+            where: {
+              tenant_id: auth.tenant_id,
+              casefile_id: casefileId,
+              section_code: 'EDITED',
+              deleted_at: null,
+            },
+          });
+          if (editedReports === 0) {
+            throw AppError.businessRule('Upload the edited case report before completing editing.');
+          }
+        }
+
         // A branch-scoped caller may only accept the file into its own branch.
         if (
           request.action === 'BRANCH_ACCEPT' &&
@@ -377,6 +392,7 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
               ...(request.claim ? { claim: request.claim } : {}),
               ...(previousClaim ? { previous_claim: previousClaim } : {}),
               ...(request.invoice ? { invoice: request.invoice } : {}),
+              ...(request.action === 'COMPLETE_EDITING' ? { upload_confirmed: true } : {}),
             },
             correlation_id: idempotencyKey,
             occurred_at: now,

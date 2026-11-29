@@ -1,7 +1,6 @@
 # UI/UX redesign — working notes
 
-**Status:** document upload/delete is functionally complete (V3 parity; the upload confirmation is a deferred V4
-enhancement). The final design is **Design 05 / ADJors**, ported into Vue; **the canonical specification is
+**Status:** document upload/delete and the upload-confirmation gate are complete. The final design is **Design 05 / ADJors**, ported into Vue; **the canonical specification is
 `design.md` at the repository root**. This file is the historical working brief; where it differs, `design.md` wins.
 The static mockups are the visual record: `HTML/Design-05/Design-05-Casefile.html` and
 `HTML/Design-05/Design-05-Casefile-Detail.html`; `HTML/index.html` links the history. Design 01 and 02 stay for

@@ -308,4 +308,137 @@ describe('transition claim capture', () => {
       ],
     });
   });
+
+  it('refuses to complete editing when no edited report was uploaded', async () => {
+    const createEvent = vi.fn();
+    const tx = {
+      casefile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 1n,
+          reference_no: 'AA/TPBI/BI/1/26/KL',
+          claim_no: null,
+          phase: 'EDITING',
+          work_state: 'IN_PROGRESS',
+          row_version: 3,
+          workflow_definition_id: 1n,
+          branch_id: 2n,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      workflowTransition: {
+        findFirst: vi.fn().mockResolvedValue({
+          action_code: 'COMPLETE_EDITING',
+          from_phase: 'EDITING',
+          from_state: 'IN_PROGRESS',
+          to_phase: 'APPROVAL',
+          to_state: 'IN_PROGRESS',
+          required_permission: 'casefile.transition.edit',
+          requires_comment: false,
+          requires_assignee_role: 'EDITOR',
+        }),
+      },
+      casefileAssignment: {
+        findMany: vi.fn().mockResolvedValue([{ id: 9n, role_type: 'EDITOR', user_id: 5n }]),
+        updateMany: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+      },
+      document: { count: vi.fn().mockResolvedValue(0) },
+      casefileEvent: { create: createEvent },
+      casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
+      user: { findFirst: vi.fn(), findUnique: vi.fn() },
+      setting: { findFirst: vi.fn() },
+      notification: { createMany: vi.fn() },
+      idempotencyKey: { create: vi.fn() },
+    };
+
+    const prisma = {
+      idempotencyKey: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as PrismaClient;
+
+    const service = createTransitionService(prisma);
+    await expect(
+      service.apply(
+        {
+          ...auth,
+          roles: ['editor'],
+          permissions: ['casefile.read.assigned', 'casefile.transition.edit'],
+        },
+        1n,
+        { action: 'COMPLETE_EDITING', expected_version: 3 },
+        'idem-4',
+      ),
+    ).rejects.toThrow(/Upload the edited case report/);
+    expect(createEvent).not.toHaveBeenCalled();
+  });
+
+  it('records the upload confirmation when the edited report exists', async () => {
+    const createEvent = vi.fn().mockResolvedValue({ id: 80n });
+    const stampAssignment = vi.fn();
+    const tx = {
+      casefile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 1n,
+          reference_no: 'AA/TPBI/BI/1/26/KL',
+          claim_no: null,
+          phase: 'EDITING',
+          work_state: 'IN_PROGRESS',
+          row_version: 3,
+          workflow_definition_id: 1n,
+          branch_id: 2n,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      workflowTransition: {
+        findFirst: vi.fn().mockResolvedValue({
+          action_code: 'COMPLETE_EDITING',
+          from_phase: 'EDITING',
+          from_state: 'IN_PROGRESS',
+          to_phase: 'APPROVAL',
+          to_state: 'IN_PROGRESS',
+          required_permission: 'casefile.transition.edit',
+          requires_comment: false,
+          requires_assignee_role: 'EDITOR',
+        }),
+      },
+      casefileAssignment: {
+        findMany: vi.fn().mockResolvedValue([{ id: 9n, role_type: 'EDITOR', user_id: 5n }]),
+        updateMany: vi.fn(),
+        create: vi.fn(),
+        update: stampAssignment,
+      },
+      document: { count: vi.fn().mockResolvedValue(1) },
+      casefileEvent: { create: createEvent },
+      casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
+      user: { findFirst: vi.fn(), findUnique: vi.fn() },
+      setting: { findFirst: vi.fn() },
+      notification: { createMany: vi.fn() },
+      idempotencyKey: { create: vi.fn() },
+    };
+
+    const prisma = {
+      idempotencyKey: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as PrismaClient;
+
+    const service = createTransitionService(prisma);
+    const response = await service.apply(
+      {
+        ...auth,
+        roles: ['editor'],
+        permissions: ['casefile.read.assigned', 'casefile.transition.edit'],
+      },
+      1n,
+      { action: 'COMPLETE_EDITING', expected_version: 3 },
+      'idem-5',
+    );
+
+    expect(response.data.casefile).toMatchObject({ phase: 'APPROVAL', work_state: 'IN_PROGRESS' });
+    expect(stampAssignment).toHaveBeenCalledWith({
+      where: { id: 9n },
+      data: { completed_at: expect.any(Date) },
+    });
+    expect(createEvent.mock.calls[0]?.[0].data.payload).toMatchObject({ upload_confirmed: true });
+  });
 });

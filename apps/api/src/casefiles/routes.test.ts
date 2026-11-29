@@ -8,6 +8,7 @@ import { requestId } from '../http/request-id.js';
 import { casefileRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
@@ -133,6 +134,13 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
   const nric: CasefileNricService = {
     reveal: async (_auth, _id, field) => ({ field, value: field === 'insured' ? '900101-01-1234' : null }),
   };
+  const acknowledgement: AcknowledgementService = {
+    build: async () => ({
+      buffer: Buffer.from('%PDF-1.3 acknowledgement'),
+      filename: 'ABC123.pdf',
+      disposition: 'attachment; filename="ABC123.pdf"',
+    }),
+  };
 
   app.use(
     '/casefiles',
@@ -145,6 +153,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       creation,
       transfers,
       nric,
+      acknowledgement,
     ),
   );
   app.use(errorHandler);
@@ -440,5 +449,15 @@ describe('casefile NRIC reveal', () => {
       .send({ field: 'insured' });
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('acknowledgement letter', () => {
+  it('streams the vehicle-named PDF', async () => {
+    const response = await request(appWith(store())).get('/casefiles/12345/acknowledgement.pdf');
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('application/pdf');
+    expect(response.headers['content-disposition']).toContain('ABC123.pdf');
+    expect(response.headers['cache-control']).toBe('no-store');
   });
 });

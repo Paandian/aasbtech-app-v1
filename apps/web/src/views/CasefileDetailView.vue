@@ -15,7 +15,7 @@ import type {
 } from '@aasb/contracts';
 
 import { listActivity } from '../api/activity';
-import { getCasefile, transferCasefile } from '../api/casefiles';
+import { downloadCasefileAcknowledgement, getCasefile, transferCasefile } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { createComment, deleteComment, listComments } from '../api/comments';
 import { deleteDocument, downloadDocument, listDocuments, uploadDocument } from '../api/documents';
@@ -139,6 +139,7 @@ const documentGroups = computed(() =>
 const hasEditedReport = computed(() => (files.value ?? []).some((file) => file.section_code === 'EDITED'));
 
 const downloading = ref<number | null>(null);
+const downloadingAcknowledgement = ref(false);
 const fileError = ref<{ id: number; message: string } | null>(null);
 
 const MANAGEMENT_ROLES = new Set(['admin', 'super_admin', 'manager', 'branchmanager', 'branchclerk', 'clerk']);
@@ -282,6 +283,20 @@ async function download(document: Document): Promise<void> {
     fileError.value = { id: document.id, message };
   } finally {
     downloading.value = null;
+  }
+}
+
+async function downloadAcknowledgement(): Promise<void> {
+  const record = detail.value;
+  if (!record || downloadingAcknowledgement.value) return;
+  downloadingAcknowledgement.value = true;
+  try {
+    if (headMenu.value) headMenu.value.open = false;
+    await downloadCasefileAcknowledgement(record.id);
+  } catch (error) {
+    toast.push(error instanceof Error ? error.message : 'Could not generate the acknowledgement letter.', 'error');
+  } finally {
+    downloadingAcknowledgement.value = false;
   }
 }
 
@@ -848,6 +863,14 @@ async function submitAction(): Promise<void> {
             </svg>
           </summary>
           <div class="menu-panel">
+            <button
+              class="menu-item"
+              type="button"
+              :disabled="downloadingAcknowledgement"
+              @click="downloadAcknowledgement"
+            >
+              {{ downloadingAcknowledgement ? 'Preparing letter…' : 'Acknowledgement letter' }}
+            </button>
             <button v-if="canEdit" class="menu-item" type="button" @click="editing = true">Edit details</button>
             <button
               v-if="cancelTransition"

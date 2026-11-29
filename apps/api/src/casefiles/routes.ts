@@ -13,6 +13,7 @@ import { Router } from 'express';
 import { requirePermission } from '../auth/require-permission.js';
 import { AppError } from '../http/errors.js';
 
+import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
@@ -43,6 +44,7 @@ export function casefileRouter(
   creation: CasefileCreateService,
   transfers: CasefileTransferService,
   nric: CasefileNricService,
+  acknowledgement: AcknowledgementService,
 ): Router {
   const router = Router();
 
@@ -196,6 +198,18 @@ export function casefileRouter(
     const { field } = CasefileNricRevealSchema.parse(req.body);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ data: await nric.reveal(auth, id, field, req.requestId) });
+  });
+
+  /** The V3 acknowledgement letter, rendered server-side so the browser never assembles the contract document. */
+  router.get('/:id/acknowledgement.pdf', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const file = await acknowledgement.build(auth, parseCasefileId(req.params['id']));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', file.disposition);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(file.buffer);
   });
 
   /** Fields only. The workflow position changes exclusively through `/transitions`. */

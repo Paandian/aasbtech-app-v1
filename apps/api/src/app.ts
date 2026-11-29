@@ -19,6 +19,7 @@ import { authenticate } from './auth/authenticate.js';
 import { accountRouter, authRouter } from './auth/routes.js';
 import { bulletinRouter } from './bulletins/routes.js';
 import { createBulletinService } from './bulletins/service.js';
+import { createAcknowledgementService } from './casefiles/acknowledgement.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
 import { createCasefileCommentService } from './casefiles/comments.js';
 import { createCasefileCreateService } from './casefiles/create.js';
@@ -130,6 +131,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileCreateService(prisma),
       createCasefileTransferService(prisma),
       createCasefileNricService(prisma, auth.settings.appEncryptionKey),
+      createAcknowledgementService(prisma),
     ),
   );
 

@@ -1,4 +1,4 @@
-import { apiFetch, apiFetchBlob } from './client';
+import { apiFetch, apiFetchBlob, apiFetchBlobWithName } from './client';
 
 import type {
   CasefileCreate,
@@ -138,4 +138,16 @@ export function updateCasefile(id: number, patch: CasefilePatch): Promise<{ id: 
     method: 'PATCH',
     body: patch,
   }).then((body) => body.data);
+}
+
+/** The V3 acknowledgement letter, named after the vehicle (or claim number as a fallback). */
+export async function downloadCasefileAcknowledgement(id: number): Promise<void> {
+  const { blob, filename } = await apiFetchBlobWithName(`/casefiles/${String(id)}/acknowledgement.pdf`);
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  link.href = url;
+  link.download = filename ?? `acknowledgement-${String(id)}.pdf`;
+  link.rel = 'noopener';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }

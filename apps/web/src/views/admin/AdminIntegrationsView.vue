@@ -193,7 +193,7 @@ async function confirmAction(): Promise<void> {
 <template>
   <AdminPageHeader
     title="Integrations"
-    lede="Merimen batches and the pending-row review queue. Approving links a matching casefile by claim number; it does not create one."
+    lede="Merimen batches and the pending-row review queue. Approving links a matching casefile by claim number; it does not create one. The SFTP scheduler stays off until a super administrator enables it under Settings → Scheduled jobs."
   />
 
   <div class="admin-stack">

@@ -30,7 +30,7 @@ const maintenanceLabel = computed(() => {
 <template>
   <AdminPageHeader
     title="Settings"
-    lede="Deployment-owned policy is shown read-only here. Operational toggles live on Maintenance, Email and Claim settings."
+    lede="Deployment-owned policy is shown read-only here. Operational toggles live on Maintenance, Email, Claim settings, Notifications and Scheduled jobs."
   />
 
   <div class="admin-stack">
@@ -107,6 +107,14 @@ const maintenanceLabel = computed(() => {
         subtitle="The global bell and email notifications are queued only while this switch is on."
         icon="activity"
         tone="green"
+      />
+
+      <AdminSettingsGroup
+        group="jobs"
+        title="Scheduled jobs"
+        subtitle="Merimen ingestion and the midnight TAT digest are off until UAT is complete."
+        icon="activity"
+        tone="amber"
       />
     </template>
   </div>

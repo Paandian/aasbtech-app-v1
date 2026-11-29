@@ -5,6 +5,7 @@ import { env } from '../config.js';
 import { createPrismaClient } from '../db/prisma.js';
 import { logger } from '../logger.js';
 import { mailSettingsFromEnv } from '../mail/settings.js';
+import { runTatDigestOnce, TAT_DIGEST_JOB } from '../notifications/tat-digest.js';
 
 import { claimOutboxBatch, requeueStaleSending, runOutboxOnce } from './outbox.js';
 import { createNotificationSender } from './sender.js';
@@ -14,6 +15,8 @@ const sender = createNotificationSender(mailSettingsFromEnv(env), logger);
 
 const CALENDAR_INTERVAL_MS = 60_000;
 let lastCalendarAt = 0;
+const TAT_DIGEST_INTERVAL_MS = 60_000;
+let lastTatDigestAt = 0;
 
 /** The calendar is minute-granular; most calls do no writes, so a job run is recorded only when something moved. */
 async function runCalendarOnce(): Promise<void> {
@@ -32,6 +35,23 @@ async function runCalendarOnce(): Promise<void> {
     data: { status: 'OK', finished_at: new Date(), stats: result },
   });
   logger.info(result, 'claim calendar processed');
+}
+
+/** The TAT digest switch is off by default, so most calls read one setting and do nothing. */
+async function runTatDigestJobOnce(): Promise<void> {
+  const now = new Date();
+  if (now.getTime() - lastTatDigestAt < TAT_DIGEST_INTERVAL_MS) return;
+  lastTatDigestAt = now.getTime();
+
+  const result = await runTatDigestOnce(prisma, now);
+  if (result.recipients === 0) return;
+
+  const run = await prisma.jobRun.create({ data: { job_code: TAT_DIGEST_JOB } });
+  await prisma.jobRun.update({
+    where: { id: run.id },
+    data: { status: 'OK', finished_at: new Date(), stats: result },
+  });
+  logger.info(result, 'TAT digest queued');
 }
 
 // A previous process may have died between claim and delivery. Single worker, so these are ours to finish.
@@ -99,6 +119,12 @@ async function runForever(): Promise<void> {
       logger.error({ err: error }, 'claim calendar failed');
     }
 
+    try {
+      await runTatDigestJobOnce();
+    } catch (error) {
+      logger.error({ err: error }, 'TAT digest failed');
+    }
+
     if (controller.signal.aborted) break;
     await sleep(env.OUTBOX_POLL_INTERVAL_MS, controller.signal);
   }
@@ -121,6 +147,8 @@ if (process.argv.includes('--once')) {
     logger.info(result, 'outbox run complete');
     const calendar = await runClaimCalendar(prisma);
     logger.info(calendar, 'claim calendar run complete');
+    const digest = await runTatDigestOnce(prisma);
+    logger.info(digest, 'TAT digest run complete');
   } catch (error) {
     logger.error({ err: error }, 'outbox run failed');
     process.exitCode = 1;

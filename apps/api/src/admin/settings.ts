@@ -155,6 +155,26 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     min: null,
     max: null,
   },
+  {
+    key: 'jobs.merimen.enabled',
+    group: 'jobs',
+    label: 'Merimen integration scheduler',
+    type: 'boolean',
+    default: false,
+    hint: 'Enables the Merimen integration scheduler when the SFTP connector is deployed. Keep off in development and until UAT is complete.',
+    min: null,
+    max: null,
+  },
+  {
+    key: 'jobs.tat_alerts.enabled',
+    group: 'jobs',
+    label: 'TAT midnight notification',
+    type: 'boolean',
+    default: false,
+    hint: 'Queues one overdue-file digest per adjuster and branch manager after midnight (Malaysia). Keep off in development and until UAT is complete.',
+    min: null,
+    max: null,
+  },
 ];
 
 const GROUPS: ReadonlyArray<Omit<AdminSettingGroupView, 'settings'>> = [
@@ -177,7 +197,12 @@ const GROUPS: ReadonlyArray<Omit<AdminSettingGroupView, 'settings'>> = [
   {
     code: 'notifications',
     title: 'Notifications',
-    description: 'The notification switch is stored for the bell and digest slice (P5-10).',
+    description: 'The global bell and email outbox share one switch.',
+  },
+  {
+    code: 'jobs',
+    title: 'Scheduled jobs',
+    description: 'Integration and midnight notification jobs stay off until an administrator turns them on.',
   },
 ];
 

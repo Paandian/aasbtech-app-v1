@@ -64,7 +64,7 @@ Out of scope for this version:
 
 - Executing the payment, bank reconciliation, payment batches or GL codes.
 - Profile images.
-- General notification centre beyond the header bell and claim/casefile messages (the nightly digest is the remaining P5-10 work).
+- General notification centre beyond the header bell and claim/casefile messages (the TAT digest is behind an off-by-default switch).
 
 ---
 
@@ -549,6 +549,8 @@ and linked from the claims dashboard.
   - **Correction window** (default 24 hours).
   - **Allow missing claim group creation** (default off; shows the admin-only repair action).
   - Notifications enabled (default on; when off, claim, casefile-assignment and correction notifications are not queued).
+  - **TAT midnight notification** (default off; `jobs.tat_alerts.enabled`) and **Merimen integration scheduler**
+    (default off; `jobs.merimen.enabled`). Both are in Admin → System → Settings → Scheduled jobs.
     The manager-forward day is **derived** as adjuster lock day + manager review days (6 + 3 = 9). The payroll-forward
     day is manager-forward + payroll review days (9 + 4 = 13). There is no separate forward-day input, so changing a
     review duration moves the later deadline automatically.

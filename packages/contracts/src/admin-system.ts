@@ -11,7 +11,7 @@ import { IdSchema, IsoDateTimeSchema, PageMetaSchema } from './common.js';
 
 /* Settings ----------------------------------------------------------------------------------------------------- */
 
-export const ADMIN_SETTING_GROUPS = ['maintenance', 'email', 'claims', 'notifications'] as const;
+export const ADMIN_SETTING_GROUPS = ['maintenance', 'email', 'claims', 'notifications', 'jobs'] as const;
 export const AdminSettingGroupSchema = z.enum(ADMIN_SETTING_GROUPS);
 export type AdminSettingGroup = z.infer<typeof AdminSettingGroupSchema>;
 
@@ -92,6 +92,8 @@ export const AdminSettingsUpdateSchema = z
     'claims.allow_manual_group': z.boolean().optional(),
     'claims.correction_hours': z.number().int().min(1).max(720).optional(),
     'notifications.enabled': z.boolean().optional(),
+    'jobs.merimen.enabled': z.boolean().optional(),
+    'jobs.tat_alerts.enabled': z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one setting is required')
   .superRefine((value, context) => {

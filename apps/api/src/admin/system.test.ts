@@ -17,6 +17,8 @@ describe('admin system contracts', () => {
         'claims.manager_review_days': 3,
         'claims.payroll_review_days': 4,
         'notifications.enabled': false,
+        'jobs.merimen.enabled': false,
+        'jobs.tat_alerts.enabled': true,
       }),
     ).toMatchObject({ 'maintenance.enabled': true });
   });

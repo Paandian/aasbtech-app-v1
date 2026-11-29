@@ -7,11 +7,11 @@ import AdminPanel from './AdminPanel.vue';
 
 import type { AdminNavIconName } from '../lib/adminIcons';
 import type { AdminTone } from '../lib/adminUi';
-import type { AdminSetting, AdminSettingsUpdate } from '@aasb/contracts';
+import type { AdminSetting, AdminSettingGroup, AdminSettingsUpdate } from '@aasb/contracts';
 
 const props = withDefaults(
   defineProps<{
-    group: 'maintenance' | 'email' | 'claims' | 'notifications';
+    group: AdminSettingGroup;
     title: string;
     subtitle: string;
     icon?: AdminNavIconName;

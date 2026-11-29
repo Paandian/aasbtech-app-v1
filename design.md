@@ -362,8 +362,8 @@ nested `RouterView`. The top nav carries only **Admin**; the side nav carries th
   surface exposes the author or the audience rules.
 - **System & operations (ADM-4).** The System group is super-administrator only in the navigation and in the API. The
   eight screens:
-  - **Settings** — deployment-owned session/mail facts read-only, notification switch, and shortcuts to the operational
-    pages.
+  - **Settings** - deployment-owned session/mail facts read-only, notification switch, a **Scheduled jobs** group for the
+    Merimen integration scheduler and the TAT midnight digest (both default off), and shortcuts to the operational pages.
   - **Maintenance** — the switch, message and optional UTC window; an active window blocks every feature route for
     non-super users with a 503 `MAINTENANCE` envelope, while sign-in, refresh, reset and the public banner stay available.
     Super administrators pass through to turn it off.
@@ -684,13 +684,13 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 
 **Pending, in the order the existing plan expects:**
 
-| Phase / task       | Work                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                               |
-| P5-10              | Overdue alerts and nightly digest email (global bell is live)                                          |
-| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done |
-| Deferred V4        | Delete-request workflow; per-user landing preference                                                   |
-| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                             |
+| Phase / task       | Work                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                                 |
+| P5-10              | TAT midnight digest and double-language email (bell live; digest default off; Merimen connector pending) |
+| Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done   |
+| Deferred V4        | Delete-request workflow; per-user landing preference                                                     |
+| Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                               |
 
 **P5-06 is complete:** comments (add, list, management soft-delete), the per-file event feed and the admin View all
 dialog are live. **P5-05 is complete:** the four Home queue cards load from one scoped aggregate, TAT is computed from
@@ -707,5 +707,6 @@ tenant profile and bulletins are usable, and the committed Playwright flow in CI
 registration, notice board, audit record and super-only boundary. The queue/TAT cards and Search are now live.
 **P5-02 NRIC reveal is live:** one sealed field at a time, permission-gated and audited. **P5-08 monthly claims is
 complete:** `/claims` and `/claims/:id` run the group from draft to paid through manager and two payroll steps, with
-Sections A/B/C, documents, the PDF report, bookkeeping and history retention. The global bell is live; the nightly
-overdue digest and dual-language templates are the remaining P5-10 work.
+Sections A/B/C, documents, the PDF report, bookkeeping and history retention. The global bell is live, and the TAT
+midnight digest is implemented behind `jobs.tat_alerts.enabled` (default off); the Merimen SFTP connector remains
+pending P5-09.

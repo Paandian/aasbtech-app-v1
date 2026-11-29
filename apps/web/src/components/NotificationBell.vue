@@ -35,6 +35,9 @@ type NotificationPayload = {
   month?: string;
   phase?: string;
   state?: string;
+  count?: number;
+  date?: string;
+  remaining?: number;
 };
 
 function payload(notification: Notification): NotificationPayload {
@@ -49,6 +52,8 @@ function title(notification: Notification): string {
       return 'Casefile assigned to you';
     case 'CASEFILE_BRANCH_ASSIGNED':
       return 'Casefile assigned to your branch';
+    case 'TAT_OVERDUE_DIGEST':
+      return 'Overdue files digest';
     default:
       return notification.template_code
         .replaceAll('_', ' ')
@@ -59,6 +64,12 @@ function title(notification: Notification): string {
 
 function description(notification: Notification): string {
   const value = payload(notification);
+  if (notification.template_code === 'TAT_OVERDUE_DIGEST') {
+    const count = value.count ?? 0;
+    const remaining = value.remaining ?? 0;
+    const suffix = remaining > 0 ? ` (+${String(remaining)} more)` : '';
+    return `${String(count)} overdue file${count === 1 ? '' : 's'} as at ${value.date ?? 'today'}${suffix}`;
+  }
   if (value.body) return value.body;
   if (value.reference_no) {
     if (notification.template_code === 'CASEFILE_BRANCH_ASSIGNED') {
@@ -103,6 +114,11 @@ function markRead(notification: Notification): void {
 function openNotification(notification: Notification): void {
   markRead(notification);
   const value = payload(notification);
+  if (notification.template_code === 'TAT_OVERDUE_DIGEST') {
+    if (bell.value) bell.value.open = false;
+    void router.push({ name: 'casefiles' });
+    return;
+  }
   if (value.group_id !== undefined) {
     if (bell.value) bell.value.open = false;
     void router.push({ name: 'claim', params: { id: String(value.group_id) } });

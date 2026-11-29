@@ -377,10 +377,12 @@ different script with the same artifact; adding API instances is an `instances` 
 
 ## 21. Non-production jobs are off by default
 
-**Decision.** Scheduled V4 work sits behind settings that default to false: `jobs.scheduler`, `jobs.email`,
-`jobs.tat_alerts`, `jobs.merimen` and `jobs.claims`. A super-admin screen (Phase 6) toggles them, every change is audited,
-and production enables each one deliberately after the cutover smoke test. Email delivery remains an environment
-setting (`MAIL_TRANSPORT`) and UAT uses a redirect/allowlist, not real recipients.
+**Decision.** Scheduled V4 work sits behind settings that default to false: `jobs.tat_alerts.enabled`,
+`jobs.merimen.enabled` (plus the reserved `jobs.email` and `jobs.claims`). A super-admin screen
+(Admin → System → Settings → Scheduled jobs) toggles them, every change is audited, and production enables each one
+deliberately after the cutover smoke test. Email delivery remains an environment setting (`MAIL_TRANSPORT`) and UAT uses
+a redirect/allowlist, not real recipients. The TAT digest is implemented; the Merimen switch gates the SFTP connector
+when P5-09 lands.
 
 **Why.** V3's TAT alert cron runs at 00:01 Malaysia time and emails real adjusters; its Merimen scheduler consumes an SFTP
 inbox; the claim cron runs even in development (MGMT-04). A UAT copy that starts the same jobs either duplicates emails,

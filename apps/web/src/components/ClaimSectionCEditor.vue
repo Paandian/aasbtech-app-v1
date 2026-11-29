@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue';
 
 import { ApiError } from '../api/client';
 import { replaceClaimSectionCFull } from '../api/claims';
-import { formatMoney } from '../lib/format';
+import { formatAmount } from '../lib/format';
 import AppDialog from './AppDialog.vue';
 
 import type { ClaimGroupDetail } from '@aasb/contracts';
@@ -258,7 +258,7 @@ async function save(): Promise<void> {
             </td>
             <td>
               <span v-if="row.line_type === 'ACCOMODATION'" class="computed">
-                {{ formatMoney(rowAmount(row).toFixed(2)) }}
+                {{ formatAmount(rowAmount(row).toFixed(2)) }}
               </span>
               <input v-else v-model="row.amount" aria-label="Amount" inputmode="decimal" />
             </td>
@@ -279,7 +279,7 @@ async function save(): Promise<void> {
 
       <div class="footer-row">
         <button class="btn btn-secondary btn-sm" type="button" @click="addSpecify">Add please specify row</button>
-        <span class="running-total">Section C total {{ formatMoney(total()) }}</span>
+        <span class="running-total">Section C total {{ formatAmount(total()) }}</span>
       </div>
       <p class="hint">
         Accommodation is the nightly rate × days. The travel advance is entered as a positive amount and subtracted from

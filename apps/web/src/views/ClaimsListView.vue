@@ -10,7 +10,7 @@ import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimMonthLabel, currentClaimMonth } from '../lib/claims';
-import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
+import { formatAmount, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 
@@ -207,8 +207,12 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
     </section>
 
     <p class="minimum-note">
-      Minimum claim: <strong>{{ formatMoney(counts?.minimum_amount ?? '20000.00') }}</strong> of Section A. This is a
+      Minimum claim: <strong>{{ formatAmount(counts?.minimum_amount ?? '20000.00') }}</strong> of Section A. This is a
       warning; payroll makes the final decision.
+    </p>
+    <p class="scope-note">
+      Status cards count every invoice month. The Active, Current and Pending tabs are month-scoped; their counts sit
+      beside the tab names.
     </p>
 
     <section class="toolbar" aria-label="Claim filters">
@@ -300,7 +304,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
               <td><ClaimStatusPill :status="group.status" /></td>
               <td class="num">{{ formatQuantity(group.line_count) }}</td>
               <td class="num money">
-                {{ formatMoney(group.section_a_total) }}
+                {{ formatAmount(group.section_a_total) }}
                 <span
                   v-if="belowMinimum(group.section_a_total)"
                   class="below-tag"
@@ -308,8 +312,8 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
                   >below</span
                 >
               </td>
-              <td class="num money">{{ formatMoney(group.total_amount) }}</td>
-              <td class="num money">{{ group.paid_amount ? formatMoney(group.paid_amount) : '—' }}</td>
+              <td class="num money">{{ formatAmount(group.total_amount) }}</td>
+              <td class="num money">{{ group.paid_amount ? formatAmount(group.paid_amount) : '—' }}</td>
               <td class="quiet">{{ formatTimestamp(group.updated_at) }}</td>
               <td class="arrow" aria-hidden="true">→</td>
             </tr>
@@ -501,6 +505,12 @@ h1 {
 
 .minimum-note strong {
   color: var(--color-graphite);
+}
+
+.scope-note {
+  margin: -8px 0 var(--space-16);
+  color: var(--color-fog-gray);
+  font-size: 10px;
 }
 
 .below-tag {

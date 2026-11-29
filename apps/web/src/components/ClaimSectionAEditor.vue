@@ -3,7 +3,7 @@ import { reactive, ref } from 'vue';
 
 import { ApiError } from '../api/client';
 import { replaceClaimSectionA } from '../api/claims';
-import { formatMoney } from '../lib/format';
+import { formatAmount } from '../lib/format';
 import AppDialog from './AppDialog.vue';
 
 import type { ClaimGroupDetail } from '@aasb/contracts';
@@ -131,7 +131,7 @@ async function save(): Promise<void> {
                 :aria-label="`${component.label} amount`"
               />
             </td>
-            <td class="num total">{{ formatMoney(total(row)) }}</td>
+            <td class="num total">{{ formatAmount(total(row)) }}</td>
           </tr>
         </tbody>
       </table>

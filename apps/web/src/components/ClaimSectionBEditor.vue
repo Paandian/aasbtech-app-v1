@@ -3,7 +3,7 @@ import { reactive, ref } from 'vue';
 
 import { ApiError } from '../api/client';
 import { lookupClaimCasefile, replaceClaimSectionBFull } from '../api/claims';
-import { formatMoney } from '../lib/format';
+import { formatAmount } from '../lib/format';
 import AppDialog from './AppDialog.vue';
 
 import type { ClaimCasefileLookup, ClaimGroupDetail } from '@aasb/contracts';
@@ -204,8 +204,8 @@ async function save(): Promise<void> {
           <span>{{ (row.lookup.vehicle_no ?? '—').toUpperCase() }}</span>
           <span>{{ row.lookup.insurer_name ?? '—' }}</span>
           <span>Invoice {{ row.lookup.invoice_no ?? '—' }}</span>
-          <span>Inv. {{ row.lookup.invoice_amount ? formatMoney(row.lookup.invoice_amount) : '—' }}</span>
-          <span>Adj. {{ row.lookup.adj_fees ? formatMoney(row.lookup.adj_fees) : '—' }}</span>
+          <span>Inv. {{ row.lookup.invoice_amount ? formatAmount(row.lookup.invoice_amount) : '—' }}</span>
+          <span>Adj. {{ row.lookup.adj_fees ? formatAmount(row.lookup.adj_fees) : '—' }}</span>
           <span>{{ row.lookup.place_of_loss ?? '—' }}</span>
         </div>
 
@@ -219,7 +219,7 @@ async function save(): Promise<void> {
             <span>{{ component.label }}</span>
             <input v-model="row.values[component.key]" inputmode="decimal" />
           </label>
-          <span class="row-total">Total {{ formatMoney(total(row)) }}</span>
+          <span class="row-total">Total {{ formatAmount(total(row)) }}</span>
         </div>
       </div>
 

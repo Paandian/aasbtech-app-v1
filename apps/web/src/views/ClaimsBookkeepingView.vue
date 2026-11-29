@@ -8,7 +8,7 @@ import { listBranches } from '../api/reference';
 import AppShell from '../components/AppShell.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimMonthLabel } from '../lib/claims';
-import { formatMoney, formatTimestamp } from '../lib/format';
+import { formatAmount, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 
@@ -157,15 +157,15 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
 
     <section class="stats" aria-label="Bookkeeping totals">
       <div class="stat">
-        <span class="stat-value">{{ formatMoney(totals?.claim_total ?? '0.00') }}</span>
+        <span class="stat-value">{{ formatAmount(totals?.claim_total ?? '0.00') }}</span>
         <span class="stat-label">Claim total</span>
       </div>
       <div class="stat">
-        <span class="stat-value">{{ formatMoney(totals?.paid_total ?? '0.00') }}</span>
+        <span class="stat-value">{{ formatAmount(totals?.paid_total ?? '0.00') }}</span>
         <span class="stat-label">Paid</span>
       </div>
       <div class="stat">
-        <span class="stat-value">{{ formatMoney(totals?.outstanding_total ?? '0.00') }}</span>
+        <span class="stat-value">{{ formatAmount(totals?.outstanding_total ?? '0.00') }}</span>
         <span class="stat-label">Outstanding</span>
       </div>
     </section>
@@ -196,9 +196,9 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
             <td>{{ row.adjuster_name }}</td>
             <td>{{ row.branch_name ?? '—' }}</td>
             <td><ClaimStatusPill :status="row.status" /></td>
-            <td class="num money">{{ formatMoney(row.claim_total) }}</td>
-            <td class="num money">{{ formatMoney(row.amount_payable) }}</td>
-            <td class="num money">{{ formatMoney(row.paid_amount) }}</td>
+            <td class="num money">{{ formatAmount(row.claim_total) }}</td>
+            <td class="num money">{{ formatAmount(row.amount_payable) }}</td>
+            <td class="num money">{{ formatAmount(row.paid_amount) }}</td>
             <td class="mono">{{ row.receipt_no ?? '—' }}</td>
             <td>{{ row.paid_at ? formatTimestamp(row.paid_at) : '—' }}</td>
             <td>{{ row.payment_proof ? 'Yes' : 'No' }}</td>

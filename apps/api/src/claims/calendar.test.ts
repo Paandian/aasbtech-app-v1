@@ -150,6 +150,17 @@ describe('claim calendar', () => {
     expect(events[0]).toMatchObject({ event_code: 'CLAIM_CORRECTION_EXPIRED', source: 'SYSTEM' });
   });
 
+  it('does not advance a historical migrated group that has no V4 deadline', async () => {
+    const { prisma, updates } = setup([
+      group({ month: '2024-01', processing_month: '2024-02', status: 'DRAFT', stage_due_at: null }),
+    ]);
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+
+    expect(result.skipped).toBe(1);
+    expect(updates).toHaveLength(0);
+  });
+
   it('does not write an event when the row version changed under it', async () => {
     const { prisma, updateMany, events } = setup([group()]);
     updateMany.mockResolvedValue({ count: 0 });

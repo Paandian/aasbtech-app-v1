@@ -379,7 +379,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
   <AppShell>
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
-      <span class="sep">/</span><span>{{ advanced ? 'Detail search' : 'Working queue' }}</span>
+      <span class="sep">/</span><span>{{ advanced ? 'Search' : 'Working queue' }}</span>
     </nav>
 
     <header class="list-head">
@@ -391,7 +391,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
           >
           <span class="reference">{{ formatQuantity(total) }} files in scope</span>
         </div>
-        <h1>{{ advanced ? 'Detail search' : 'Casefiles' }}</h1>
+        <h1>{{ advanced ? 'Search' : 'Casefiles' }}</h1>
         <p class="lede">
           {{
             advanced
@@ -401,9 +401,7 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
         </p>
       </div>
       <div class="list-head-actions">
-        <RouterLink v-if="!advanced" class="btn btn-secondary" :to="{ name: 'casefile-search' }">
-          Detail search
-        </RouterLink>
+        <RouterLink v-if="!advanced" class="btn btn-secondary" :to="{ name: 'casefile-search' }"> Search </RouterLink>
         <button v-if="canCreate && !advanced" class="btn btn-primary" type="button" @click="showCreate = true">
           New casefile
         </button>
@@ -458,11 +456,11 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
       </div>
     </section>
 
-    <section v-if="advanced" class="search-panel" aria-label="Detail search filters">
+    <section v-if="advanced" class="search-panel" aria-label="Search filters">
       <div class="search-panel-head">
         <div>
           <span class="label">Filters</span>
-          <p>Every filter combines. Detail search covers every tenant file, active and archived.</p>
+          <p>Every filter combines. Search covers every tenant file, active and archived.</p>
         </div>
         <div class="search-panel-actions">
           <span v-if="isFetching && !isPending" class="updating" role="status" aria-live="polite">

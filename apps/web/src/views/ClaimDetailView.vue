@@ -28,7 +28,7 @@ import ClaimSectionCEditor from '../components/ClaimSectionCEditor.vue';
 import ClaimLinesTable from '../components/ClaimLinesTable.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimEventDetail, claimEventLabel, claimMonthLabel, claimStatusLabel } from '../lib/claims';
-import { formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
+import { formatAmount, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
 
@@ -675,12 +675,12 @@ async function submitCancelReceipt(): Promise<void> {
             {{ group.adjuster_name }} · {{ formatQuantity(group.line_count) }} line{{
               group.line_count === 1 ? '' : 's'
             }}
-            · {{ formatMoney(total) }}
+            · {{ formatAmount(total) }}
           </p>
         </div>
         <div class="head-side">
           <span class="head-label">Paid</span>
-          <span class="head-paid">{{ group.paid_amount ? formatMoney(group.paid_amount) : 'Not paid' }}</span>
+          <span class="head-paid">{{ group.paid_amount ? formatAmount(group.paid_amount) : 'Not paid' }}</span>
         </div>
       </header>
 
@@ -739,7 +739,7 @@ async function submitCancelReceipt(): Promise<void> {
         </div>
         <div class="fact">
           <span class="fact-label">Active receipts</span>
-          <span>{{ formatMoney(activeReceiptTotal) }}</span>
+          <span>{{ formatAmount(activeReceiptTotal) }}</span>
         </div>
         <div v-if="group.carried_from_month" class="fact">
           <span class="fact-label">Carried from</span>
@@ -752,8 +752,8 @@ async function submitCancelReceipt(): Promise<void> {
       </section>
 
       <p v-if="group.below_minimum" class="minimum-warning" role="status">
-        Section A is {{ formatMoney(group.section_a_total) }}, below the
-        {{ formatMoney(group.minimum_amount) }} minimum. This is a warning; payroll makes the final decision.
+        Section A is {{ formatAmount(group.section_a_total) }}, below the
+        {{ formatAmount(group.minimum_amount) }} minimum. This is a warning; payroll makes the final decision.
       </p>
 
       <p v-if="group.correction_open" class="minimum-warning" role="status">
@@ -836,9 +836,9 @@ async function submitCancelReceipt(): Promise<void> {
               <tr v-for="line in group.lines_c" :key="line.id ?? `c-${line.label}`">
                 <td>{{ line.line_type ?? '—' }}</td>
                 <td>{{ line.label ?? '—' }}</td>
-                <td class="num money">{{ line.rate ? formatMoney(line.rate) : '—' }}</td>
+                <td class="num money">{{ line.rate ? formatAmount(line.rate) : '—' }}</td>
                 <td class="num">{{ line.days ?? '—' }}</td>
-                <td class="num money">{{ formatMoney(line.amount) }}</td>
+                <td class="num money">{{ formatAmount(line.amount) }}</td>
               </tr>
             </tbody>
           </table>
@@ -879,7 +879,7 @@ async function submitCancelReceipt(): Promise<void> {
                   </span>
                   <span v-if="receipt.cancel_reason" class="quiet"> · {{ receipt.cancel_reason }}</span>
                 </td>
-                <td class="num money">{{ formatMoney(receipt.amount) }}</td>
+                <td class="num money">{{ formatAmount(receipt.amount) }}</td>
                 <td class="num">
                   <button
                     v-if="canPay && receipt.status === 'ACTIVE'"
@@ -1210,7 +1210,7 @@ async function submitCancelReceipt(): Promise<void> {
             <label>
               <input v-model="transferIds" type="checkbox" :value="line.id" />
               <span>{{ line.section }} · {{ line.label ?? line.casefile_reference ?? `Line ${String(line.id)}` }}</span>
-              <span class="money">{{ formatMoney(line.amount) }}</span>
+              <span class="money">{{ formatAmount(line.amount) }}</span>
             </label>
           </li>
         </ul>

@@ -428,6 +428,9 @@ export async function buildClaimReport(input: { tenantName: string; detail: Clai
   if (bLines.length > 0) subtotalRow('SUB-TOTAL (Section B)', bLines);
   subtotalRow('GRAND TOTAL (A + B)', [...aLines, ...bLines]);
 
+  // Breathing room between the A+B grand-total bar and the Section C heading.
+  y += 14;
+
   // Section C: one table, no duplicated permanent rows and no generic PLEASE SPECIFY label.
   ensure(180);
   sectionTitle('SECTION C — DYNAMIC CLAIMS', 'Miscellaneous claims and the amount payable.');

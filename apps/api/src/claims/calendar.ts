@@ -55,6 +55,12 @@ function nextMonth(month: string): string {
   return start.toISOString().slice(0, 7);
 }
 
+function previousMonth(month: string): string {
+  const start = new Date(`${month}-01T00:00:00.000Z`);
+  start.setUTCMonth(start.getUTCMonth() - 1);
+  return start.toISOString().slice(0, 7);
+}
+
 /** Day N at 00:01 Kuala Lumpur. */
 function stageDueAt(month: string, day: number): Date {
   return new Date(`${month}-${String(day).padStart(2, '0')}T00:01:00+08:00`);
@@ -242,8 +248,19 @@ export async function runClaimCalendarForTenant(
   if (groups.length === 0) return result;
 
   const currentMonth = currentInvoiceMonth(now);
+  const activeInvoiceMonth = previousMonth(currentMonth);
 
   for (const group of groups) {
+    /**
+     * Historical V3 rows were migrated as DRAFT/PAYROLL_CLERK_APPROVED with no V4 deadline. The calendar must not
+     * auto-forward 2023-2025 work just because its day-13 date is in the past; only the current processing month (or a
+     * group explicitly given a deadline by a V4 activation/resume) is live.
+     */
+    if (group.status !== 'PRE-DRAFT' && group.month < activeInvoiceMonth && group.stage_due_at === null) {
+      result.skipped += 1;
+      continue;
+    }
+
     const action = transitionFor(group as GroupRow, now, currentMonth, settings);
     if (action === null) continue;
     if ('deadline' in action) {

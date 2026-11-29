@@ -27,7 +27,7 @@ type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = [
     { label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] },
-    { label: 'Detail search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
+    { label: 'Search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
   ];
 
   if (auth.hasPermission('claim.read.own') || auth.hasPermission('claim.read.all')) {

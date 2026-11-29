@@ -746,6 +746,10 @@ async function resetMfa(): Promise<void> {
               <span>{{ role.name_en }}</span>
             </label>
             <p v-if="roleOptions.length === 0" class="form-note">No roles available.</p>
+            <p class="form-note">
+              Manager and Clerk are tenant-wide. To let them act as the HQ branch manager or clerk, also tick Branch
+              Manager or Branch Clerk and select that branch below. If HQ moves, change the branch selection only.
+            </p>
           </div>
         </fieldset>
 

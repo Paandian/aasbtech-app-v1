@@ -27,7 +27,7 @@ import ClaimSectionBEditor from '../components/ClaimSectionBEditor.vue';
 import ClaimSectionCEditor from '../components/ClaimSectionCEditor.vue';
 import ClaimLinesTable from '../components/ClaimLinesTable.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
-import { claimEventDetail, claimEventLabel, claimMonthLabel, claimStatusLabel } from '../lib/claims';
+import { claimEventDetail, claimEventLabel, claimMonthLabel, claimStatusLabel, sumClaimAmounts } from '../lib/claims';
 import { formatAmount, formatQuantity, formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
@@ -144,13 +144,13 @@ const canEditSections = computed(() => {
   return false;
 });
 
-const total = computed(() => {
-  const record = group.value;
-  if (!record) return '0.00';
-  let value = 0;
-  for (const line of [...record.lines_a, ...record.lines_b, ...record.lines_c]) value += Number(line.amount);
-  return value.toFixed(2);
-});
+const sectionABTotal = computed(() =>
+  sumClaimAmounts([...(group.value?.lines_a ?? []), ...(group.value?.lines_b ?? [])]),
+);
+
+const total = computed(() =>
+  sumClaimAmounts([...(group.value?.lines_a ?? []), ...(group.value?.lines_b ?? []), ...(group.value?.lines_c ?? [])]),
+);
 
 const activeReceiptTotal = computed(() => {
   const receipts = group.value?.receipts ?? [];
@@ -820,8 +820,7 @@ async function submitCancelReceipt(): Promise<void> {
             </button>
           </div>
         </header>
-        <p v-if="group.lines_c.length === 0" class="empty">No other claims.</p>
-        <div v-else class="table-wrap">
+        <div class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -840,7 +839,20 @@ async function submitCancelReceipt(): Promise<void> {
                 <td class="num">{{ line.days ?? '—' }}</td>
                 <td class="num money">{{ formatAmount(line.amount) }}</td>
               </tr>
+              <tr v-if="group.lines_c.length === 0">
+                <td colspan="5" class="empty-row">No other claims.</td>
+              </tr>
             </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="4">Sub-total (A + B)</td>
+                <td class="num money">{{ formatAmount(sectionABTotal) }}</td>
+              </tr>
+              <tr class="payable-row">
+                <td colspan="4">Amount payable</td>
+                <td class="num money">{{ formatAmount(total) }}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </section>
@@ -1467,6 +1479,24 @@ tbody tr:last-child td {
 .money,
 .mono {
   font-family: var(--font-mono);
+}
+
+tfoot td {
+  border-top: 1px solid var(--color-hairline);
+  border-bottom: 0;
+  background: var(--color-mist-panel);
+  font-weight: var(--weight-medium);
+}
+
+tfoot .payable-row td {
+  background: var(--color-info-wash);
+  color: var(--color-primary);
+  font-weight: var(--weight-w550);
+}
+
+.empty-row {
+  color: var(--color-ash-gray);
+  text-align: center;
 }
 
 .ref-link {

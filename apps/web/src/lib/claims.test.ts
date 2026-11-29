@@ -8,6 +8,7 @@ import {
   claimStatusLabel,
   claimStatusTone,
   sortClaimLinesByInvoice,
+  sumClaimAmounts,
 } from './claims';
 
 describe('claim labels', () => {
@@ -41,6 +42,19 @@ describe('claim labels', () => {
     expect(claimEventLabel('CLAIM_LINES_MOVED')).toBe('Lines moved to the active claim');
     expect(claimEventDetail({ count: 3, remaining: 1 })).toBe('3 lines · 1 remaining');
     expect(claimEventDetail({ rows: 2 })).toBe('2 rows');
+  });
+
+  it('sums the payable total with the travel advance already negative', () => {
+    expect(
+      sumClaimAmounts([
+        { amount: '200.00' },
+        { amount: '100.00' },
+        { amount: '80.00' },
+        { amount: '-400.00' },
+        { amount: '47.00' },
+      ]),
+    ).toBe('27.00');
+    expect(sumClaimAmounts([])).toBe('0.00');
   });
 
   it('orders claim lines by invoice and derives the V3 type', () => {

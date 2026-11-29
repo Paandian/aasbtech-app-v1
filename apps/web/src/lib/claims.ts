@@ -159,6 +159,11 @@ export function claimEventDetail(payload: unknown): string | null {
   return null;
 }
 
+/** Sums claim line amounts as a two-decimal string. The travel advance is already stored negative. */
+export function sumClaimAmounts(lines: readonly { amount: string }[]): string {
+  return lines.reduce((sum, line) => sum + Number(line.amount), 0).toFixed(2);
+}
+
 /** The sample orders Section A/B by invoice number; blank invoice numbers go last. */
 export function sortClaimLinesByInvoice<T extends { invoice_no: string | null }>(lines: readonly T[]): T[] {
   return [...lines].sort((left, right) => {

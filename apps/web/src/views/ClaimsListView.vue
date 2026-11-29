@@ -36,7 +36,7 @@ const branchId = ref<number | ''>('');
 const searchInput = ref('');
 const search = ref('');
 const page = ref(1);
-const pageSize = 20;
+const pageSize = ref(20);
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
 watch(searchInput, (value) => {
@@ -55,8 +55,12 @@ watch(branchId, () => {
   adjusterId.value = '';
 });
 
+watch(pageSize, () => {
+  page.value = 1;
+});
+
 const filters = computed<ClaimFilters>(() => {
-  const value: ClaimFilters = { view: view.value, page: page.value, page_size: pageSize };
+  const value: ClaimFilters = { view: view.value, page: page.value, page_size: pageSize.value };
   if (month.value) value.month = month.value;
   if (status.value) value.status = status.value;
   if (adjusterId.value !== '') value.adjuster_id = Number(adjusterId.value);
@@ -94,7 +98,13 @@ const canCreate = computed(
   () => auth.hasPermission('claim.admin.override') && (counts.value?.allow_manual_group ?? false),
 );
 const total = computed(() => claimsData.value?.meta.total ?? 0);
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
+const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1));
+const showingTo = computed(() => Math.min(page.value * pageSize.value, total.value));
+
+function goToPage(target: number): void {
+  page.value = Math.min(Math.max(1, target), totalPages.value);
+}
 
 const errorMessage = computed(() => {
   const error = claimsError.value;
@@ -108,6 +118,25 @@ function openClaim(id: number): void {
 
 function belowMinimum(sectionA: string): boolean {
   return Number(sectionA) < Number(counts.value?.minimum_amount ?? '20000');
+}
+
+const hasFilters = computed(
+  () =>
+    searchInput.value.trim() !== '' ||
+    month.value !== '' ||
+    status.value !== '' ||
+    adjusterId.value !== '' ||
+    branchId.value !== '',
+);
+
+function clearFilters(): void {
+  searchInput.value = '';
+  search.value = '';
+  month.value = '';
+  status.value = '';
+  adjusterId.value = '';
+  branchId.value = '';
+  page.value = 1;
 }
 
 async function submitCreate(): Promise<void> {
@@ -274,6 +303,8 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
           </option>
         </select>
       </label>
+
+      <button v-if="hasFilters" class="clear-filters" type="button" @click="clearFilters">Clear filters</button>
     </section>
 
     <div class="table-card">
@@ -336,14 +367,41 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
         </table>
       </div>
 
-      <footer v-if="!isError && totalPages > 1" class="table-foot">
-        <span>{{ formatQuantity(total) }} groups · page {{ page }} of {{ totalPages }}</span>
-        <div class="pager">
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="page <= 1" @click="page -= 1">
+      <footer v-if="!isError && total > 0" class="table-foot">
+        <div class="foot-left">
+          <span class="foot-count">{{ showingFrom }}-{{ showingTo }} of {{ formatQuantity(total) }}</span>
+          <label class="size-label">
+            <span>Rows</span>
+            <select v-model.number="pageSize" class="input-size">
+              <option :value="20">20</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+          </label>
+        </div>
+        <div class="pager" aria-label="Pagination">
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="page <= 1" @click="goToPage(1)">
+            First
+          </button>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">
             Previous
           </button>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="page >= totalPages" @click="page += 1">
+          <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="page >= totalPages"
+            @click="goToPage(page + 1)"
+          >
             Next
+          </button>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="page >= totalPages"
+            @click="goToPage(totalPages)"
+          >
+            Last
           </button>
         </div>
       </footer>
@@ -638,6 +696,27 @@ h1 {
   text-transform: none;
 }
 
+.clear-filters {
+  height: 34px;
+  margin-left: auto;
+  padding: 0 10px;
+  align-self: flex-end;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-ash-gray);
+  font: inherit;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.clear-filters:hover {
+  border-color: var(--color-hairline);
+  background: var(--color-paper);
+  color: var(--color-danger-strong);
+}
+
 .table-card {
   overflow: hidden;
   border: 1px solid var(--color-hairline);
@@ -731,9 +810,47 @@ tbody tr:last-child td {
   font-size: var(--text-date);
 }
 
+.foot-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.foot-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.size-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.input-size {
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-nav);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-date);
+}
+
 .pager {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-label {
+  min-width: 92px;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  text-align: center;
 }
 
 .state {
@@ -795,6 +912,19 @@ tbody tr:last-child td {
 
   .search-field {
     min-width: 0;
+  }
+
+  .table-foot {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .foot-left {
+    flex-wrap: wrap;
+  }
+
+  .pager {
+    flex-wrap: wrap;
   }
 }
 </style>

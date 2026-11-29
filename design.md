@@ -32,9 +32,12 @@ AppShell
 └─ AppFooter      AASB bottom-left · Merit Techlab bottom-right
 ```
 
-- `AppHeader.vue` owns the global destinations: **Casefiles**, **Detail search** (every signed-in page) and **Admin**
+- `AppHeader.vue` owns the global destinations: **Casefiles**, **Search**, **Claims** (claim read) and **Admin**
   (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right. Below
   760px the menu moves to a second row instead of squeezing the account.
+- A page-level **Back** button sits at the top-right of the content on every authenticated page. It uses router history
+  and falls back to Casefiles for a deep link; it is hidden on the Casefiles landing page unless there is history. On
+  narrow screens it becomes full width. It is a convenience, never a substitute for the breadcrumb.
 - `SideNav.vue` is the contextual menu for a section with sub-pages. The admin dashboard (Users, Reference data,
   Settings, Jobs) uses it through `AppShell`'s `sidenav` slot; the shell does not need another layout.
 - `AppFooter.vue` is shared by the app and the auth pages (`narrow` on auth).
@@ -380,11 +383,13 @@ events carry real timestamps). The activity endpoint is scoped to a readable cas
 > **Target workflow:** `docs/claims-v4.md`. The active/current/pending tabs, PRE-DRAFT forecast, full A/B/C editors and
 > Section A warning are live; the SRS still adds lock/correction, PENDING transfer, documents, report and bookkeeping.
 
-**Dashboard (`/claims`).** The same shell as the casefile queue. The header states the scope (“Claims office” or “My
-claims”), the group count and a **New claim group** button for `claim.submit`. Seven compact stat cards (all, drafts,
-manager, payroll clerk, payroll manager, queried, paid) come from the list's `counts`, not seven requests. Filters are
-month, status, adjuster and branch; the table is month, adjuster, branch, status pill, line count, total, paid and
-updated. Rows open `/claims/:id`.
+**Dashboard (`/claims`).** The same shell as the casefile queue. The header states the scope ("Claims office" or "My
+claims"), the group count and an admin-only **Create missing group** repair action when the setting is enabled. Seven
+compact stat cards (all, drafts, manager, payroll clerk, payroll manager, queried, paid) come from the list's `counts`,
+not seven requests; a note says they count all invoice months while the tabs are month-scoped. Filters are month,
+status, branch and adjuster (branch first; the adjuster list is branch-scoped), with a **Clear filters** action. The
+table is month, adjuster, branch, status pill, line count, Section A total, total, paid and updated. The footer uses
+the same First/Previous/Next/Last and 20/50/100 pager as Casefiles and Bookkeeping.
 
 **Detail.** Month as the h1, adjuster/branch/line-total underneath, status pill above, paid amount on the right. The
 action bar shows only the transitions this caller may perform. Facts are activated/submitted/paid/active receipts/row
@@ -675,7 +680,6 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 
 | Phase / task       | Work                                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
-| P5-08 remainder    | Claim attachments, the 1/6/9/13/last-day scheduler and the bookkeeping/report views                    |
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                               |
 | P5-10              | Notification bell, overdue alerts, nightly digest email                                                |
 | Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done |
@@ -694,7 +698,8 @@ admin table geometry, a global toast host, short numeric breadcrumbs with a prom
 documents button and grouped Active sessions. **Admin ADM-0 through
 ADM-8 are complete:** the admin area, overview, users/roles, master data, global audit, system operations, integrations,
 tenant profile and bulletins are usable, and the committed Playwright flow in CI proves the admin write path, casefile
-registration, notice board, audit record and super-only boundary. The queue/TAT cards and Detail-Search are now live.
-**P5-02 NRIC reveal is live:** one sealed field at a time, permission-gated and audited. **P5-08 monthly claims has its
-first slice live:** `/claims` and `/claims/:id` run the group from draft to paid through manager and two payroll steps,
-with Sections A/B/C, notes and receipts; attachments, the calendar scheduler and bookkeeping remain.
+registration, notice board, audit record and super-only boundary. The queue/TAT cards and Search are now live.
+**P5-02 NRIC reveal is live:** one sealed field at a time, permission-gated and audited. **P5-08 monthly claims is
+complete:** `/claims` and `/claims/:id` run the group from draft to paid through manager and two payroll steps, with
+Sections A/B/C, documents, the PDF report, bookkeeping and history retention; the notification bell/digest remains
+P5-10.

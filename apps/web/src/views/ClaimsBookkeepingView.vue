@@ -83,6 +83,25 @@ function applySearch(): void {
   search.value = searchInput.value.trim();
 }
 
+const hasFilters = computed(
+  () =>
+    monthFrom.value !== '' ||
+    monthTo.value !== '' ||
+    adjusterId.value !== '' ||
+    branchId.value !== '' ||
+    searchInput.value.trim() !== '',
+);
+
+function clearFilters(): void {
+  monthFrom.value = '';
+  monthTo.value = '';
+  adjusterId.value = '';
+  branchId.value = '';
+  searchInput.value = '';
+  search.value = '';
+  page.value = 1;
+}
+
 async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
   exporting.value = format;
   try {
@@ -175,6 +194,7 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
           <button class="btn btn-secondary btn-sm" type="submit">Apply</button>
         </div>
       </form>
+      <button v-if="hasFilters" class="clear-filters" type="button" @click="clearFilters">Clear filters</button>
     </section>
 
     <section class="stats" aria-label="Bookkeeping totals">
@@ -400,6 +420,27 @@ h1 {
 .search-row {
   display: flex;
   gap: 6px;
+}
+
+.clear-filters {
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  align-self: flex-end;
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--color-ash-gray);
+  font: inherit;
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.clear-filters:hover {
+  border-color: var(--color-hairline);
+  background: var(--color-paper);
+  color: var(--color-danger-strong);
 }
 
 .search-row input {

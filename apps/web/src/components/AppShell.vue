@@ -2,6 +2,7 @@
 import AppFooter from './AppFooter.vue';
 import AppHeader from './AppHeader.vue';
 import MaintenanceBanner from './MaintenanceBanner.vue';
+import PageBack from './PageBack.vue';
 import WorkspaceBulletins from './WorkspaceBulletins.vue';
 
 /**
@@ -27,6 +28,7 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
       </aside>
 
       <main class="page">
+        <PageBack />
         <slot />
       </main>
     </div>

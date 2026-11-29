@@ -298,6 +298,15 @@ function clearAdvanced(): void {
   referenceNo.value = '';
 }
 
+const homeHasFilters = computed(() => searchInput.value.trim() !== '' || stages.value.length > 0);
+
+function clearHomeFilters(): void {
+  searchInput.value = '';
+  search.value = '';
+  stages.value = [];
+  page.value = 1;
+}
+
 async function exportExcel(pageOnly = false): Promise<void> {
   if (exportBusy.value) return;
   exportBusy.value = true;
@@ -642,6 +651,15 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
             </button>
           </div>
         </details>
+
+        <button
+          v-if="!advanced && homeHasFilters"
+          class="btn btn-secondary btn-sm"
+          type="button"
+          @click="clearHomeFilters"
+        >
+          Clear
+        </button>
       </div>
     </div>
 

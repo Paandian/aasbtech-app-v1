@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-29
-**Latest code commit:** `2e40f79` - CI green, working tree clean; the claims handoff and laptop database sequence are in §9.
+**Latest code commit:** `30551e3` - CI green, working tree clean; the claims handoff and laptop database sequence are in §9.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -527,7 +527,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff - resume on the laptop
 
-**Paused 2026-11-29.** Latest code commit `2e40f79`; CI is green on `ubuntu-24.04` (the runner pin was needed because
+**Paused 2026-11-29.** Latest code commit `30551e3`; CI is green on `ubuntu-24.04` (the runner pin was needed because
 `ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The working tree has the
 current-month forecast fix and the unlock/correction slice.
 

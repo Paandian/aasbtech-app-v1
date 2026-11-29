@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-29
-**Latest code commit:** `30551e3` - CI green, working tree clean; the claims handoff and laptop database sequence are in §9.
+**Latest code commit:** `291f864` - CI green, working tree clean; the claims handoff and laptop database sequence are in §9.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -528,13 +528,13 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff - resume on the laptop
 
-**Paused 2026-11-29.** Latest code commit `30551e3`; CI is green on `ubuntu-24.04` (the runner pin was needed because
-`ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The working tree has the
-current-month forecast fix and the unlock/correction slice.
+**Paused 2026-11-29.** Latest code commit `291f864`; CI is green on `ubuntu-24.04` (the runner pin was needed because
+`ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The working tree is clean; the
+global notification bell and the claims settings/retention batch are committed.
 
-**State at handoff:** 425 API + 56 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
-pass. The casefile workflow, admin ADM-0 to ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal and the P5-08 claims
-foundation are live. The claims module now has:
+**State at handoff:** 432 API + 56 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
+pass. The casefile workflow, admin ADM-0 to ADM-8, P5-05 Search/TAT, P5-02 NRIC reveal, the P5-08 claims module and
+the global notification bell are live. The claims module now has:
 
 - `/claims` with **Active claims / Current month / Pending** tabs and per-tab counts.
 - A PRE-DRAFT current-month forecast that is materialised automatically with processing month M+1, so it cannot be
@@ -548,6 +548,9 @@ foundation are live. The claims module now has:
   to that stage and expiry back to the reviewer.
 - **Targeted correction messages** on the claim (optional Section B/C line), queued to the bell and email outbox, plus
   **manual holds** placed or released by a reviewer.
+- **Global notification bell** in the header with an unread badge, a 15-item feed, mark-one/mark-all read and a 60-second
+  refresh. Claim messages open the claim; casefile assignments open the file. The `notifications.enabled` setting stops
+  new bell and email rows. The nightly overdue digest and dual-language templates are the remaining P5-10 work.
 - **PENDING line transfer**: select Section A/B lines into the active draft with lineage, target totals/minimum, and
   automatic `TRANSFERRED` when none remain. The notification rows go through `apps/api/src/notifications/queue.ts`; the
   global bell read API/UI is still P5-10.

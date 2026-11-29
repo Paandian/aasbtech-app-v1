@@ -630,3 +630,21 @@ master had 15 rows for 13 real branches. After the correction: 13 branches, 155 
 districts in Johor.
 
 **Cost to reverse.** One migration and an ETL re-run; nothing else reads the old column.
+
+---
+
+## 33. The V3 TAT email template is a separate per-case reminder
+
+**Decision.** The current V4 TAT job stays an aggregate nightly digest behind `jobs.tat_alerts.enabled`. The client's V3
+template is not copied into that digest. It is a **per-case** reminder at `tatAlert + 1` days, subject
+**REPORT SUBMISSION REMINDER**, sent to the adjuster and `sys.admin`, with the vehicle, AASB reference, insurer, assigned
+date, department, sub-category, branch and adjuster. Adopting it needs a dedicated reminder job and a per-case sent
+marker.
+
+**Why.** The V3 wording says the report is due "within the next three days"; that sentence only makes sense at the
+`tatAlert + 1` trigger. Sending it from the overdue digest, or copying it without the per-case fields, would be a
+half-faithful template. The source is
+`aasbtech-v3/do-backend-v3/app/controllers/transporter.controller.js` (`sendTatAlerts`).
+
+**Cost to reverse.** Add the reminder job, select the full case fields and add a per-case sent identity; the digest can
+remain as an additional summary.

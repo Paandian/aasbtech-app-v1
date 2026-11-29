@@ -532,13 +532,13 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff - resume on the laptop
 
-**Paused 2026-11-29.** Latest code commit `c3c94f1`; local gates are green and the previous push is green on `ubuntu-24.04` (the runner pin was needed because
-`ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The working tree is clean; the
-global notification bell and the claims settings/retention batch are committed.
+**Paused 2026-11-29.** Latest code commit `c3c94f1`; local gates are green and CI `46239643367` is green on `ubuntu-24.04` (the runner pin was needed because
+`ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). The bell, branch handoff, TAT
+digest, upload confirmation, claims settings/retention and TAT test guidance are committed.
 
 **State at handoff:** 445 API + 56 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
 pass. The casefile workflow, admin ADM-0 to ADM-8, P5-05 Search/TAT, P5-02 NRIC reveal, the P5-08 claims module and
-the global notification bell are live. The claims module now has:
+the global notification bell, the TAT digest switch and the upload confirmation are live. The claims module now has:
 
 - `/claims` with **Active claims / Current month / Pending** tabs and per-tab counts.
 - A PRE-DRAFT current-month forecast that is materialised automatically with processing month M+1, so it cannot be
@@ -556,7 +556,8 @@ the global notification bell are live. The claims module now has:
   refresh. Claim messages open the claim; casefile assignments and branch handoffs open the file. The panel auto-opens
   once per browser session when the feed is non-empty. The `notifications.enabled` setting stops new bell and email rows.
   The **TAT midnight digest** is built behind `jobs.tat_alerts.enabled` (default off); the Merimen SFTP connector itself
-  is still pending P5-09.
+  is still pending P5-09. The V3 client TAT email template is documented as a follow-up below; the current digest is a
+  V4 aggregate, not the per-case V3 reminder.
 - **PENDING line transfer**: select Section A/B lines into the active draft with lineage, target totals/minimum, and
   automatic `TRANSFERRED` when none remain. The notification rows go through `apps/api/src/notifications/queue.ts` and
   the global bell reads them.
@@ -569,8 +570,25 @@ the global notification bell are live. The claims module now has:
 - **Migrated Section A components**: `scripts/migrate-v3/backfill-claim-lines.ts` filled 4,342 component sets across 6,218 lines, matching each line to its V3 claim; the report now shows the full breakdown.
 - Section A/B/C editors visually checked at 1440px; probe group/user removed.
 
-`docs/claims-v4.md` is the authoritative claims SRS and P5-08 is complete. Next: **P5-07** reports/print, the upload
-confirmation and the remaining **P5-10** digest/templates, then the Phase 4 close-out.
+`docs/claims-v4.md` is the authoritative claims SRS and P5-08 is complete. Next: **P5-07** reports/print, the Merimen
+SFTP connector, the V3 TAT template alignment, then the Phase 4 close-out.
+
+**V3 TAT email template - documented follow-up.** V3's client template lives in
+`aasbtech-v3/do-backend-v3/app/controllers/transporter.controller.js` (`sendTatAlerts`). It is a **per-case** reminder
+sent at `tatAlert + 1` days, subject **REPORT SUBMISSION REMINDER**, to the adjuster and `sys.admin`, with the
+vehicle, AASB reference, insurer, assigned date, department, sub-category, branch and adjuster. The current V4 job is
+an **aggregate nightly overdue digest** with its own bilingual copy. Copying the V3 wording into the digest would be
+wrong because that wording assumes the alert+1 trigger ("within the next three days"). Adopting it needs a dedicated
+per-case reminder job and a per-case sent marker. This is intentionally deferred, not half-implemented.
+
+**Local data after this session:** the branch-handoff backfill created 163 BELL-only rows for 36 current BRAC files
+and 40 branch managers/clerks; `wp.manager` now has 10 unread branch-accept notifications. The TAT job is off (no
+`jobs.tat_alerts.enabled` row), so no digest has been queued. No schema migration was added by the bell, TAT or
+upload-confirmation batches.
+
+**Useful commands:** `scripts/backfill-branch-notifications.ts` (dry-run by default; `--apply` writes BELL rows) and
+`scripts/preview-tat-digest.ts` (renders the exact worker email to `%TEMP%\aasb-tat-digest`, no SMTP). The complete
+TAT development test procedure is in `docs/guidance/tat-testing.md`.
 
 **Claims status counts (2026-11-29):** the dashboard currently reads 2,368 groups total, 2,085 payroll-manager, 214 pending, 69 current PRE-DRAFT and 71 October active. The 2,085 are historical V3 groups that an earlier calendar catch-up advanced to `PAYROLL_MANAGER_REVIEW`; the V3 source has 1,952 DRAFT, 141 PAYROLL_CLERK_APPROVED and 214 PENDING. The new guard stops further auto-forwarding, but restoring the source statuses (or archiving the historical drafts) is a data decision still to make. 71 and 69 are claim groups/adjusters with October and November invoices, not a headcount.
 

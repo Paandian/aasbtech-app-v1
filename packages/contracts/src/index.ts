@@ -19,5 +19,6 @@ export * from './errors.js';
 export * from './notifications.js';
 export * from './permissions.js';
 export * from './reference.js';
+export * from './reports.js';
 export * from './tenant.js';
 export * from './workflow.js';

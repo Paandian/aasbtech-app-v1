@@ -35,6 +35,10 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ label: 'Claims', to: { name: 'claims' }, matches: ['claims', 'claim'], prefix: '/claims' });
   }
 
+  if (auth.hasPermission('report.view')) {
+    items.push({ label: 'Reports', to: { name: 'reports' }, matches: ['reports'], prefix: '/reports' });
+  }
+
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
   }

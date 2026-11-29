@@ -74,6 +74,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true, anyPermission: ['claim.read.own', 'claim.read.all'] },
       },
       {
+        path: '/reports/:code?',
+        name: 'reports',
+        component: () => import('../views/ReportsView.vue'),
+        meta: { requiresAuth: true, permission: 'report.view' },
+      },
+      {
         path: '/admin',
         component: () => import('../views/admin/AdminLayout.vue'),
         meta: { requiresAuth: true, adminArea: true },

@@ -444,23 +444,25 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
 
 **Spec:** `docs/next-implementation.md`. These are genuine V3 gaps or owner-requested V4 features, not part of P5-07.
 
-| #   | Slice                    | Why it is open                                                                                                   | Main work                                                                                                           |
-| --- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 1   | Casefile fraud tri-state | V4 only has generic `is_flagged`/`flag_reason`; V3 had Genuine / Suspected Fraud / Fraud with a mandatory remark | `fraud_status` model + backfill, permission, audited PATCH/event, detail dialog and list chip                       |
-| 2   | Profile page + avatar    | Schema fields exist but there is no self-service profile/photo API or `/profile` page                            | Token-scoped profile GET/PATCH, 2 MB image upload/replace/delete, audit, profile cards and header avatar            |
-| 3   | Welcome + TAT summary    | Home has one TAT card and the digest exists; V3 `/welcome` had alert-level and max-level counts                  | Scope-aware alert/overdue counts, `/welcome` greeting/cards/overdue panel/quick links                               |
-| 4   | My Tasks                 | V4 has no personal queue or bulk accept                                                                          | Token-derived active-assignment query, `/my-tasks`, bulk accept with per-row results, badge                         |
-| 5   | Listing                  | V4 has no department/branch cards with stage counts                                                              | One grouped-count API, `/listing` tabs, drill-down and shared table                                                 |
-| 6   | Director dashboard       | V3 documented a director oversight view but did not build it                                                     | New permission, firm-wide scorecard/read-only metrics and `/dashboard`                                              |
-| 7   | Navigation shell         | Top bar is text links; no shared side nav outside Admin                                                          | Side nav for Welcome/Casefiles/My Tasks/Listing/Search/Claims/Reports/Admin; icon top bar with tooltips/aria-labels |
+| #   | Slice                    | Why it is open                                                                                                   | Main work                                                                                                                         |
+| --- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Casefile fraud tri-state | V4 only has generic `is_flagged`/`flag_reason`; V3 had Genuine / Suspected Fraud / Fraud with a mandatory remark | `fraud_status` default GENUINE + all-existing backfill, permission incl. clerks, audited PATCH/event, detail dialog and list chip |
+| 2   | Profile page + avatar    | Schema fields exist but there is no self-service profile/photo API or `/profile` page                            | Token-scoped profile GET/PATCH, 2 MB image upload/replace/delete, audit, profile cards and header avatar                          |
+| 3   | Welcome + TAT summary    | Home has one TAT card and the digest exists; V3 `/welcome` had alert-level and max-level counts                  | Scope-aware alert/overdue counts, `/welcome` greeting/cards/overdue panel/quick links                                             |
+| 4   | My Tasks                 | V4 has no personal queue or bulk accept                                                                          | Token-derived active-assignment query, `/my-tasks`, bulk accept with per-row results, badge                                       |
+| 5   | Listing                  | V4 has no department/branch cards with stage counts                                                              | One grouped-count API, `/listing` tabs, drill-down and shared table                                                               |
+| 6   | Director dashboard       | V3 documented a director oversight view but did not build it                                                     | New permission, firm-wide scorecard/read-only metrics and `/dashboard`                                                            |
+| 7   | Navigation shell         | Top bar is text links; no shared side nav outside Admin                                                          | Side nav for Welcome/Casefiles/My Tasks/Listing/Search/Claims/Reports/Admin; icon top bar with tooltips/aria-labels               |
 
 Order: fraud → profile → welcome → My Tasks → Listing → Director → navigation. The separate P5-09 Merimen SFTP connector
 and Phase 4 close-out remain as below.
 
-**Confirmed 2026-11-30:** full name is self-editable; Welcome becomes the post-login landing page and opens a TAT
-alert dialog in addition to the bell dialog (sequenced, never stacked); the Director dashboard is a macro
-decision-maker scorecard with the proposed metrics; desktop uses a labelled side nav plus icon top bar, mobile uses the
-side drawer as the single primary navigation.
+**Confirmed 2026-11-30:** fraud status may be changed by clerks/branch clerks as well as admin/super admin/manager/branch
+manager; the V3 fraud feature was never used, so every existing casefile backfills to Genuine and new files default to
+Genuine. Full name is self-editable; Welcome becomes the post-login landing page and opens a TAT alert dialog in
+addition to the bell dialog (sequenced, never stacked); the Director dashboard is a macro decision-maker scorecard with
+the proposed metrics; desktop uses a labelled side nav plus icon top bar, mobile uses the side drawer as the single
+primary navigation.
 
 ---
 

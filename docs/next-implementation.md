@@ -33,8 +33,10 @@ done earlier if the links are permission-hidden until their page ships.
 - V3's `components/flag/flag.vue` opened **CHANGE CASE STATUS** with those three options and a **mandatory remark**.
   It updated the casefile, then posted a comment and returned to Home. `flagViewOnly.vue` showed the same three labels
   as a read-only icon/tooltip.
-- V4 currently has only `casefile.is_flagged` and `casefile.flag_reason`. The migration maps V3 flag `2`/`3` to
+- V4 currently has only `casefile.is_flagged` and `casefile.flag_reason`. The migration maps any V3 flag `2`/`3` to
   `is_flagged = true` plus the text `SUSPECTED FRAUD`/`FRAUD`; V3 flag `1` is treated as not flagged and is not stored.
+- **Owner confirmation 2026-11-30:** the tri-state was available in V3 but never used. There is no usable V3 flag data;
+  every V3 casefile is treated as Genuine.
 - The detail screen shows a generic **Flagged** pill and the migrated reason. There is no tri-state control, no
   mandatory-remark flow, and no event/audit specific to the status change.
 - `CasefilePatchSchema` allows `is_flagged`/`flag_reason`, but that is an admin edit, not a proper case-status action.
@@ -43,21 +45,21 @@ done earlier if the links are permission-hidden until their page ships.
 
 Add an explicit tri-state column rather than continuing to infer from text:
 
-- `casefile.fraud_status` — nullable `VARCHAR(24)` or Prisma enum: `GENUINE`, `SUSPECTED_FRAUD`, `FRAUD`.
-  `NULL` means “not assessed”, so a `GENUINE` assessment is distinguishable from an untouched file.
-- Keep `is_flagged` as the list/badge convenience flag: `true` for suspected fraud and fraud, `false` for genuine and
-  unassessed. It is derived on write, not independently editable.
+- `casefile.fraud_status` — `VARCHAR(24)` or Prisma enum: `GENUINE`, `SUSPECTED_FRAUD`, `FRAUD`, **default `GENUINE`**.
+  Every casefile starts Genuine; users move it to suspected/fraud only through the audited action.
+- Keep `is_flagged` as the list/badge convenience flag: `true` for suspected fraud and fraud, `false` for genuine.
+  It is derived on write, not independently editable.
 - Keep `flag_reason` only if the existing migrated text must remain; otherwise make the new status authoritative and
   retain `flag_reason` for historical/legacy text.
 
 ### Migration and backfill
 
-- Extend the ETL/backfill to read V3 `casefiles.flag`:
-  - `1` → `GENUINE`
-  - `2` → `SUSPECTED_FRAUD`
-  - `3` → `FRAUD`
-- If the source snapshot is unavailable at implementation time, backfill `SUSPECTED_FRAUD`/`FRAUD` from the existing
-  `flag_reason`, leave `GENUINE`/untouched rows `NULL`, and record the limitation. Do not label unknown rows as genuine.
+- Do **not** attempt a V3 `flag` mapping: the feature was never used, and the source has no meaningful 2/3 data.
+- Backfill every existing casefile to `fraud_status = 'GENUINE'`, `is_flagged = false`. This includes migrated and
+  already-created V4 rows.
+- New casefiles default to `GENUINE` in the create service and database default.
+- If the current database contains any `is_flagged`/`flag_reason` rows from an earlier migration, list them as an
+  exception report and clear them to Genuine before release; do not silently leave a mix of two models.
 - A one-off script should report counts before/after and be safe to rerun.
 
 ### API and permissions
@@ -65,8 +67,9 @@ Add an explicit tri-state column rather than continuing to infer from text:
 - `PATCH /api/v1/casefiles/:id/fraud-status`
   - Body: `{ status: 'GENUINE' | 'SUSPECTED_FRAUD' | 'FRAUD', remark: string }`
   - Remark is required and non-empty.
-  - Permission: introduce `casefile.fraud.flag`; recommend granting it to `admin`, `super_admin`, `manager` and
-    `branchmanager`. Read visibility stays with the normal casefile scope. Do **not** infer permission from role names.
+  - Permission: introduce `casefile.fraud.flag`; grant it to `admin`, `super_admin`, `manager`, `branchmanager`,
+    `clerk` and `branchclerk` (clerks included per the 2026-11-30 decision). Read visibility stays with the normal
+    casefile scope. Do **not** infer permission from role names.
   - Writes one `casefile_event` with code `CASEFILE_FRAUD_STATUS_CHANGED`, payload `{ from, to, remark }`, actor and
     timestamp. The remark should also be visible in the activity/comment context, but the event is the audit source.
   - Idempotent/optimistic behavior: include `expected_version` and return the new row version, consistent with casefile
@@ -83,7 +86,6 @@ Add an explicit tri-state column rather than continuing to infer from text:
   - Genuine — green shield
   - Suspected Fraud — amber shield
   - Fraud — red shield
-  - Unassessed — no chip or a quiet “Not assessed”.
 - Add **Change case status** to the file header menu for permitted users. It opens a shared `AppDialog` with:
   - status select,
   - required remark textarea,
@@ -96,12 +98,14 @@ Add an explicit tri-state column rather than continuing to infer from text:
 
 ### Acceptance
 
-- An authorised user can set each of the three statuses; the remark is mandatory.
+- An authorised user can set each of the three statuses; the remark is mandatory. Clerks and branch clerks are
+  authorised.
 - An unauthorised casefile reader sees the status but cannot change it.
 - Every change creates exactly one immutable event and is visible in the activity feed.
 - The list badge and detail chip agree after refresh.
-- Backfill reports the expected V3 `flag` counts and leaves genuinely unknown rows unknown.
-- Unit tests: status validation, mandatory remark, permission refusal, event payload/from-to.
+- Backfill sets every existing casefile to Genuine, new files default to Genuine, and the exception report is empty
+  unless the owner explicitly reviews a row.
+- Unit tests: status validation, mandatory remark, permission refusal and clerk permission, event payload/from-to.
 - Route test: PATCH success and 403/422.
 - Web test/E2E: detail dialog and the three read-only labels.
 
@@ -463,6 +467,9 @@ unless the owner explicitly wants a compact top mirror; duplicate active states 
 
 ## Decisions confirmed 2026-11-30
 
+- Fraud status permission includes **clerks and branch clerks**, plus admin/super admin/manager/branch manager.
+- The V3 fraud feature was never used. **All V3 casefiles are Genuine**; backfill every existing casefile to
+  `GENUINE`, default new files to `GENUINE`, and do not attempt a V3 `flag` data mapping.
 - Full name is **self-editable**; email/username/position/employee id/user code remain admin-only.
 - **Welcome is the default post-login landing page.** A TAT alert dialog opens on login as well as the bell dialog;
   sequence them so only one overlay is visible at a time.
@@ -473,7 +480,4 @@ unless the owner explicitly wants a compact top mirror; duplicate active states 
 
 ## Open decisions for the owner
 
-1. Fraud status permission: manager/admin/branch manager only, or also clerks?
-2. Backfill genuine: is the V3 source snapshot available for a one-off `flag = 1` backfill, or should untouched rows stay
-   unknown?
-3. Director first-slice metrics: confirm the proposed card/table set before the dashboard is built.
+1. Director first-slice metrics: confirm the proposed card/table set before the dashboard is built.

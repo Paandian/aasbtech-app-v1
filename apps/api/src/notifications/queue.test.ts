@@ -4,9 +4,10 @@ import { queueUserNotification } from './queue.js';
 
 import type { Prisma } from '../generated/prisma/client.js';
 
-function fakeTx(email: string | null) {
+function fakeTx(email: string | null, enabled: unknown = undefined) {
   const createMany = vi.fn().mockResolvedValue({ count: 1 });
   const tx = {
+    setting: { findFirst: vi.fn().mockResolvedValue(enabled === undefined ? null : { value: enabled }) },
     user: { findUnique: vi.fn().mockResolvedValue({ email }) },
     notification: { createMany },
   } as unknown as Prisma.TransactionClient;
@@ -40,5 +41,21 @@ describe('queueUserNotification', () => {
     const rows = createMany.mock.calls[0]?.[0] as { data: Array<Record<string, unknown>> };
     expect(rows.data).toHaveLength(1);
     expect(rows.data[0]).toMatchObject({ channel: 'BELL' });
+  });
+
+  it('queues nothing when the tenant has switched notifications off', async () => {
+    const { tx, createMany } = fakeTx('user@example.test', false);
+
+    await queueUserNotification(tx, { tenantId: 1n, userId: 5n, templateCode: 'CLAIM_MESSAGE', payload: {} });
+
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the default on when the setting row is absent', async () => {
+    const { tx, createMany } = fakeTx('user@example.test', null);
+
+    await queueUserNotification(tx, { tenantId: 1n, userId: 5n, templateCode: 'CLAIM_MESSAGE', payload: {} });
+
+    expect(createMany).toHaveBeenCalledOnce();
   });
 });

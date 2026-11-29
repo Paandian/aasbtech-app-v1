@@ -22,6 +22,7 @@ function fakeTx(email: string | null = 'adjuster@example.test') {
   const createMany = vi.fn().mockResolvedValue({ count: 1 });
   const tx = {
     claimMessage: { create },
+    setting: { findFirst: vi.fn().mockResolvedValue(null) },
     user: { findUnique: vi.fn().mockResolvedValue({ email }) },
     notification: { createMany },
   } as unknown as Prisma.TransactionClient;

@@ -33,8 +33,9 @@ AppShell
 ```
 
 - `AppHeader.vue` owns the global destinations: **Casefiles**, **Search**, **Claims** (claim read) and **Admin**
-  (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right. Below
-  760px the menu moves to a second row instead of squeezing the account.
+  (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right with the
+  notification bell before the name and role. Below 760px the menu moves to a second row instead of squeezing the
+  account, and the bell panel becomes a full-width sheet under that row.
 - A page-level **Back** button sits at the top-right of the content on every authenticated page. It uses router history
   and falls back to Casefiles for a deep link; it is hidden on the Casefiles landing page unless there is history. On
   narrow screens it becomes full width. It is a convenience, never a substitute for the breadcrumb.
@@ -681,7 +682,7 @@ admin flow in CI** (admin writes, notice board, audit record, super-only boundar
 | Phase / task       | Work                                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
 | P5-07              | Reports, compliance reports, print/acknowledgement letter and claim form                               |
-| P5-10              | Notification bell, overdue alerts, nightly digest email                                                |
+| P5-10              | Overdue alerts and nightly digest email (global bell is live)                                          |
 | Casefile lifecycle | The upload confirmation enhancement; creation, branch handoff, transfer and P5-02 NRIC reveal are done |
 | Deferred V4        | Delete-request workflow; per-user landing preference                                                   |
 | Delivery           | First CI run/branch protection, staging/UAT host, orphan handover, cutover                             |
@@ -701,5 +702,5 @@ tenant profile and bulletins are usable, and the committed Playwright flow in CI
 registration, notice board, audit record and super-only boundary. The queue/TAT cards and Search are now live.
 **P5-02 NRIC reveal is live:** one sealed field at a time, permission-gated and audited. **P5-08 monthly claims is
 complete:** `/claims` and `/claims/:id` run the group from draft to paid through manager and two payroll steps, with
-Sections A/B/C, documents, the PDF report, bookkeeping and history retention; the notification bell/digest remains
-P5-10.
+Sections A/B/C, documents, the PDF report, bookkeeping and history retention. The global bell is live; the nightly
+overdue digest and dual-language templates are the remaining P5-10 work.

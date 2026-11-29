@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { AppError } from '../http/errors.js';
+import { queueUserNotification } from '../notifications/queue.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
 import { resolveCasefileFields } from './fields.js';
@@ -122,6 +123,7 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             row_version: true,
             workflow_definition_id: true,
             branch_id: true,
+            reference_no: true,
           },
         });
         if (!casefile) throw AppError.notFound('Casefile not found');
@@ -257,6 +259,22 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
               active_key: `${String(casefileId)}:${role}`,
             },
           });
+
+          // The next person should see the file without opening email. The same producer feeds the email outbox.
+          if (decision.assign.user_id !== auth.user_id) {
+            await queueUserNotification(tx, {
+              tenantId: auth.tenant_id,
+              userId: decision.assign.user_id,
+              templateCode: 'CASEFILE_ASSIGNED',
+              payload: {
+                casefile_id: Number(casefileId),
+                reference_no: casefile.reference_no,
+                action: request.action,
+                phase: decision.toPhase,
+                state: decision.toState,
+              },
+            });
+          }
         }
 
         if (decision.stamp) {

@@ -104,7 +104,7 @@ const maintenanceLabel = computed(() => {
       <AdminSettingsGroup
         group="notifications"
         title="Notifications"
-        subtitle="The switch is stored for the bell and digest slice (P5-10). It does not change outbox delivery."
+        subtitle="The global bell and email notifications are queued only while this switch is on."
         icon="activity"
         tone="green"
       />

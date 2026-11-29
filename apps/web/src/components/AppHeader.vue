@@ -6,6 +6,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { primaryRole, roleLabel, sortRoles } from '../lib/roles';
 import { useAuthStore } from '../stores/auth';
 
+import NotificationBell from './NotificationBell.vue';
 import ProductBrand from './ProductBrand.vue';
 
 import type { RouteLocationRaw } from 'vue-router';
@@ -77,6 +78,7 @@ async function signOut(): Promise<void> {
       </nav>
 
       <div class="account">
+        <NotificationBell />
         <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
         <span class="role-pill" :title="roles.map((role) => roleLabel(role)).join(', ')">
           {{ roleLabel(badgeRole ?? '') }}{{ roles.length > 1 ? ` +${String(roles.length - 1)}` : '' }}

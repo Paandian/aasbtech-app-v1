@@ -1,8 +1,8 @@
 import type { Prisma } from '../generated/prisma/client.js';
 
 /**
- * Queue a user notification. The BELL row is the in-app feed (the bell/digest slice, P5-10, reads it); the EMAIL row
- * feeds the outbox worker. Every producer uses this module so the bell has exactly one source when it is built.
+ * Queue a user notification. The BELL row is the in-app feed the header bell reads; the EMAIL row feeds the outbox
+ * worker. Every producer uses this module so the bell has exactly one source. The tenant setting can stop both rows.
  */
 export type UserNotification = {
   tenantId: bigint;
@@ -12,6 +12,12 @@ export type UserNotification = {
 };
 
 export async function queueUserNotification(tx: Prisma.TransactionClient, input: UserNotification): Promise<void> {
+  const enabled = await tx.setting.findFirst({
+    where: { tenant_id: input.tenantId, key: 'notifications.enabled' },
+    select: { value: true },
+  });
+  if (enabled?.value === false) return;
+
   const user = await tx.user.findUnique({ where: { id: input.userId }, select: { email: true } });
 
   const rows: Prisma.NotificationCreateManyInput[] = [

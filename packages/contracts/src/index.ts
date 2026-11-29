@@ -16,6 +16,7 @@ export * from './claims.js';
 export * from './common.js';
 export * from './documents.js';
 export * from './errors.js';
+export * from './notifications.js';
 export * from './permissions.js';
 export * from './reference.js';
 export * from './tenant.js';

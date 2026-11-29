@@ -37,6 +37,8 @@ import { createDocumentStore } from './documents/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
 import { mailSettingsFromEnv } from './mail/settings.js';
+import { notificationRouter } from './notifications/routes.js';
+import { createNotificationService } from './notifications/service.js';
 import { referenceRouter } from './reference/routes.js';
 import { healthRouter } from './routes/health.js';
 import { createDocumentStorage, type DocumentStorage } from './storage/storage.js';
@@ -104,6 +106,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Signed-in account routes: password change, two-factor enrolment.
   app.use('/api/v1/auth', accountRouter(auth));
+
+  // The signed-in user's in-app notification bell.
+  app.use('/api/v1/notifications', notificationRouter(createNotificationService(prisma)));
 
   // Maintenance pauses every feature route for non-super users; super administrators keep access to turn it off.
   app.use('/api/v1', maintenanceGuard(maintenance));

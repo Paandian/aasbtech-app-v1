@@ -128,4 +128,88 @@ describe('transition claim capture', () => {
       row_version: 4,
     });
   });
+
+  it('queues a bell notification for the person receiving the file', async () => {
+    const createAssignment = vi.fn();
+    const createMany = vi.fn();
+
+    const tx = {
+      casefile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 1n,
+          reference_no: 'AA/TPBI/BI/1/26/KL',
+          phase: 'EDITING',
+          work_state: 'UNASSIGNED',
+          row_version: 3,
+          workflow_definition_id: 1n,
+          branch_id: 2n,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      workflowTransition: {
+        findFirst: vi.fn().mockResolvedValue({
+          action_code: 'ASSIGN_EDITOR',
+          from_phase: 'EDITING',
+          from_state: 'UNASSIGNED',
+          to_phase: 'EDITING',
+          to_state: 'ASSIGNED',
+          required_permission: 'casefile.assign.editor',
+          requires_comment: false,
+          requires_assignee_role: null,
+        }),
+      },
+      casefileAssignment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(),
+        create: createAssignment,
+        update: vi.fn(),
+      },
+      casefileEvent: { create: vi.fn().mockResolvedValue({ id: 78n }) },
+      casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
+      setting: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 88n,
+          user_roles: [{ role: { code: 'editor' } }],
+          user_branches: [{ branch_id: 2n }],
+        }),
+        findUnique: vi.fn().mockResolvedValue({ email: 'editor@example.test' }),
+      },
+      notification: { createMany },
+      idempotencyKey: { create: vi.fn() },
+    };
+
+    const prisma = {
+      idempotencyKey: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as PrismaClient;
+
+    const service = createTransitionService(prisma);
+    await service.apply(
+      {
+        ...auth,
+        permissions: ['casefile.assign.editor'],
+      },
+      1n,
+      { action: 'ASSIGN_EDITOR', assignee_user_id: 88, expected_version: 3 },
+      'idem-2',
+    );
+
+    expect(createAssignment).toHaveBeenCalledTimes(1);
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          channel: 'BELL',
+          user_id: 88n,
+          template_code: 'CASEFILE_ASSIGNED',
+          payload: expect.objectContaining({
+            casefile_id: 1,
+            reference_no: 'AA/TPBI/BI/1/26/KL',
+            action: 'ASSIGN_EDITOR',
+          }),
+        }),
+        expect.objectContaining({ channel: 'EMAIL', user_id: 88n, template_code: 'CASEFILE_ASSIGNED' }),
+      ],
+    });
+  });
 });

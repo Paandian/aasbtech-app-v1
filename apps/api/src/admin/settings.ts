@@ -151,7 +151,7 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     label: 'Notifications enabled',
     type: 'boolean',
     default: true,
-    hint: 'Stored for the notification bell and digest slice (P5-10). It does not change the outbox.',
+    hint: 'When off, no bell or email notification is queued for claim messages and corrections.',
     min: null,
     max: null,
   },

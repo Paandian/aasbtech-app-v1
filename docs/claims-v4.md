@@ -64,7 +64,7 @@ Out of scope for this version:
 
 - Executing the payment, bank reconciliation, payment batches or GL codes.
 - Profile images.
-- General notification centre beyond claim messages (P5-10 owns the full bell/digest).
+- General notification centre beyond the header bell and claim/casefile messages (the nightly digest is the remaining P5-10 work).
 
 ---
 
@@ -249,8 +249,7 @@ leaving it open forever. Section A is re-synced on resubmission.
 A correction also creates a targeted message to the adjuster (`claim_message`) and queues a bell and email notification.
 Reviewers can send further messages from the group to the adjuster, optionally tied to a Section B or C line
 (`POST /claims/:id/messages`); the detail screen lists the thread and marks messages to the caller as read. The global
-bell UI is the P5-10 slice: claims already writes its **BELL** row through `apps/api/src/notifications/queue.ts`, so the
-bell slice reads the same module instead of adding a second notification path.
+bell reads the same **BELL** rows through `GET /api/v1/notifications`, so claims do not need a second notification path.
 
 ### 5.4 PENDING and accumulation
 
@@ -549,7 +548,7 @@ and linked from the claims dashboard.
   - **Minimum claim amount** (Section A only, default RM 20,000).
   - **Correction window** (default 24 hours).
   - **Allow missing claim group creation** (default off; shows the admin-only repair action).
-  - Notifications enabled (for P5-10).
+  - Notifications enabled (default on; when off, claim, casefile-assignment and correction notifications are not queued).
     The manager-forward day is **derived** as adjuster lock day + manager review days (6 + 3 = 9). The payroll-forward
     day is manager-forward + payroll review days (9 + 4 = 13). There is no separate forward-day input, so changing a
     review duration moves the later deadline automatically.

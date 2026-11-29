@@ -4,7 +4,6 @@ import { fileDisposition } from '../documents/file.js';
 import { AppError } from '../http/errors.js';
 import { casefileWhere, resolveCasefileScope } from '../scope/casefile-scope.js';
 
-
 import type { AuthContext } from '../auth/context.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 

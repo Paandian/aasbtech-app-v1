@@ -126,6 +126,8 @@ Add token-scoped account endpoints. Never accept another user id in the path or 
     roles, branches, departments, `photo_key`/photo URL, `nric_on_file` (never the NRIC plaintext), MFA enabled.
 - `PATCH /api/v1/account/profile`
   - Self-service whitelist: `full_name`, `phone`, `address`, `emergency_contact_name`, `emergency_contact_phone`.
+  - **Decision 2026-11-30:** full name is self-editable. Email, username, position, employee id and user code remain
+    admin-only.
   - Email, username, position, employee id and user code stay admin-only unless the owner explicitly asks otherwise.
   - NRIC is not edited here; it remains an admin/HR field with the existing reveal audit.
 - `POST /api/v1/account/photo` — multipart image, max 2 MB, server validates MIME and extension, stores by
@@ -200,8 +202,13 @@ Add token-scoped account endpoints. Never accept another user id in the path or 
   - alert/max chips and a “No overdue cases” success state;
   - an overdue list/dialog with the same file links, TAT colours and branch labels as the queue;
   - quick links to Casefiles, My Tasks, Listing, Claims, Reports.
-- Keep `/` as the casefile list initially. Decide whether `/welcome` becomes the post-login landing page or an optional
-  destination; do not silently change the current default without owner approval.
+- **Decision 2026-11-30:** `/welcome` becomes the post-login landing page. `/casefiles` remains the list route and
+  `/` redirects to Welcome after sign-in.
+- On login, show a TAT alert dialog in addition to the existing unread-notification bell dialog. Do not stack two
+  overlays: the TAT alert opens first, then the bell popup opens after it is dismissed if unread notifications remain
+  (or the bell stays as the badge/panel). Use the same once-per-session guard keyed by user, so a refresh does not
+  reopen either dialog.
+- The TAT dialog lists the highest-risk alert/overdue files with file links and TAT colours, plus summary counts.
 
 ### Acceptance
 
@@ -315,19 +322,57 @@ TAT, and how claims/payments are trending. No workflow actions and no personal/N
 Add a dedicated permission, e.g. `dashboard.director.view`, granted to `director`, `admin` and `super_admin`.
 Do not gate on the role name. The API must still apply tenant isolation; Director is tenant-wide, not cross-tenant.
 
-### Metrics
+### Metrics — proposed macro scorecard
 
-Start with explainable measures:
+The director view is decision-support, not operational. It should answer: how much work, where is it stuck, who is
+performing, what is at risk, and what is the financial trend. Proposed first-slice measures:
 
-- active and archived files;
-- TAT alert and overdue counts;
-- closed this month / this year, average days to close;
-- outstanding by branch and department;
-- TAT compliance % by branch (reuse the compliance metrics service);
-- adjuster workload: active assignments per adjuster;
-- claim totals: paid, outstanding, and monthly trend if claim scope permits;
-- recent casefile activity/audit;
-- top insurers by open files and by breach count.
+**Firm pulse (cards)**
+
+- Active files, new this month, closed this month.
+- Average age of open files and average days to close.
+- TAT alert count and TAT overdue count; TAT compliance %.
+- Invoiced value MTD/YTD and claims paid/outstanding (if the caller has claim scope).
+- Month-on-month and year-on-year deltas where a prior period exists.
+
+**Flow and bottlenecks**
+
+- Files by phase and by work state.
+- Aging buckets by phase, with the oldest open files.
+- Unassigned files (no active adjuster/clerk/editor).
+- Files with no movement for X days.
+- Suspected-fraud/fraud counts (once the tri-state exists).
+
+**Branch scorecard** (one row per branch)
+
+- Active files, closed MTD, average days to close.
+- TAT compliance % and breach %; overdue count.
+- WIP per adjuster; oldest open file.
+- Department mix.
+
+**Insurer scorecard**
+
+- Open files, closures MTD, average days to close.
+- TAT compliance % and breach %; overdue count.
+- Top departments/classifications and trend.
+
+**Adjuster productivity**
+
+- Active assignments, closures MTD, average days to close.
+- TAT compliance %, oldest open file, current stage mix.
+
+**Financial**
+
+- Invoice value MTD/YTD and average fee per closed file.
+- Claim totals: submitted, paid, outstanding.
+- Claim-month trend if the caller has `claim.read.all`.
+
+**Trend**
+
+- 12-month received / closed / TAT compliance / invoiced value; simple inline bars or a small line chart.
+
+Start with **8 pulse cards, branch scorecard, outstanding by department, top insurers and one 12-month trend**. Add
+date-range, branch and insurer filters after the first slice. Every metric must state its definition and “as at” time.
 
 One `GET /api/v1/dashboard/director` call should return the dashboard payload; include the generated-at timestamp and
 definitions. Optional date-range/insurer/branch filters later.
@@ -389,9 +434,12 @@ unless the owner explicitly wants a compact top mirror; duplicate active states 
 **Responsive behavior**
 
 - Desktop: side nav 236px, collapsible to a 72px icon rail (reuse the Admin SideNav pattern).
-- Tablet/mobile: side nav becomes a drawer; top bar keeps brand, bell and avatar.
+- Tablet/mobile: **one primary navigation only** — the side nav becomes a drawer; the top bar keeps brand, notification
+  bell and profile avatar, not a second set of module icons.
 - Keyboard: tab order, focus rings, Escape closes the mobile drawer.
 - Tooltips must not be the only accessible name.
+- **Decision 2026-11-30:** desktop uses the labelled side nav plus the icon top bar; mobile uses the drawer as the single
+  primary navigation.
 
 ### Acceptance
 
@@ -413,13 +461,19 @@ unless the owner explicitly wants a compact top mirror; duplicate active states 
 - No new full-table scans in request paths without a measured index/caching plan.
 - Update `docs/progress.md` and `docs/parity.md` at each slice; do not mark a slice done until its acceptance checks pass.
 
+## Decisions confirmed 2026-11-30
+
+- Full name is **self-editable**; email/username/position/employee id/user code remain admin-only.
+- **Welcome is the default post-login landing page.** A TAT alert dialog opens on login as well as the bell dialog;
+  sequence them so only one overlay is visible at a time.
+- **Director dashboard is a macro, decision-maker view** with the proposed metrics above; the first slice is cards,
+  branch scorecard, outstanding-by-department, top insurers and a 12-month trend.
+- **Desktop:** labelled side nav plus an icon top bar with hover information. **Mobile:** the side drawer is the single
+  primary navigation.
+
 ## Open decisions for the owner
 
 1. Fraud status permission: manager/admin/branch manager only, or also clerks?
 2. Backfill genuine: is the V3 source snapshot available for a one-off `flag = 1` backfill, or should untouched rows stay
    unknown?
-3. Profile edits: should full name be self-editable, or admin-only like position/email?
-4. Welcome landing: keep `/` as Casefiles and make `/welcome` optional, or make Welcome the post-login landing page?
-5. Director metrics: confirm the first scorecard set and whether claim/payment totals are in scope for the first slice.
-6. Navigation: side nav as the single primary navigation, with a top icon toolbar for quick actions only — confirm this
-   interpretation.
+3. Director first-slice metrics: confirm the proposed card/table set before the dashboard is built.

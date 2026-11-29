@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-30
-**Latest code commit:** `e369905` - local gates green; P5-07 reports and the V3 acknowledgement letter are committed. The next implementation backlog is documented in `docs/next-implementation.md`.
+**Latest code commit:** `7094f68` - CI format fix and the next-pass decisions are committed; local gates are green.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -456,6 +456,11 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
 
 Order: fraud → profile → welcome → My Tasks → Listing → Director → navigation. The separate P5-09 Merimen SFTP connector
 and Phase 4 close-out remain as below.
+
+**Confirmed 2026-11-30:** full name is self-editable; Welcome becomes the post-login landing page and opens a TAT
+alert dialog in addition to the bell dialog (sequenced, never stacked); the Director dashboard is a macro
+decision-maker scorecard with the proposed metrics; desktop uses a labelled side nav plus icon top bar, mobile uses the
+side drawer as the single primary navigation.
 
 ---
 

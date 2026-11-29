@@ -137,7 +137,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   app.use('/api/v1/reference', referenceRouter(prisma));
 
   // V3 compliance reports: the JSON table and the exact Excel template per report.
-  app.use('/api/v1/reports', reportRouter(createReportService(prisma)));
+  app.use('/api/v1/reports', reportRouter(createReportService(prisma), prisma));
 
   // Monthly claims: groups, Sections A/B/C, notes, receipts and the approval chain.
   app.use('/api/v1/claims', claimRouter(createClaimStore(prisma), createClaimCommandService(prisma), documentStorage));

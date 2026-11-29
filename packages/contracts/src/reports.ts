@@ -46,6 +46,7 @@ export const ReportQuerySchema = z.strictObject({
   classification_ids: z.string().trim().max(500).optional(),
   branch_id: QueryIdSchema,
   insurer_id: QueryIdSchema,
+  insurer_ids: z.string().trim().max(500).optional(),
   adjuster_id: QueryIdSchema,
   clerk_id: QueryIdSchema,
 });

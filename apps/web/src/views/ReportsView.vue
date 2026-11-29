@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
-import { downloadReport, listReports, runReport } from '../api/reports';
+import { downloadReport, listReportPeople, listReports, runReport } from '../api/reports';
 import { getMasterReference } from '../api/reference';
 import AppShell from '../components/AppShell.vue';
 import { currentClaimMonth } from '../lib/claims';
@@ -18,12 +18,34 @@ const router = useRouter();
 const auth = useAuthStore();
 const toast = useToastStore();
 
+const AUTO_REPORTS: readonly ReportCode[] = [
+  'closed-files',
+  'ratio-insurer-dept',
+  'outstanding-insurer',
+  'outstanding-branch',
+  'outstanding-days-insurer',
+  'outstanding-days-branch',
+  'outstanding-master',
+  'outstanding-by-adjuster-date',
+  'received-month-insurer',
+];
+
 const code = computed<ReportCode>(() => (route.params['code'] as ReportCode | undefined) ?? 'closed-files');
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
 const month = ref(currentClaimMonth());
 const departmentId = ref<number | ''>('');
 const classificationId = ref<number | ''>('');
-const applied = ref<ReportQuery>({ month: month.value });
+const classificationIds = ref<number[]>([]);
+const insurerId = ref<number | ''>('');
+const insurerIds = ref<number[]>([]);
+const branchId = ref<number | ''>('');
+const adjusterId = ref<number | ''>('');
+const clerkId = ref<number | ''>('');
+const asOf = ref(today);
+const dateFrom = ref('');
+const dateTo = ref('');
 const exporting = ref(false);
+const filterError = ref('');
 
 const catalogueQuery = useQuery({ queryKey: ['reports', 'catalogue'], queryFn: listReports });
 const referenceQuery = useQuery({ queryKey: ['reference', 'master'], queryFn: getMasterReference });
@@ -33,29 +55,91 @@ const reportItem = computed(() => catalogue.value.find((item) => item.code === c
 const master = computed(() => referenceQuery.data.value);
 const canExport = computed(() => auth.hasPermission('report.export'));
 
+const showDepartment = computed(
+  () =>
+    !['closed-by-adjuster-date', 'closed-by-adjuster-month', 'closed-by-clerk-date', 'closed-by-clerk-month'].includes(
+      code.value,
+    ),
+);
+const showClassification = showDepartment;
+const multiClassification = computed(() => ['ratio-insurer-dept', 'ratio-branch'].includes(code.value));
+const showMonth = computed(
+  () =>
+    ![
+      'outstanding-days-insurer',
+      'outstanding-days-branch',
+      'outstanding-master',
+      'closed-by-adjuster-date',
+      'closed-by-clerk-date',
+      'outstanding-by-adjuster-date',
+      'received-days-insurer',
+    ].includes(code.value),
+);
+const showDateRange = computed(() =>
+  ['outstanding-days-branch', 'closed-by-adjuster-date', 'closed-by-clerk-date', 'received-days-insurer'].includes(
+    code.value,
+  ),
+);
+const showAsOf = computed(() =>
+  ['outstanding-days-insurer', 'outstanding-master', 'outstanding-by-adjuster-date'].includes(code.value),
+);
+const showInsurer = computed(() => code.value === 'compliance-table');
+const showInsurerMulti = computed(() => code.value === 'ratio-calculator-insurer');
+const showBranch = computed(() =>
+  ['closed-by-adjuster-date', 'closed-by-adjuster-month', 'outstanding-by-adjuster-date'].includes(code.value),
+);
+const showAdjuster = computed(() =>
+  ['closed-by-adjuster-date', 'closed-by-adjuster-month', 'outstanding-by-adjuster-date'].includes(code.value),
+);
+const showClerk = computed(() => ['closed-by-clerk-date', 'closed-by-clerk-month'].includes(code.value));
+
+const applied = ref<ReportQuery | null>(null);
+
 const classificationsForDepartment = computed(() => {
   const all = master.value?.classifications ?? [];
   if (departmentId.value === '') return [];
   return all.filter((item) => item.department_id === departmentId.value);
 });
 
-const departmentName = computed(() => {
-  if (departmentId.value === '') return 'DEPARTMENT';
-  return master.value?.departments.find((item) => item.id === departmentId.value)?.name ?? 'DEPARTMENT';
+const peopleQuery = useQuery({
+  queryKey: computed(() => ['reports', 'people', showClerk.value ? 'CLERK' : 'ADJUSTER', branchId.value]),
+  queryFn: () =>
+    listReportPeople(showClerk.value ? 'CLERK' : 'ADJUSTER', branchId.value === '' ? null : branchId.value),
+  enabled: computed(() => showAdjuster.value || showClerk.value),
 });
+const people = computed(() => peopleQuery.data.value ?? []);
+
+function defaultFilters(): ReportQuery | null {
+  if (!AUTO_REPORTS.includes(code.value)) return null;
+  return {
+    ...(showMonth.value ? { month: month.value } : {}),
+    ...(showAsOf.value ? { as_of: asOf.value } : {}),
+  };
+}
+
+watch(
+  code,
+  () => {
+    filterError.value = '';
+    applied.value = defaultFilters();
+  },
+  { immediate: true },
+);
 
 watch(departmentId, () => {
   classificationId.value = '';
+  classificationIds.value = [];
 });
 
-watch(code, () => {
-  applied.value = { month: month.value };
+watch(showClerk, () => {
+  adjusterId.value = '';
+  clerkId.value = '';
 });
 
 const reportQuery = useQuery({
   queryKey: computed(() => ['reports', code.value, applied.value]),
-  queryFn: () => runReport(code.value, applied.value),
-  enabled: computed(() => catalogue.value.some((item) => item.code === code.value)),
+  queryFn: () => runReport(code.value, applied.value ?? {}),
+  enabled: computed(() => applied.value !== null && catalogue.value.some((item) => item.code === code.value)),
   retry: false,
 });
 
@@ -65,12 +149,52 @@ const errorMessage = computed(() => {
   return value instanceof Error ? value.message : 'Could not run this report.';
 });
 
-function generate(): void {
-  applied.value = {
-    month: month.value,
-    ...(departmentId.value === '' ? {} : { department_id: Number(departmentId.value) }),
-    ...(classificationId.value === '' ? {} : { classification_id: Number(classificationId.value) }),
+function buildFilters(): ReportQuery | null {
+  if (showMonth.value && month.value === '') return null;
+  if (showDateRange.value && (dateFrom.value === '' || dateTo.value === '')) return null;
+  if (showAsOf.value && asOf.value === '') return null;
+  if (code.value === 'ratio-branch' && departmentId.value === '') return null;
+  if (code.value === 'compliance-table' && (insurerId.value === '' || departmentId.value === '')) return null;
+  if (code.value === 'ratio-calculator-insurer' && (departmentId.value === '' || insurerIds.value.length === 0)) {
+    return null;
+  }
+  if (['closed-by-adjuster-date', 'closed-by-adjuster-month'].includes(code.value)) {
+    if (branchId.value === '' || adjusterId.value === '') return null;
+  }
+  if (['closed-by-clerk-date', 'closed-by-clerk-month'].includes(code.value) && clerkId.value === '') return null;
+
+  const classificationValue = multiClassification.value
+    ? classificationIds.value
+    : classificationId.value === ''
+      ? []
+      : [Number(classificationId.value)];
+
+  return {
+    ...(showMonth.value ? { month: month.value } : {}),
+    ...(showAsOf.value ? { as_of: asOf.value } : {}),
+    ...(showDateRange.value ? { date_from: dateFrom.value, date_to: dateTo.value } : {}),
+    ...(showDepartment.value && departmentId.value !== '' ? { department_id: Number(departmentId.value) } : {}),
+    ...(showClassification.value && classificationValue.length > 0
+      ? multiClassification.value
+        ? { classification_ids: classificationValue.join(',') }
+        : { classification_id: classificationValue[0] }
+      : {}),
+    ...(showInsurer.value && insurerId.value !== '' ? { insurer_id: Number(insurerId.value) } : {}),
+    ...(showInsurerMulti.value && insurerIds.value.length > 0 ? { insurer_ids: insurerIds.value.join(',') } : {}),
+    ...(showBranch.value && branchId.value !== '' ? { branch_id: Number(branchId.value) } : {}),
+    ...(showAdjuster.value && adjusterId.value !== '' ? { adjuster_id: Number(adjusterId.value) } : {}),
+    ...(showClerk.value && clerkId.value !== '' ? { clerk_id: Number(clerkId.value) } : {}),
   };
+}
+
+function generate(): void {
+  const filters = buildFilters();
+  if (filters === null) {
+    filterError.value = 'Complete the required filters above before generating this report.';
+    return;
+  }
+  filterError.value = '';
+  applied.value = filters;
 }
 
 function cell(value: ReportValue | undefined): string {
@@ -85,11 +209,10 @@ function selectReport(next: ReportCode): void {
 }
 
 async function exportWorkbook(): Promise<void> {
-  if (exporting.value || report.value === undefined) return;
+  if (exporting.value || applied.value === null) return;
   exporting.value = true;
   try {
-    const fileName = `${departmentName.value}_ClosedFiles_${month.value.replace('-', '')}.xlsx`;
-    await downloadReport(code.value, applied.value, fileName);
+    await downloadReport(code.value, applied.value, `${code.value}.xlsx`);
   } catch (caught) {
     toast.push(caught instanceof Error ? caught.message : 'Could not export the report.', 'error');
   } finally {
@@ -152,7 +275,7 @@ async function exportWorkbook(): Promise<void> {
           </div>
 
           <form class="filters" @submit.prevent="generate">
-            <label class="field">
+            <label v-if="showDepartment" class="field">
               <span>Department</span>
               <select v-model="departmentId">
                 <option value="">All departments</option>
@@ -162,7 +285,7 @@ async function exportWorkbook(): Promise<void> {
               </select>
             </label>
 
-            <label class="field">
+            <label v-if="showClassification && !multiClassification" class="field">
               <span>File classification</span>
               <select v-model="classificationId" :disabled="departmentId === ''">
                 <option value="">All classifications</option>
@@ -172,9 +295,80 @@ async function exportWorkbook(): Promise<void> {
               </select>
             </label>
 
-            <label class="field">
+            <label v-if="multiClassification" class="field field--wide">
+              <span>File classifications</span>
+              <select v-model="classificationIds" multiple size="4" :disabled="departmentId === ''">
+                <option v-for="item in classificationsForDepartment" :key="item.id" :value="item.id">
+                  {{ item.code }}
+                </option>
+              </select>
+              <small>Empty means all; hold Ctrl/Cmd to select more than one.</small>
+            </label>
+
+            <label v-if="showInsurer" class="field">
+              <span>Insurer</span>
+              <select v-model="insurerId">
+                <option value="">Choose an insurer</option>
+                <option v-for="item in master?.insurers ?? []" :key="item.id" :value="item.id">
+                  {{ item.name }}
+                </option>
+              </select>
+            </label>
+
+            <label v-if="showInsurerMulti" class="field field--wide">
+              <span>Insurers</span>
+              <select v-model="insurerIds" multiple size="5">
+                <option v-for="item in master?.insurers ?? []" :key="item.id" :value="item.id">
+                  {{ item.name }}
+                </option>
+              </select>
+              <small>Select at least one; the workbook has one sheet per insurer.</small>
+            </label>
+
+            <label v-if="showBranch" class="field">
+              <span>Branch</span>
+              <select v-model="branchId">
+                <option value="">All branches</option>
+                <option v-for="item in master?.branches ?? []" :key="item.id" :value="item.id">
+                  {{ item.name }}
+                </option>
+              </select>
+            </label>
+
+            <label v-if="showAdjuster" class="field">
+              <span>Adjuster</span>
+              <select v-model="adjusterId" :disabled="peopleQuery.isPending.value">
+                <option value="">All adjusters</option>
+                <option v-for="person in people" :key="person.id" :value="person.id">{{ person.name }}</option>
+              </select>
+            </label>
+
+            <label v-if="showClerk" class="field">
+              <span>Clerk</span>
+              <select v-model="clerkId" :disabled="peopleQuery.isPending.value">
+                <option value="">All clerks</option>
+                <option v-for="person in people" :key="person.id" :value="person.id">{{ person.name }}</option>
+              </select>
+            </label>
+
+            <label v-if="showMonth" class="field">
               <span>Month</span>
               <input v-model="month" type="month" required />
+            </label>
+
+            <label v-if="showAsOf" class="field">
+              <span>As of date</span>
+              <input v-model="asOf" type="date" required />
+            </label>
+
+            <label v-if="showDateRange" class="field">
+              <span>From date</span>
+              <input v-model="dateFrom" type="date" required />
+            </label>
+
+            <label v-if="showDateRange" class="field">
+              <span>To date</span>
+              <input v-model="dateTo" type="date" required />
             </label>
 
             <div class="filter-actions">
@@ -182,7 +376,7 @@ async function exportWorkbook(): Promise<void> {
               <button
                 class="btn btn-primary"
                 type="button"
-                :disabled="!canExport || exporting || report === undefined"
+                :disabled="!canExport || exporting || applied === null"
                 @click="exportWorkbook"
               >
                 {{ exporting ? 'Preparing…' : 'Export to Excel' }}
@@ -190,6 +384,8 @@ async function exportWorkbook(): Promise<void> {
             </div>
           </form>
 
+          <p v-if="filterError" class="notice notice--error">{{ filterError }}</p>
+          <p v-else-if="applied === null" class="notice">Choose the filters and press Generate report.</p>
           <p v-if="reportQuery.isFetching.value" class="notice">Running report…</p>
           <p v-else-if="reportQuery.isError.value" class="notice notice--error">{{ errorMessage }}</p>
 
@@ -444,6 +640,22 @@ h1 {
   color: var(--color-ink);
   font: inherit;
   font-size: var(--text-date);
+}
+
+.field--wide {
+  min-width: 240px;
+}
+
+.field select[multiple] {
+  height: auto;
+  min-height: 86px;
+  padding: 4px;
+}
+
+.field small {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  line-height: 1.4;
 }
 
 .field select:disabled {

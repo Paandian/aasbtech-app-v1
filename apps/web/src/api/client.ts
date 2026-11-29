@@ -169,3 +169,27 @@ export async function apiFetchBlob(path: string): Promise<Blob> {
   if (!response.ok) throw await toApiError(response);
   return response.blob();
 }
+
+/** A download plus the server's filename, so reports do not have to duplicate the V3 naming rules in the client. */
+export async function apiFetchBlobWithName(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const send = async (): Promise<Response> =>
+    fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+    });
+
+  let response = await send();
+  if (response.status === 401 && (await refreshAccessToken())) {
+    response = await send();
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  const disposition = response.headers.get('content-disposition');
+  let filename: string | null = null;
+  if (disposition) {
+    const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+    const plain = /filename="([^"]+)"/i.exec(disposition);
+    filename = utf8?.[1] ? decodeURIComponent(utf8[1]) : (plain?.[1] ?? null);
+  }
+  return { blob: await response.blob(), filename };
+}

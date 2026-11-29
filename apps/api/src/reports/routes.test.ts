@@ -8,6 +8,7 @@ import { requestId } from '../http/request-id.js';
 import { reportRouter } from './routes.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
 import type { ReportService } from './service.js';
 import type { ReportResult } from '@aasb/contracts';
 
@@ -57,7 +58,7 @@ function appWith(service: Partial<ReportService> = {}, context: AuthContext | nu
     if (context) req.auth = context;
     next();
   });
-  app.use('/reports', reportRouter({ ...defaults, ...service }));
+  app.use('/reports', reportRouter({ ...defaults, ...service }, {} as PrismaClient));
   app.use(errorHandler);
   return app;
 }

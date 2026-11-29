@@ -546,6 +546,9 @@ and linked from the claims dashboard.
   amount; correction window; notification/email toggle.
 - Jobs run from the worker, write `job_run` history and are idempotent.
 - Each group has `stage_due_at`; a job forwards only groups whose deadline has passed and that are not held/correcting.
+- Historical migrated V3 groups with no V4 deadline are skipped; only the current processing month, or a group explicitly
+  activated/resumed in V4, participates in the calendar. This prevents a 2023-2025 row from auto-forwarding because its
+  old day-13 date is in the past.
 - On boot, missed work is caught up by processing due groups; a partially completed job may be retried safely.
 - A failure is logged with the group id and reason; the next run retries.
 - Auto-forward is per claim. A correction/hold pauses only that group.

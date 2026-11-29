@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-30
-**Latest code commit:** `7094f68` - CI format fix and the next-pass decisions are committed; local gates are green.
+**Latest code commit:** CI format fix, acknowledgement letter and the next-pass backlog decisions are committed; local gates are green.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,

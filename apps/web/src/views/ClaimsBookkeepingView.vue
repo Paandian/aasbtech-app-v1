@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { downloadBookkeepingExport, listBookkeeping, listClaimAdjusters, type BookkeepingFilters } from '../api/claims';
@@ -24,15 +24,29 @@ const branchId = ref<number | ''>('');
 const searchInput = ref('');
 const search = ref('');
 const exporting = ref<'csv' | 'pdf' | null>(null);
+const page = ref(1);
+const pageSize = ref(20);
 
 const filters = computed<BookkeepingFilters>(() => ({
   view: view.value,
+  page: page.value,
+  page_size: pageSize.value,
   ...(monthFrom.value ? { month_from: monthFrom.value } : {}),
   ...(monthTo.value ? { month_to: monthTo.value } : {}),
   ...(adjusterId.value === '' ? {} : { adjuster_id: Number(adjusterId.value) }),
   ...(branchId.value === '' ? {} : { branch_id: Number(branchId.value) }),
   ...(search.value ? { search: search.value } : {}),
 }));
+
+watch([view, monthFrom, monthTo, adjusterId, branchId, search], () => {
+  page.value = 1;
+});
+watch(branchId, () => {
+  adjusterId.value = '';
+});
+watch(pageSize, () => {
+  page.value = 1;
+});
 
 const registerQuery = useQuery({
   queryKey: computed(() => ['claims', 'bookkeeping', filters.value]),
@@ -41,8 +55,8 @@ const registerQuery = useQuery({
 const { data, isPending, isError, error } = registerQuery;
 
 const adjustersQuery = useQuery({
-  queryKey: ['claims', 'adjusters'],
-  queryFn: listClaimAdjusters,
+  queryKey: computed(() => ['claims', 'adjusters', branchId.value]),
+  queryFn: () => listClaimAdjusters(branchId.value === '' ? undefined : Number(branchId.value)),
   enabled: canReadAll,
 });
 const branchesQuery = useQuery({
@@ -53,9 +67,17 @@ const branchesQuery = useQuery({
 
 const totals = computed(() => data.value?.totals);
 const rows = computed(() => data.value?.data ?? []);
+const total = computed(() => data.value?.meta.total ?? 0);
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
+const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1));
+const showingTo = computed(() => Math.min(page.value * pageSize.value, total.value));
 const errorMessage = computed(() =>
   error.value instanceof Error ? error.value.message : 'Could not load the bookkeeping register.',
 );
+
+function goToPage(target: number): void {
+  page.value = Math.min(Math.max(1, target), totalPages.value);
+}
 
 function applySearch(): void {
   search.value = searchInput.value.trim();
@@ -86,7 +108,7 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
         <div class="eyebrow">
           <span class="dot" aria-hidden="true" />
           {{ canReadAll ? 'Claims office' : 'My claims' }}
-          <span class="reference">{{ rows.length }} rows</span>
+          <span class="reference">{{ total }} rows</span>
         </div>
         <h1>Claims bookkeeping</h1>
         <p class="lede">
@@ -129,20 +151,20 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
         <input v-model="monthTo" type="month" />
       </label>
       <label v-if="canReadAll" class="field">
-        <span>Adjuster</span>
-        <select v-model="adjusterId">
-          <option value="">All adjusters</option>
-          <option v-for="person in adjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
-            {{ person.name }}
-          </option>
-        </select>
-      </label>
-      <label v-if="canReadAll" class="field">
         <span>Branch</span>
         <select v-model="branchId">
           <option value="">All branches</option>
           <option v-for="branch in branchesQuery.data.value ?? []" :key="branch.id" :value="branch.id">
             {{ branch.name }}
+          </option>
+        </select>
+      </label>
+      <label v-if="canReadAll" class="field">
+        <span>Adjuster</span>
+        <select v-model="adjusterId">
+          <option value="">All adjusters</option>
+          <option v-for="person in adjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
+            {{ person.name }}
           </option>
         </select>
       </label>
@@ -172,40 +194,83 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
 
     <div v-if="isPending" class="state">Loading the bookkeeping register…</div>
     <div v-else-if="isError" class="state state-error" role="alert">{{ errorMessage }}</div>
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Invoice month</th>
-            <th scope="col">Adjuster</th>
-            <th scope="col">Branch</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="num">Claim total</th>
-            <th scope="col" class="num">Amount payable</th>
-            <th scope="col" class="num">Paid</th>
-            <th scope="col">Receipt no.</th>
-            <th scope="col">Paid date</th>
-            <th scope="col">Proof</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td>
-              <RouterLink :to="{ name: 'claim', params: { id: row.id } }">{{ claimMonthLabel(row.month) }}</RouterLink>
-            </td>
-            <td>{{ row.adjuster_name }}</td>
-            <td>{{ row.branch_name ?? '—' }}</td>
-            <td><ClaimStatusPill :status="row.status" /></td>
-            <td class="num money">{{ formatAmount(row.claim_total) }}</td>
-            <td class="num money">{{ formatAmount(row.amount_payable) }}</td>
-            <td class="num money">{{ formatAmount(row.paid_amount) }}</td>
-            <td class="mono">{{ row.receipt_no ?? '—' }}</td>
-            <td>{{ row.paid_at ? formatTimestamp(row.paid_at) : '—' }}</td>
-            <td>{{ row.payment_proof ? 'Yes' : 'No' }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="rows.length === 0" class="empty">No rows match the filter.</p>
+    <div v-else class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Invoice month</th>
+              <th scope="col">Adjuster</th>
+              <th scope="col">Branch</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="num">Claim total</th>
+              <th scope="col" class="num">Amount payable</th>
+              <th scope="col" class="num">Paid</th>
+              <th scope="col">Receipt no.</th>
+              <th scope="col">Paid date</th>
+              <th scope="col">Proof</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td>
+                <RouterLink :to="{ name: 'claim', params: { id: row.id } }">{{
+                  claimMonthLabel(row.month)
+                }}</RouterLink>
+              </td>
+              <td>{{ row.adjuster_name }}</td>
+              <td>{{ row.branch_name ?? '—' }}</td>
+              <td><ClaimStatusPill :status="row.status" /></td>
+              <td class="num money">{{ formatAmount(row.claim_total) }}</td>
+              <td class="num money">{{ formatAmount(row.amount_payable) }}</td>
+              <td class="num money">{{ formatAmount(row.paid_amount) }}</td>
+              <td class="mono">{{ row.receipt_no ?? '—' }}</td>
+              <td>{{ row.paid_at ? formatTimestamp(row.paid_at) : '—' }}</td>
+              <td>{{ row.payment_proof ? 'Yes' : 'No' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="rows.length === 0" class="empty">No rows match the filter.</p>
+      </div>
+
+      <footer class="table-foot">
+        <div class="foot-left">
+          <span class="foot-count">{{ showingFrom }}-{{ showingTo }} of {{ total }}</span>
+          <label class="size-label">
+            <span>Rows</span>
+            <select v-model.number="pageSize" class="input-size">
+              <option :value="20">20</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+          </label>
+        </div>
+        <div class="pager" aria-label="Pagination">
+          <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(1)">
+            First
+          </button>
+          <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">
+            Previous
+          </button>
+          <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
+          <button
+            class="btn btn-secondary btn-xs"
+            type="button"
+            :disabled="page >= totalPages"
+            @click="goToPage(page + 1)"
+          >
+            Next
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            type="button"
+            :disabled="page >= totalPages"
+            @click="goToPage(totalPages)"
+          >
+            Last
+          </button>
+        </div>
+      </footer>
     </div>
   </AppShell>
 </template>
@@ -369,11 +434,80 @@ h1 {
   font-size: var(--text-nav);
 }
 
+.table-card {
+  display: grid;
+  gap: 0;
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-inner);
   background: var(--color-paper);
+}
+
+.table-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: 10px 2px;
+  color: var(--color-ash-gray);
+  font-size: var(--text-date);
+}
+
+.foot-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.foot-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.size-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.input-size {
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-nav);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-date);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-label {
+  min-width: 92px;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .table-foot {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .foot-left {
+    flex-wrap: wrap;
+  }
 }
 
 table {

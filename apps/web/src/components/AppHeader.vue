@@ -47,6 +47,13 @@ function isCurrent(item: NavItem): boolean {
   return route.path === item.prefix || route.path.startsWith(`${item.prefix}/`);
 }
 
+/** A convenience back step; deep links with no in-app history fall back to the casefile queue. */
+function goBack(): void {
+  const state = window.history.state as { back?: string | null } | null;
+  if (state?.back) router.back();
+  else void router.push({ name: 'casefiles' });
+}
+
 async function signOut(): Promise<void> {
   if (signingOut.value) return;
   signingOut.value = true;
@@ -58,6 +65,12 @@ async function signOut(): Promise<void> {
 <template>
   <header class="topbar">
     <div class="topbar-inner">
+      <button class="back-btn" type="button" aria-label="Go back" title="Go back" @click="goBack">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </button>
+
       <RouterLink class="brand-link" :to="{ name: 'casefiles' }" aria-label="ADJors casefiles">
         <ProductBrand />
       </RouterLink>
@@ -111,6 +124,38 @@ async function signOut(): Promise<void> {
 .brand-link {
   color: inherit;
   text-decoration: none;
+}
+
+.back-btn {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-nav);
+  background: transparent;
+  color: var(--color-graphite);
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+.back-btn:hover {
+  border-color: var(--color-hairline);
+  background: var(--color-mist-panel);
+  color: var(--color-ink);
+}
+
+.back-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .nav-divider {

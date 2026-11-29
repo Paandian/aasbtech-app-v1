@@ -50,6 +50,18 @@ seed → db:check → test → build → upload artifact`
 Anything that passes locally should pass there, with three exceptions worth remembering: no `.env` (the workflow injects
 its own variables), no local MySQL (it starts a container), and no cached files.
 
+## Working rhythm
+
+Run the local gates before a push: `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test` and `pnpm build`.
+Do **not** wait for CI after every push. At the start of the next task, check the previous run:
+
+```bash
+gh run list --limit 1
+```
+
+If the last push is green, start the new task. If it is red, fix that before adding more work. Wait for a green run
+before merging, deploying or asking someone else to review. CI is the backstop, not a per-command waiter.
+
 ## Branch protection (optional)
 
 Settings → Branches → **Add branch protection rule** (or Settings → Rules → new ruleset), pattern `main`, tick

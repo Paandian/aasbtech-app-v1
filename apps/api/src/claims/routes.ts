@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 import {
   CancelReceiptRequestSchema,
   ClaimBookkeepingQuerySchema,
+  ClaimAdjusterQuerySchema,
   ClaimCreateSchema,
   ClaimHoldReleaseSchema,
   ClaimHoldRequestSchema,
   ClaimLineTransferRequestSchema,
+  ClaimHistoryPurgeSchema,
   ClaimListQuerySchema,
   ClaimMessageCreateSchema,
   ClaimNoteCreateSchema,
@@ -75,7 +77,7 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
     res.json(await store.list(auth, query));
   });
 
-  router.post('/', requirePermission('claim.submit'), async (req, res) => {
+  router.post('/', requirePermission('claim.admin.override'), async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();
 
@@ -97,7 +99,7 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
     if (!auth) throw AppError.unauthenticated();
 
     const query = ClaimBookkeepingQuerySchema.parse(req.query);
-    const register = await store.bookkeeping(auth, query);
+    const register = await store.bookkeeping(auth, query, true);
     res.setHeader('content-type', 'text/csv; charset=utf-8');
     res.setHeader('content-disposition', fileDisposition(bookkeepingFileName(query.month_from, query.month_to, 'csv')));
     res.setHeader('cache-control', 'private, no-store');
@@ -109,7 +111,7 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
     if (!auth) throw AppError.unauthenticated();
 
     const query = ClaimBookkeepingQuerySchema.parse(req.query);
-    const register = await store.bookkeeping(auth, query);
+    const register = await store.bookkeeping(auth, query, true);
     const filters = [
       `View: ${query.view === 'all' ? 'All' : query.view === 'paid' ? 'Paid' : 'Outstanding'}`,
       query.month_from === undefined && query.month_to === undefined
@@ -134,7 +136,10 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();
 
-    res.json({ data: await store.adjusters(auth) });
+    const query = ClaimAdjusterQuerySchema.parse(req.query);
+    res.json({
+      data: await store.adjusters(auth, query.branch_id === undefined ? undefined : BigInt(query.branch_id)),
+    });
   });
 
   /** Section B lookup by casefile id. It returns report fields only, never insured/NRIC data. */
@@ -145,6 +150,15 @@ export function claimRouter(store: ClaimStore, commands: ClaimCommandService, st
     const lookup = await store.lookupCasefile(auth, parseId(req.params['id']));
     if (!lookup) throw AppError.notFound('Casefile not found');
     res.json({ data: lookup });
+  });
+
+  /** Super-admin retention action: permanently removes groups before the cutoff (typed confirmation required). */
+  router.post('/history/purge', requirePermission('claim.admin.override'), async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = ClaimHistoryPurgeSchema.parse(req.body);
+    res.json({ data: await commands.purgeHistory(auth, input) });
   });
 
   router.get('/:id/transitions', async (req, res) => {

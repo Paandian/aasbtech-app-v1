@@ -34,6 +34,7 @@ const emptyCounts = {
   pending: 0,
   transferred: 0,
   minimum_amount: '20000.00',
+  allow_manual_group: false,
 };
 
 function store(): ClaimStore {
@@ -64,6 +65,7 @@ function store(): ClaimStore {
     bookkeeping: async () => ({
       data: [],
       totals: { claim_total: '0.00', paid_total: '0.00', outstanding_total: '0.00' },
+      meta: { page: 1, page_size: 20, total: 0 },
     }),
     adjusters: async () => [{ id: 5, name: 'Adjuster' }],
   };
@@ -78,6 +80,7 @@ const storage: DocumentStorage = {
 function commands(): ClaimCommandService {
   return {
     create: async () => ({ id: 1, adjuster_id: 5, month: '2026-11', status: 'DRAFT', row_version: 1 }),
+    purgeHistory: async () => ({ before: '2026-07', groups: 2 }),
     activate: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
     transition: async (_auth, id) => ({ id: Number(id), status: 'MANAGER_REVIEW', row_version: 2 }),
     updateSectionA: async (_auth, id) => ({ id: Number(id), row_version: 2 }),
@@ -238,6 +241,29 @@ describe('claim detail and mutations', () => {
       .put('/claims/1/section-c/full')
       .send({ rows: [{ line_type: 'HANDPHONE', label: 'Phone bill', amount: '50.00' }] });
     expect(response.status).toBe(200);
+  });
+
+  it('requires the admin override and DELETE confirmation to purge history', async () => {
+    const refused = await request(appWith())
+      .post('/claims/history/purge')
+      .send({ before: '2026-07', confirm: 'DELETE' });
+    expect(refused.status).toBe(403);
+
+    const admin = {
+      ...auth,
+      roles: ['admin'] as AuthContext['roles'],
+      permissions: ['claim.read.all', 'claim.admin.override'] as AuthContext['permissions'],
+    };
+    const badConfirm = await request(appWith(admin))
+      .post('/claims/history/purge')
+      .send({ before: '2026-07', confirm: 'delete' });
+    expect(badConfirm.status).toBe(400);
+
+    const response = await request(appWith(admin))
+      .post('/claims/history/purge')
+      .send({ before: '2026-07', confirm: 'DELETE' });
+    expect(response.status).toBe(200);
+    expect(response.body.data.groups).toBe(2);
   });
 });
 

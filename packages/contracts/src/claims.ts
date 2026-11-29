@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { IdSchema, IsoDateTimeSchema } from './common.js';
+import { IdSchema, IsoDateTimeSchema, PageMetaSchema } from './common.js';
 
 /**
  * Monthly claims (P5-08). One group per adjuster per invoice month, with Sections A/B/C, notes, receipts and the
@@ -218,6 +218,8 @@ export const ClaimCountsSchema = z.object({
   pending: z.number().int().min(0),
   transferred: z.number().int().min(0),
   minimum_amount: ClaimMoneySchema,
+  /** True when the super-admin has enabled the admin-only "Create missing group" action. */
+  allow_manual_group: z.boolean(),
 });
 export type ClaimCounts = z.infer<typeof ClaimCountsSchema>;
 
@@ -228,6 +230,8 @@ export const ClaimBookkeepingQuerySchema = z.strictObject({
   adjuster_id: QueryIdSchema.optional(),
   branch_id: QueryIdSchema.optional(),
   search: z.string().trim().min(1).max(80).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type ClaimBookkeepingQuery = z.infer<typeof ClaimBookkeepingQuerySchema>;
 
@@ -258,8 +262,28 @@ export type ClaimBookkeepingTotals = z.infer<typeof ClaimBookkeepingTotalsSchema
 export const ClaimBookkeepingSchema = z.object({
   data: z.array(ClaimBookkeepingRowSchema),
   totals: ClaimBookkeepingTotalsSchema,
+  meta: PageMetaSchema,
 });
 export type ClaimBookkeeping = z.infer<typeof ClaimBookkeepingSchema>;
+
+/** Section B/filter adjuster picker; branch narrows the list when supplied. */
+export const ClaimAdjusterQuerySchema = z.strictObject({
+  branch_id: QueryIdSchema.optional(),
+});
+export type ClaimAdjusterQuery = z.infer<typeof ClaimAdjusterQuerySchema>;
+
+/** Super-admin retention action. `confirm` must be the literal word DELETE. */
+export const ClaimHistoryPurgeSchema = z.strictObject({
+  before: ClaimMonthSchema,
+  confirm: z.literal('DELETE'),
+});
+export type ClaimHistoryPurge = z.infer<typeof ClaimHistoryPurgeSchema>;
+
+export const ClaimHistoryPurgeResultSchema = z.object({
+  before: ClaimMonthSchema,
+  groups: z.number().int().min(0),
+});
+export type ClaimHistoryPurgeResult = z.infer<typeof ClaimHistoryPurgeResultSchema>;
 
 export const ClaimListQuerySchema = z.strictObject({
   month: ClaimMonthSchema.optional(),

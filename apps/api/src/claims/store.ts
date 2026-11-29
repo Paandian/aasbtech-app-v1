@@ -2,7 +2,6 @@ import { buildReference } from '../casefiles/store.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
-import { bookkeepingTotals } from './bookkeeping.js';
 import { runClaimCalendarForTenant } from './calendar.js';
 import { ensureCurrentMonthForecasts } from './forecast.js';
 import { availableClaimTransitions } from './rules.js';
@@ -94,6 +93,14 @@ async function loadMinimumAmount(prisma: PrismaClient, tenantId: bigint): Promis
   const raw = row?.value;
   const value = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN;
   return (Number.isFinite(value) && value >= 0 ? value : DEFAULT_MINIMUM).toFixed(2);
+}
+
+async function loadManualGroupAllowed(prisma: PrismaClient, tenantId: bigint): Promise<boolean> {
+  const row = await prisma.setting.findFirst({
+    where: { tenant_id: tenantId, key: 'claims.allow_manual_group' },
+    select: { value: true },
+  });
+  return row?.value === true;
 }
 
 function money(value: Prisma.Decimal | null): string | null {
@@ -276,8 +283,8 @@ export type ClaimStore = {
     attachmentId: bigint,
   ): Promise<{ storage_key: string; original_name: string; mime_type: string | null } | null>;
   tenantName(auth: AuthContext): Promise<string>;
-  bookkeeping(auth: AuthContext, query: ClaimBookkeepingQuery): Promise<ClaimBookkeeping>;
-  adjusters(auth: AuthContext): Promise<Array<{ id: number; name: string }>>;
+  bookkeeping(auth: AuthContext, query: ClaimBookkeepingQuery, all?: boolean): Promise<ClaimBookkeeping>;
+  adjusters(auth: AuthContext, branchId?: bigint): Promise<Array<{ id: number; name: string }>>;
 };
 
 export function createClaimStore(prisma: PrismaClient): ClaimStore {
@@ -497,12 +504,14 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         });
       }
       const minimumAmount = await loadMinimumAmount(prisma, auth.tenant_id);
+      const allowManualGroup = await loadManualGroupAllowed(prisma, auth.tenant_id);
       const counts = {
         ...toCounts(statusCounts),
         active: activeCount,
         current: currentCount,
         pending: pendingCount,
         minimum_amount: minimumAmount,
+        allow_manual_group: allowManualGroup,
       };
 
       const data: ClaimGroupSummary[] = rows.map((row) => {
@@ -871,7 +880,7 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
       return tenant?.name ?? 'AASB';
     },
 
-    async bookkeeping(auth, query) {
+    async bookkeeping(auth, query, all = false) {
       if (!canReadClaims(auth)) throw AppError.forbidden('You do not have access to monthly claims');
 
       const where: Prisma.MonthlyClaimGroupWhereInput = {
@@ -911,9 +920,48 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         ];
       }
 
+      const skip = (query.page - 1) * query.page_size;
+      const [total, allGroups] = await Promise.all([
+        prisma.monthlyClaimGroup.count({ where }),
+        prisma.monthlyClaimGroup.findMany({
+          where,
+          select: { id: true, paid_amount: true },
+        }),
+      ]);
+
+      if (total === 0) {
+        return {
+          data: [],
+          totals: { claim_total: '0.00', paid_total: '0.00', outstanding_total: '0.00' },
+          meta: { page: 1, page_size: query.page_size, total: 0 },
+        };
+      }
+
+      const sums = await prisma.monthlyClaimLine.groupBy({
+        by: ['group_id'],
+        where: {
+          group_id: { in: allGroups.map((group) => group.id) },
+          moved_to_group_id: null,
+        },
+        _sum: { amount: true },
+      });
+      const totalByGroup = new Map(sums.map((row) => [String(row.group_id), Number(row._sum.amount ?? 0)]));
+
+      let claimTotal = 0;
+      let paidTotal = 0;
+      let outstandingTotal = 0;
+      for (const group of allGroups) {
+        const claim = totalByGroup.get(String(group.id)) ?? 0;
+        const paid = Number(group.paid_amount ?? 0);
+        claimTotal += claim;
+        paidTotal += paid;
+        outstandingTotal += Math.max(claim - paid, 0);
+      }
+
       const groups = await prisma.monthlyClaimGroup.findMany({
         where,
         orderBy: [{ month: 'desc' }, { adjuster_id: 'asc' }],
+        ...(all ? {} : { skip, take: query.page_size }),
         select: {
           id: true,
           month: true,
@@ -936,22 +984,6 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
           },
         },
       });
-      if (groups.length === 0) {
-        return {
-          data: [],
-          totals: { claim_total: '0.00', paid_total: '0.00', outstanding_total: '0.00' },
-        };
-      }
-
-      const sums = await prisma.monthlyClaimLine.groupBy({
-        by: ['group_id'],
-        where: {
-          group_id: { in: groups.map((group) => group.id) },
-          moved_to_group_id: null,
-        },
-        _sum: { amount: true },
-      });
-      const totalByGroup = new Map(sums.map((row) => [String(row.group_id), Number(row._sum.amount ?? 0)]));
       const names = await adjusterNames(prisma, [...new Set(groups.map((group) => group.adjuster_id))]);
 
       const data: ClaimBookkeepingRow[] = groups.map((group) => {
@@ -975,16 +1007,25 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
         };
       });
 
-      return { data, totals: bookkeepingTotals(data) };
+      return {
+        data,
+        totals: {
+          claim_total: claimTotal.toFixed(2),
+          paid_total: paidTotal.toFixed(2),
+          outstanding_total: outstandingTotal.toFixed(2),
+        },
+        meta: { page: all ? 1 : query.page, page_size: query.page_size, total },
+      };
     },
 
-    async adjusters(auth) {
+    async adjusters(auth, branchId) {
       const users = await prisma.user.findMany({
         where: {
           tenant_id: auth.tenant_id,
           is_active: true,
           deleted_at: null,
           user_roles: { some: { role: { code: 'adjuster' } } },
+          ...(branchId === undefined ? {} : { user_branches: { some: { branch_id: branchId } } }),
         },
         select: { id: true, username: true, full_name: true },
       });
@@ -995,7 +1036,9 @@ export function createClaimStore(prisma: PrismaClient): ClaimStore {
   };
 }
 
-function toCounts(rows: Array<{ status: string; _count: { _all: number } }>): Omit<ClaimCounts, 'minimum_amount'> {
+function toCounts(
+  rows: Array<{ status: string; _count: { _all: number } }>,
+): Omit<ClaimCounts, 'minimum_amount' | 'allow_manual_group'> {
   const count = (status: string): number => rows.find((row) => row.status === status)?._count._all ?? 0;
   return {
     total: rows.reduce((sum, row) => sum + row._count._all, 0),

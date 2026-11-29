@@ -32,6 +32,8 @@ import type {
   ClaimTransitionRequest,
   ClaimTransitionResult,
   ClaimGroupStatus,
+  ClaimHistoryPurge,
+  ClaimHistoryPurgeResult,
   RecordReceiptRequest,
 } from '@aasb/contracts';
 
@@ -51,6 +53,7 @@ export type ClaimAttachmentInput = {
 
 export type ClaimCommandService = {
   create(auth: AuthContext, input: ClaimCreate, correlationId: string): Promise<ClaimCreateResult>;
+  purgeHistory(auth: AuthContext, input: ClaimHistoryPurge): Promise<ClaimHistoryPurgeResult>;
   activate(auth: AuthContext, id: bigint, correlationId: string): Promise<ClaimRowVersionResult>;
   transition(
     auth: AuthContext,
@@ -372,8 +375,15 @@ async function receiptDto(
 export function createClaimCommandService(prisma: PrismaClient): ClaimCommandService {
   return {
     async create(auth, input, correlationId) {
-      if (!auth.permissions.includes('claim.submit')) {
-        throw AppError.forbidden('Missing permission: claim.submit');
+      if (!auth.permissions.includes('claim.admin.override')) {
+        throw AppError.forbidden('Missing permission: claim.admin.override');
+      }
+      const manualSetting = await prisma.setting.findFirst({
+        where: { tenant_id: auth.tenant_id, key: 'claims.allow_manual_group' },
+        select: { value: true },
+      });
+      if (manualSetting?.value !== true) {
+        throw AppError.forbidden('Manual claim-group creation is disabled in claim settings.');
       }
 
       const adjusterId = input.adjuster_id === undefined ? auth.user_id : BigInt(input.adjuster_id);
@@ -444,6 +454,35 @@ export function createClaimCommandService(prisma: PrismaClient): ClaimCommandSer
           row_version: group.row_version,
         };
       });
+    },
+
+    async purgeHistory(auth, input) {
+      if (!auth.permissions.includes('claim.admin.override')) {
+        throw AppError.forbidden('Missing permission: claim.admin.override');
+      }
+      const current = currentInvoiceMonth();
+      if (input.before > current) {
+        throw AppError.businessRule('The history cutoff cannot be later than the current invoice month.');
+      }
+
+      const where = { tenant_id: auth.tenant_id, month: { lt: input.before } };
+      const groups = await prisma.monthlyClaimGroup.count({ where });
+      if (groups === 0) return { before: input.before, groups: 0 };
+
+      await prisma.$transaction(async (tx) => {
+        const deleted = await tx.monthlyClaimGroup.deleteMany({ where });
+        await tx.auditEvent.create({
+          data: {
+            tenant_id: auth.tenant_id,
+            actor_user_id: auth.user_id,
+            action: 'CLAIM_HISTORY_PURGED',
+            entity_type: 'monthly_claim_group',
+            after: { before: input.before, groups: deleted.count },
+          },
+        });
+      });
+
+      return { before: input.before, groups };
     },
 
     async activate(auth, id, correlationId) {

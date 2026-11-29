@@ -12,6 +12,7 @@ import type {
   ClaimGroupDetail,
   ClaimGroupStatus,
   ClaimGroupSummary,
+  ClaimHistoryPurgeResult,
   ClaimHoldRelease,
   ClaimHoldRequest,
   ClaimLineTransferRequest,
@@ -127,6 +128,15 @@ export async function lookupClaimCasefile(casefileId: number): Promise<ClaimCase
   return body.data;
 }
 
+/** Super-admin history purge. The literal DELETE confirmation is required by the API. */
+export async function purgeClaimHistory(before: string, confirm: string): Promise<ClaimHistoryPurgeResult> {
+  const body = await apiFetch<{ data: ClaimHistoryPurgeResult }>('/claims/history/purge', {
+    method: 'POST',
+    body: { before, confirm },
+  });
+  return body.data;
+}
+
 export function replaceClaimSectionC(id: number, rows: ClaimSectionCRow[]): Promise<ClaimRowVersionResult> {
   return apiFetch<{ data: ClaimRowVersionResult }>(`/claims/${String(id)}/section-c`, {
     method: 'PUT',
@@ -224,8 +234,9 @@ export function cancelClaimReceipt(id: number, receiptId: number, input: CancelR
 
 export type ClaimAdjuster = { id: number; name: string };
 
-export async function listClaimAdjusters(): Promise<ClaimAdjuster[]> {
-  const body = await apiFetch<{ data: ClaimAdjuster[] }>('/claims/adjusters');
+export async function listClaimAdjusters(branchId?: number): Promise<ClaimAdjuster[]> {
+  const query = branchId === undefined ? '' : `?branch_id=${String(branchId)}`;
+  const body = await apiFetch<{ data: ClaimAdjuster[] }>(`/claims/adjusters${query}`);
   return body.data;
 }
 
@@ -236,9 +247,11 @@ export type BookkeepingFilters = {
   adjuster_id?: number;
   branch_id?: number;
   search?: string;
+  page?: number;
+  page_size?: number;
 };
 
-function bookkeepingQuery(filters: BookkeepingFilters): string {
+function bookkeepingQuery(filters: BookkeepingFilters, paging = true): string {
   const params = new URLSearchParams();
   if (filters.view) params.set('view', filters.view);
   if (filters.month_from) params.set('month_from', filters.month_from);
@@ -246,6 +259,8 @@ function bookkeepingQuery(filters: BookkeepingFilters): string {
   if (filters.adjuster_id !== undefined) params.set('adjuster_id', String(filters.adjuster_id));
   if (filters.branch_id !== undefined) params.set('branch_id', String(filters.branch_id));
   if (filters.search) params.set('search', filters.search);
+  if (paging && filters.page !== undefined) params.set('page', String(filters.page));
+  if (paging && filters.page_size !== undefined) params.set('page_size', String(filters.page_size));
   return params.toString();
 }
 
@@ -258,7 +273,7 @@ export async function downloadBookkeepingExport(
   format: 'csv' | 'pdf',
   filters: BookkeepingFilters = {},
 ): Promise<void> {
-  const query = bookkeepingQuery(filters);
+  const query = bookkeepingQuery(filters, false);
   const blob = await apiFetchBlob(`/claims/bookkeeping.${format}${query ? `?${query}` : ''}`);
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement('a');

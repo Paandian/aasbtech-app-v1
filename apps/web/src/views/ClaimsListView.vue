@@ -20,7 +20,6 @@ const auth = useAuthStore();
 const router = useRouter();
 const toast = useToastStore();
 
-const canCreate = computed(() => auth.hasPermission('claim.submit'));
 const canReadAll = computed(() => auth.hasPermission('claim.read.all'));
 
 const showCreate = ref(false);
@@ -52,6 +51,10 @@ watch([month, view, status, adjusterId, branchId], () => {
   page.value = 1;
 });
 
+watch(branchId, () => {
+  adjusterId.value = '';
+});
+
 const filters = computed<ClaimFilters>(() => {
   const value: ClaimFilters = { view: view.value, page: page.value, page_size: pageSize };
   if (month.value) value.month = month.value;
@@ -69,8 +72,13 @@ const claimsQuery = useQuery({
 const { data: claimsData, isPending, isError, isFetching, error: claimsError, refetch } = claimsQuery;
 
 const adjustersQuery = useQuery({
-  queryKey: ['claims', 'adjusters'],
-  queryFn: listClaimAdjusters,
+  queryKey: computed(() => ['claims', 'adjusters', branchId.value]),
+  queryFn: () => listClaimAdjusters(branchId.value === '' ? undefined : Number(branchId.value)),
+  enabled: canReadAll,
+});
+const allAdjustersQuery = useQuery({
+  queryKey: ['claims', 'adjusters', 'all'],
+  queryFn: () => listClaimAdjusters(),
   enabled: canReadAll,
 });
 
@@ -82,6 +90,9 @@ const branchesQuery = useQuery({
 
 const claims = computed(() => claimsData.value?.data ?? []);
 const counts = computed(() => claimsData.value?.counts);
+const canCreate = computed(
+  () => auth.hasPermission('claim.admin.override') && (counts.value?.allow_manual_group ?? false),
+);
 const total = computed(() => claimsData.value?.meta.total ?? 0);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 
@@ -100,6 +111,10 @@ function belowMinimum(sectionA: string): boolean {
 }
 
 async function submitCreate(): Promise<void> {
+  if (canReadAll.value && newAdjuster.value === '') {
+    createError.value = 'Choose the adjuster whose group is missing.';
+    return;
+  }
   creating.value = true;
   createError.value = null;
   try {
@@ -155,7 +170,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
       <div class="head-actions">
         <RouterLink class="btn btn-secondary" :to="{ name: 'claims-bookkeeping' }">Bookkeeping</RouterLink>
         <button v-if="canCreate" class="btn btn-primary" type="button" @click="showCreate = true">
-          New claim group
+          Create missing group
         </button>
       </div>
     </header>
@@ -241,21 +256,21 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
       </label>
 
       <label v-if="canReadAll" class="filter-field">
-        <span>Adjuster</span>
-        <select v-model="adjusterId">
-          <option value="">All adjusters</option>
-          <option v-for="person in adjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
-            {{ person.name }}
-          </option>
-        </select>
-      </label>
-
-      <label v-if="canReadAll" class="filter-field">
         <span>Branch</span>
         <select v-model="branchId">
           <option value="">All branches</option>
           <option v-for="branch in branchesQuery.data.value ?? []" :key="branch.id" :value="branch.id">
             {{ branch.name }}
+          </option>
+        </select>
+      </label>
+
+      <label v-if="canReadAll" class="filter-field">
+        <span>Adjuster</span>
+        <select v-model="adjusterId">
+          <option value="">All adjusters</option>
+          <option v-for="person in adjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
+            {{ person.name }}
           </option>
         </select>
       </label>
@@ -336,8 +351,8 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
 
     <AppDialog
       v-if="showCreate"
-      title="New claim group"
-      subtitle="One group per adjuster per invoice month."
+      title="Create missing group"
+      subtitle="Admin-only repair. Normal claim groups are created automatically."
       @close="showCreate = false"
     >
       <div class="form-grid">
@@ -348,23 +363,23 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
         <label v-if="canReadAll" class="field">
           <span>Adjuster</span>
           <select v-model="newAdjuster" class="input">
-            <option value="">Myself</option>
-            <option v-for="person in adjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
+            <option value="">Choose an adjuster</option>
+            <option v-for="person in allAdjustersQuery.data.value ?? []" :key="person.id" :value="person.id">
               {{ person.name }}
             </option>
           </select>
         </label>
         <p v-else class="note">This group will be created for you.</p>
         <p class="note">
-          Section A is filled from casefiles invoiced in that month. It is frozen when you submit the group to your
-          manager.
+          Use this only when the automatic forecast missed a group. The usual Current month and day-1 jobs create the
+          group automatically.
         </p>
         <p v-if="createError" class="error" role="alert">{{ createError }}</p>
       </div>
       <template #footer>
         <button class="btn btn-secondary" type="button" :disabled="creating" @click="showCreate = false">Cancel</button>
         <button class="btn btn-primary" type="button" :disabled="creating || !newMonth" @click="submitCreate">
-          {{ creating ? 'Creating…' : 'Create group' }}
+          {{ creating ? 'Creating…' : 'Create missing group' }}
         </button>
       </template>
     </AppDialog>

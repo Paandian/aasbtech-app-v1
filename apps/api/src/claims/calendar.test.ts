@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { runClaimCalendarForTenant } from './calendar.js';
+import { runClaimCalendarForTenant, loadClaimCalendarSettings } from './calendar.js';
 
 import type { PrismaClient } from '../generated/prisma/client.js';
 
@@ -45,6 +45,26 @@ function setup(rows: Array<Record<string, unknown>>, settings: Record<string, un
 }
 
 describe('claim calendar', () => {
+  it('derives the forward days from the lock and review days', async () => {
+    const prisma = {
+      setting: {
+        findMany: vi.fn(async () => [
+          { key: 'claims.adjuster_lock_day', value: 6 },
+          { key: 'claims.manager_review_days', value: 5 },
+          { key: 'claims.payroll_review_days', value: 4 },
+          { key: 'claims.correction_hours', value: 24 },
+        ]),
+      },
+    } as unknown as PrismaClient;
+
+    await expect(loadClaimCalendarSettings(prisma, 1n)).resolves.toEqual({
+      adjusterLockDay: 6,
+      managerForwardDay: 11,
+      payrollForwardDay: 15,
+      correctionHours: 24,
+    });
+  });
+
   it('activates a due PRE-DRAFT and sets the day-6 deadline', async () => {
     const { prisma, updates, events } = setup([group({ status: 'PRE-DRAFT' })]);
 

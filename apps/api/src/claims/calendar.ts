@@ -81,8 +81,8 @@ export async function loadClaimCalendarSettings(
       key: {
         in: [
           'claims.adjuster_lock_day',
-          'claims.manager_forward_day',
-          'claims.payroll_forward_day',
+          'claims.manager_review_days',
+          'claims.payroll_review_days',
           'claims.correction_hours',
         ],
       },
@@ -90,10 +90,14 @@ export async function loadClaimCalendarSettings(
     select: { key: true, value: true },
   });
   const byKey = new Map(rows.map((row) => [row.key, row.value]));
+  const adjusterLockDay = numberSetting(byKey.get('claims.adjuster_lock_day'), DEFAULT_SETTINGS.adjusterLockDay);
+  const managerReviewDays = numberSetting(byKey.get('claims.manager_review_days'), 3);
+  const payrollReviewDays = numberSetting(byKey.get('claims.payroll_review_days'), 4);
+  const managerForwardDay = Math.min(28, adjusterLockDay + managerReviewDays);
   return {
-    adjusterLockDay: numberSetting(byKey.get('claims.adjuster_lock_day'), DEFAULT_SETTINGS.adjusterLockDay),
-    managerForwardDay: numberSetting(byKey.get('claims.manager_forward_day'), DEFAULT_SETTINGS.managerForwardDay),
-    payrollForwardDay: numberSetting(byKey.get('claims.payroll_forward_day'), DEFAULT_SETTINGS.payrollForwardDay),
+    adjusterLockDay,
+    managerForwardDay,
+    payrollForwardDay: Math.min(28, managerForwardDay + payrollReviewDays),
     correctionHours: numberSetting(byKey.get('claims.correction_hours'), DEFAULT_SETTINGS.correctionHours),
   };
 }

@@ -32,7 +32,15 @@ import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { actionIcon, actionLabel, actionTone } from '../lib/actions';
 import { useAuthStore } from '../stores/auth';
 import { useToastStore } from '../stores/toast';
-import { formatBusinessDate, formatBytes, formatMoment, formatMoney, formatTimestamp, stageLabel } from '../lib/format';
+import {
+  formatBusinessDate,
+  formatBytes,
+  formatMoment,
+  formatMoney,
+  formatTimestamp,
+  normalizeMoneyInput,
+  stageLabel,
+} from '../lib/format';
 
 const route = useRoute();
 
@@ -679,7 +687,8 @@ const canSubmit = computed(() => {
   if (action.requires_comment && comment.value.trim().length === 0) return false;
   if (action.requires_assignee && assigneeId.value === '') return false;
   if (action.action === 'ASSIGN_BRANCH' && branchId.value === '') return false;
-  if (action.action === 'INVOICE' && (invoiceNo.value.trim() === '' || invoiceTotal.value.trim() === '')) return false;
+  if (action.action === 'INVOICE' && invoiceNo.value.trim() === '') return false;
+  if (action.action === 'INVOICE' && normalizeMoneyInput(invoiceTotal.value) === null) return false;
   if (action.action === 'COMPLETE_INVESTIGATION' && !claimValid.value) return false;
   if (action.action === 'COMPLETE_INVESTIGATION' && !claimChecked.value) return false;
   if (action.action === 'COMPLETE_EDITING' && (!uploadConfirmed.value || !hasEditedReport.value)) return false;
@@ -763,9 +772,14 @@ async function submitAction(): Promise<void> {
     request.claim = amounts;
   }
   if (action.action === 'INVOICE') {
+    const invoiceTotalValue = normalizeMoneyInput(invoiceTotal.value);
+    if (invoiceTotalValue === null) {
+      submitError.value = 'Enter a valid invoice total with at most two decimals.';
+      return;
+    }
     request.invoice = {
       invoice_no: invoiceNo.value.trim(),
-      invoice_total: invoiceTotal.value.trim(),
+      invoice_total: invoiceTotalValue,
       ...(invoiceNote.value.trim() ? { invoice_fee_note: invoiceNote.value.trim() } : {}),
     };
   }
@@ -1611,7 +1625,15 @@ async function submitAction(): Promise<void> {
 
         <label v-if="chosen.action === 'INVOICE'" class="field">
           <span class="field-label">Invoice total</span>
-          <input v-model="invoiceTotal" class="input" type="text" inputmode="decimal" placeholder="1234.56" />
+          <input
+            v-model="invoiceTotal"
+            class="input"
+            type="text"
+            inputmode="decimal"
+            placeholder="1234.56"
+            @blur="invoiceTotal = normalizeMoneyInput(invoiceTotal) ?? invoiceTotal"
+          />
+          <small>Digits with up to two decimals; 1500 becomes 1500.00.</small>
         </label>
 
         <label v-if="chosen.action === 'INVOICE'" class="field">

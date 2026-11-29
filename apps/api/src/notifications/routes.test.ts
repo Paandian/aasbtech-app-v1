@@ -34,6 +34,8 @@ function appWith(service: Partial<NotificationService> = {}, context: AuthContex
     }),
     markRead: async () => undefined,
     markAllRead: async () => 3,
+    delete: async () => undefined,
+    deleteMany: async (_auth, ids) => ids.length,
   };
 
   const app = express();
@@ -65,6 +67,17 @@ describe('notifications', () => {
     const response = await request(appWith()).post('/notifications/read-all');
     expect(response.status).toBe(200);
     expect(response.body.data.updated).toBe(3);
+  });
+
+  it('deletes selected notifications and one notification', async () => {
+    const selected = await request(appWith())
+      .post('/notifications/delete')
+      .send({ ids: [1, 2] });
+    expect(selected.status).toBe(200);
+    expect(selected.body.data.deleted).toBe(2);
+
+    const one = await request(appWith()).delete('/notifications/1');
+    expect(one.status).toBe(204);
   });
 
   it('rejects an unauthenticated caller', async () => {

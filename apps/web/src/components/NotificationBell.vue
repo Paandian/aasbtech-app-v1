@@ -3,7 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../api/notifications';
+import {
+  deleteNotification,
+  deleteNotifications,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../api/notifications';
+import AppDialog from './AppDialog.vue';
 import { useDismissableDetails } from '../composables/useDismissableDetails';
 import { formatTimestamp } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
@@ -19,13 +26,24 @@ useDismissableDetails(bell);
 
 const query = useQuery({
   queryKey: computed(() => ['notifications', auth.user?.id ?? 0]),
-  queryFn: () => listNotifications(15),
+  queryFn: () => listNotifications(50),
   enabled: computed(() => auth.isAuthenticated),
   refetchInterval: 60_000,
 });
 
 const notifications = computed(() => query.data.value?.data ?? []);
 const unread = computed(() => query.data.value?.unread ?? 0);
+const dialogOpen = ref(false);
+const selected = ref<Set<number>>(new Set());
+const deleting = ref(false);
+const allSelected = computed(
+  () =>
+    notifications.value.length > 0 && notifications.value.every((notification) => selected.value.has(notification.id)),
+);
+/** Unread first; the sort is stable, so each group keeps the newest-first order from the API. */
+const orderedNotifications = computed(() =>
+  [...notifications.value].sort((a, b) => Number(a.read_at !== null) - Number(b.read_at !== null)),
+);
 
 type NotificationPayload = {
   group_id?: number;
@@ -35,6 +53,8 @@ type NotificationPayload = {
   month?: string;
   phase?: string;
   state?: string;
+  action?: string;
+  event?: string;
   count?: number;
   date?: string;
   remaining?: number;
@@ -44,6 +64,23 @@ function payload(notification: Notification): NotificationPayload {
   return (notification.payload ?? {}) as NotificationPayload;
 }
 
+const STAGE_TITLES: Record<string, string> = {
+  ACCEPT_ASSIGNMENT: 'Adjuster accepted the file',
+  COMPLETE_INVESTIGATION: 'Investigation completed',
+  ACCEPT_EDITING: 'Editor accepted the file',
+  COMPLETE_EDITING: 'Editing completed',
+  APPROVE_REPORT: 'Report approved',
+  HOLD_APPROVAL: 'Approval placed on hold',
+  REINVESTIGATE: 'Returned for reinvestigation',
+  REEDIT: 'Returned for re-editing',
+  ACCEPT_FORMATTING: 'Clerk accepted the file',
+  COMPLETE_FORMATTING: 'Formatting completed',
+  INVOICE: 'File invoiced',
+  DISPATCH: 'File dispatched',
+  CONFIRM_DISPATCH: 'Dispatch confirmed',
+  CLOSE: 'File closed',
+};
+
 function title(notification: Notification): string {
   switch (notification.template_code) {
     case 'CLAIM_MESSAGE':
@@ -52,6 +89,8 @@ function title(notification: Notification): string {
       return 'Casefile assigned to you';
     case 'CASEFILE_BRANCH_ASSIGNED':
       return 'Casefile assigned to your branch';
+    case 'CASEFILE_STAGE_CHANGED':
+      return STAGE_TITLES[payload(notification).action ?? ''] ?? 'Casefile stage updated';
     case 'TAT_OVERDUE_DIGEST':
       return 'Overdue files digest';
     default:
@@ -83,9 +122,9 @@ function description(notification: Notification): string {
 
 let announcedThisMount = false;
 
-/** Show the panel once per browser session when the feed has anything in it, then leave the badge in charge. */
+/** On login, show a real dialog once per browser session when there are unread notifications. */
 function announceOnce(): void {
-  if (announcedThisMount || !query.isSuccess.value || notifications.value.length === 0) return;
+  if (announcedThisMount || !query.isSuccess.value || unread.value === 0) return;
   const userId = auth.user?.id;
   if (userId === undefined) return;
 
@@ -97,10 +136,11 @@ function announceOnce(): void {
   } catch {
     // Storage can be disabled; opening once per mount is still better than reopening on every route change.
   }
-  if (bell.value) bell.value.open = true;
+  dialogOpen.value = true;
+  if (bell.value) bell.value.open = false;
 }
 
-watch([notifications, () => query.isSuccess.value], announceOnce, { immediate: true, flush: 'post' });
+watch([notifications, unread, () => query.isSuccess.value], announceOnce, { immediate: true, flush: 'post' });
 
 async function refresh(): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -111,8 +151,45 @@ function markRead(notification: Notification): void {
   void markNotificationRead(notification.id).then(refresh);
 }
 
+function toggleSelection(id: number): void {
+  const next = new Set(selected.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selected.value = next;
+}
+
+function toggleAll(): void {
+  selected.value = allSelected.value ? new Set() : new Set(notifications.value.map((notification) => notification.id));
+}
+
+async function deleteSelected(): Promise<void> {
+  if (selected.value.size === 0 || deleting.value) return;
+  deleting.value = true;
+  try {
+    await deleteNotifications([...selected.value]);
+    selected.value = new Set();
+    await refresh();
+  } finally {
+    deleting.value = false;
+  }
+}
+
+async function deleteOne(notification: Notification): Promise<void> {
+  const next = new Set(selected.value);
+  next.delete(notification.id);
+  selected.value = next;
+  await deleteNotification(notification.id);
+  await refresh();
+}
+
+function viewAll(): void {
+  if (bell.value) bell.value.open = false;
+  dialogOpen.value = true;
+}
+
 function openNotification(notification: Notification): void {
   markRead(notification);
+  dialogOpen.value = false;
   const value = payload(notification);
   if (notification.template_code === 'TAT_OVERDUE_DIGEST') {
     if (bell.value) bell.value.open = false;
@@ -149,7 +226,10 @@ async function readAll(): Promise<void> {
     <div class="bell-panel">
       <header class="bell-head">
         <strong>Notifications</strong>
-        <button v-if="unread > 0" class="mark-all" type="button" @click="readAll">Mark all read</button>
+        <div class="bell-head-actions">
+          <button class="mark-all" type="button" @click="viewAll">View all</button>
+          <button v-if="unread > 0" class="mark-all" type="button" @click="readAll">Mark all read</button>
+        </div>
       </header>
 
       <p v-if="notifications.length === 0" class="bell-empty">No notifications yet.</p>
@@ -175,6 +255,72 @@ async function readAll(): Promise<void> {
       </ul>
     </div>
   </details>
+
+  <AppDialog
+    v-if="dialogOpen"
+    title="Notifications"
+    subtitle="Casefile activity, claim messages and scheduled digests."
+    wide
+    @close="dialogOpen = false"
+  >
+    <div class="notif-toolbar">
+      <label class="notif-select-all">
+        <input type="checkbox" :checked="allSelected" @change="toggleAll" />
+        Select all
+      </label>
+      <div class="notif-actions">
+        <button v-if="unread > 0" class="btn btn-secondary btn-sm" type="button" @click="readAll">Mark all read</button>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="selected.size === 0 || deleting"
+          @click="deleteSelected"
+        >
+          {{ deleting ? 'Deleting…' : `Delete selected (${selected.size})` }}
+        </button>
+      </div>
+    </div>
+
+    <p v-if="notifications.length === 0" class="empty">No notifications.</p>
+    <ul v-else class="notif-list">
+      <li
+        v-for="notification in orderedNotifications"
+        :key="notification.id"
+        :class="{ 'is-unread': notification.read_at === null, 'is-selected': selected.has(notification.id) }"
+      >
+        <input
+          type="checkbox"
+          :checked="selected.has(notification.id)"
+          :aria-label="`Select ${title(notification)}`"
+          @change="toggleSelection(notification.id)"
+        />
+        <button class="notif-row" type="button" @click="openNotification(notification)">
+          <span class="notif-copy">
+            <span class="notif-title" :class="{ 'is-unread': notification.read_at === null }">
+              {{ title(notification) }}
+            </span>
+            <span v-if="description(notification)" class="notif-body">{{ description(notification) }}</span>
+            <span class="notif-time">
+              {{ payload(notification).month ? `${payload(notification).month} · ` : ''
+              }}{{ formatTimestamp(notification.created_at) }}
+            </span>
+          </span>
+        </button>
+        <button
+          class="notif-delete"
+          type="button"
+          :aria-label="`Delete ${title(notification)}`"
+          @click="deleteOne(notification)"
+        >
+          ×
+        </button>
+      </li>
+    </ul>
+
+    <template #footer>
+      <button class="btn btn-secondary" type="button" @click="dialogOpen = false">Close</button>
+    </template>
+  </AppDialog>
 </template>
 
 <style scoped>
@@ -259,6 +405,12 @@ async function readAll(): Promise<void> {
   font-size: var(--text-date);
 }
 
+.bell-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .mark-all {
   border: 0;
   background: transparent;
@@ -328,7 +480,11 @@ async function readAll(): Promise<void> {
 .bell-title {
   color: var(--color-ink);
   font-size: var(--text-date);
-  font-weight: var(--weight-medium);
+  font-weight: 400;
+}
+
+.bell-item.is-unread .bell-title {
+  font-weight: 700;
 }
 
 .bell-body {
@@ -344,6 +500,120 @@ async function readAll(): Promise<void> {
 .bell-time {
   color: var(--color-ash-gray);
   font-size: 10px;
+}
+
+.notif-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.notif-select-all {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
+}
+
+.notif-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notif-list {
+  display: grid;
+  max-height: 52vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-inner);
+  list-style: none;
+}
+
+.notif-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.notif-list li:last-child {
+  border-bottom: 0;
+}
+
+.notif-list li.is-unread {
+  background: var(--color-info-wash);
+}
+
+.notif-list li.is-selected {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.notif-list input[type='checkbox'] {
+  margin-top: 3px;
+}
+
+.notif-row {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.notif-title {
+  color: var(--color-ink);
+  font-size: var(--text-date);
+  font-weight: 400;
+}
+
+.notif-title.is-unread {
+  font-weight: 700;
+}
+
+.notif-body {
+  color: var(--color-graphite);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.notif-time {
+  color: var(--color-ash-gray);
+  font-size: 10px;
+}
+
+.notif-delete {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-nav);
+  background: transparent;
+  color: var(--color-ash-gray);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notif-delete:hover {
+  background: var(--color-danger-wash);
+  color: var(--color-danger-strong);
 }
 
 @media (max-width: 760px) {

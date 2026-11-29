@@ -76,8 +76,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   display: grid;
   place-items: center;
   padding: var(--space-24);
-  background: rgba(13, 13, 13, 0.32);
-  backdrop-filter: blur(2px);
+  background: rgba(13, 13, 13, 0.34);
+  backdrop-filter: blur(3px);
 }
 
 .panel {

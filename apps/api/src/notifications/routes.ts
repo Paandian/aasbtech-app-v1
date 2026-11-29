@@ -1,4 +1,4 @@
-import { NotificationQuerySchema } from '@aasb/contracts';
+import { NotificationDeleteSchema, NotificationQuerySchema } from '@aasb/contracts';
 import { Router } from 'express';
 
 import { AppError } from '../http/errors.js';
@@ -30,6 +30,22 @@ export function notificationRouter(service: NotificationService): Router {
     if (!auth) throw AppError.unauthenticated();
 
     res.json({ data: { updated: await service.markAllRead(auth) } });
+  });
+
+  router.post('/delete', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = NotificationDeleteSchema.parse(req.body);
+    res.json({ data: { deleted: await service.deleteMany(auth, input.ids.map(BigInt)) } });
+  });
+
+  router.delete('/:id', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    await service.delete(auth, parseId(req.params['id']));
+    res.status(204).end();
   });
 
   router.post('/:id/read', async (req, res) => {

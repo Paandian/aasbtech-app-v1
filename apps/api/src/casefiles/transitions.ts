@@ -9,6 +9,7 @@ import { decideTransition, isBranchAcceptor, kualaLumpurDate } from './transitio
 import { ASSIGNMENT_ROLE_BY_ACTION } from './transition-rules.js';
 
 import type { AuthContext } from '../auth/context.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { AvailableTransition, TransitionRequest, TransitionResponse } from '@aasb/contracts';
 
@@ -18,6 +19,71 @@ import type { AvailableTransition, TransitionRequest, TransitionResponse } from 
  */
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Stage changes that the file branch's managers and clerks need to see, even when they are not the next assignee.
+ * The actor is included on purpose: someone who holds both an operational role and a branch role (common in tests and
+ * small branches) must still get the bell entry when they act on their own file.
+ */
+const STAGE_NOTIFY_ACTIONS: ReadonlySet<string> = new Set([
+  'ACCEPT_ASSIGNMENT',
+  'COMPLETE_INVESTIGATION',
+  'ACCEPT_EDITING',
+  'COMPLETE_EDITING',
+  'APPROVE_REPORT',
+  'HOLD_APPROVAL',
+  'REINVESTIGATE',
+  'REEDIT',
+  'ACCEPT_FORMATTING',
+  'COMPLETE_FORMATTING',
+  'INVOICE',
+  'DISPATCH',
+  'CONFIRM_DISPATCH',
+  'CLOSE',
+]);
+
+async function notifyBranchStage(
+  tx: Prisma.TransactionClient,
+  input: {
+    tenantId: bigint;
+    casefileId: bigint;
+    referenceNo: string;
+    branchId: bigint | null;
+    action: string;
+    phase: string;
+    state: string;
+    eventCode: string;
+  },
+): Promise<void> {
+  if (!STAGE_NOTIFY_ACTIONS.has(input.action)) return;
+
+  const recipients = await tx.user.findMany({
+    where: {
+      tenant_id: input.tenantId,
+      is_active: true,
+      deleted_at: null,
+      user_roles: { some: { role: { code: { in: ['branchmanager', 'branchclerk'] } } } },
+      ...(input.branchId === null ? {} : { user_branches: { some: { branch_id: input.branchId } } }),
+    },
+    select: { id: true },
+  });
+
+  for (const recipient of recipients) {
+    await queueUserNotification(tx, {
+      tenantId: input.tenantId,
+      userId: recipient.id,
+      templateCode: 'CASEFILE_STAGE_CHANGED',
+      payload: {
+        casefile_id: Number(input.casefileId),
+        reference_no: input.referenceNo,
+        action: input.action,
+        phase: input.phase,
+        state: input.state,
+        event: input.eventCode,
+      },
+    });
+  }
+}
 
 type CasefileUpdateData = NonNullable<Parameters<PrismaClient['casefile']['updateMany']>[0]>['data'];
 
@@ -277,20 +343,19 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
           });
 
           // The next person should see the file without opening email. The same producer feeds the email outbox.
-          if (decision.assign.user_id !== auth.user_id) {
-            await queueUserNotification(tx, {
-              tenantId: auth.tenant_id,
-              userId: decision.assign.user_id,
-              templateCode: 'CASEFILE_ASSIGNED',
-              payload: {
-                casefile_id: Number(casefileId),
-                reference_no: casefile.reference_no ?? casefile.claim_no ?? `#${String(casefileId)}`,
-                action: request.action,
-                phase: decision.toPhase,
-                state: decision.toState,
-              },
-            });
-          }
+          // Self-assignment still notifies: the user may assign themselves as editor/clerk and expects the bell entry.
+          await queueUserNotification(tx, {
+            tenantId: auth.tenant_id,
+            userId: decision.assign.user_id,
+            templateCode: 'CASEFILE_ASSIGNED',
+            payload: {
+              casefile_id: Number(casefileId),
+              reference_no: casefile.reference_no ?? casefile.claim_no ?? `#${String(casefileId)}`,
+              action: request.action,
+              phase: decision.toPhase,
+              state: decision.toState,
+            },
+          });
         }
 
         // A branch handoff is not a person assignment, so tell the branch managers and clerks who can accept it.
@@ -397,6 +462,17 @@ export function createTransitionService(prisma: PrismaClient): TransitionService
             correlation_id: idempotencyKey,
             occurred_at: now,
           },
+        });
+
+        await notifyBranchStage(tx, {
+          tenantId: auth.tenant_id,
+          casefileId,
+          referenceNo: casefile.reference_no ?? casefile.claim_no ?? `#${String(casefileId)}`,
+          branchId: casefile.branch_id,
+          action: request.action,
+          phase: decision.toPhase,
+          state: decision.toState,
+          eventCode: decision.eventCode,
         });
 
         const response: TransitionResponse = {

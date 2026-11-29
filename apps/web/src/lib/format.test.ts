@@ -8,6 +8,7 @@ import {
   formatMoney,
   formatQuantity,
   formatTimestamp,
+  normalizeMoneyInput,
   stageLabel,
   stageShortLabel,
   stageTone,
@@ -40,6 +41,16 @@ describe('formatAmount', () => {
     expect(formatAmount('1234.50')).toBe('1,234.50');
     expect(formatAmount('0.00')).toBe('0.00');
     expect(formatAmount(null)).toBe('—');
+  });
+});
+
+describe('normalizeMoneyInput', () => {
+  it('adds two decimals to a plain amount and rejects invalid input', () => {
+    expect(normalizeMoneyInput('1500')).toBe('1500.00');
+    expect(normalizeMoneyInput(' 1500.5 ')).toBe('1500.50');
+    expect(normalizeMoneyInput('0.00')).toBe('0.00');
+    expect(normalizeMoneyInput('1,500')).toBeNull();
+    expect(normalizeMoneyInput('abc')).toBeNull();
   });
 });
 

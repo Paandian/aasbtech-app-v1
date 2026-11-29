@@ -42,6 +42,7 @@ describe('transition claim capture', () => {
 
     const upsert = vi.fn();
     const createEvent = vi.fn().mockResolvedValue({ id: 77n });
+    const createMany = vi.fn();
     const stampAssignment = vi.fn();
 
     const tx = {
@@ -79,7 +80,14 @@ describe('transition claim capture', () => {
         upsert,
       },
       casefileEvent: { create: createEvent },
-      user: { findFirst: vi.fn() },
+      setting: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: {
+        findFirst: vi.fn(),
+        // The actor is also the branch manager in this fixture: they must still receive the stage notice.
+        findMany: vi.fn().mockResolvedValue([{ id: 5n }]),
+        findUnique: vi.fn().mockResolvedValue({ email: null }),
+      },
+      notification: { createMany },
       idempotencyKey: { create: vi.fn() },
     };
 
@@ -126,6 +134,22 @@ describe('transition claim capture', () => {
       phase: 'EDITING',
       work_state: 'UNASSIGNED',
       row_version: 4,
+    });
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          channel: 'BELL',
+          user_id: 5n,
+          template_code: 'CASEFILE_STAGE_CHANGED',
+          payload: expect.objectContaining({
+            casefile_id: 1,
+            action: 'COMPLETE_INVESTIGATION',
+            phase: 'EDITING',
+            state: 'UNASSIGNED',
+          }),
+        }),
+      ],
     });
   });
 
@@ -210,6 +234,72 @@ describe('transition claim capture', () => {
         }),
         expect.objectContaining({ channel: 'EMAIL', user_id: 88n, template_code: 'CASEFILE_ASSIGNED' }),
       ],
+    });
+  });
+
+  it('notifies the actor when they assign the file to themselves', async () => {
+    const createMany = vi.fn();
+    const tx = {
+      casefile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 1n,
+          reference_no: 'AA/TPBI/BI/1/26/KL',
+          phase: 'EDITING',
+          work_state: 'UNASSIGNED',
+          row_version: 3,
+          workflow_definition_id: 1n,
+          branch_id: 2n,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      workflowTransition: {
+        findFirst: vi.fn().mockResolvedValue({
+          action_code: 'ASSIGN_EDITOR',
+          from_phase: 'EDITING',
+          from_state: 'UNASSIGNED',
+          to_phase: 'EDITING',
+          to_state: 'ASSIGNED',
+          required_permission: 'casefile.assign.editor',
+          requires_comment: false,
+          requires_assignee_role: null,
+        }),
+      },
+      casefileAssignment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+      },
+      casefileEvent: { create: vi.fn().mockResolvedValue({ id: 79n }) },
+      casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
+      setting: { findFirst: vi.fn().mockResolvedValue(null) },
+      user: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 5n,
+          user_roles: [{ role: { code: 'editor' } }],
+          user_branches: [{ branch_id: 2n }],
+        }),
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue({ email: null }),
+      },
+      notification: { createMany },
+      idempotencyKey: { create: vi.fn() },
+    };
+
+    const prisma = {
+      idempotencyKey: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+    } as unknown as PrismaClient;
+
+    await createTransitionService(prisma).apply(
+      { ...auth, permissions: ['casefile.assign.editor'] },
+      1n,
+      { action: 'ASSIGN_EDITOR', assignee_user_id: 5, expected_version: 3 },
+      'idem-self',
+    );
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ channel: 'BELL', user_id: 5n, template_code: 'CASEFILE_ASSIGNED' })],
     });
   });
 
@@ -346,7 +436,7 @@ describe('transition claim capture', () => {
       document: { count: vi.fn().mockResolvedValue(0) },
       casefileEvent: { create: createEvent },
       casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
-      user: { findFirst: vi.fn(), findUnique: vi.fn() },
+      user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn() },
       setting: { findFirst: vi.fn() },
       notification: { createMany: vi.fn() },
       idempotencyKey: { create: vi.fn() },
@@ -411,7 +501,7 @@ describe('transition claim capture', () => {
       document: { count: vi.fn().mockResolvedValue(1) },
       casefileEvent: { create: createEvent },
       casefileClaim: { findUnique: vi.fn(), upsert: vi.fn() },
-      user: { findFirst: vi.fn(), findUnique: vi.fn() },
+      user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn() },
       setting: { findFirst: vi.fn() },
       notification: { createMany: vi.fn() },
       idempotencyKey: { create: vi.fn() },

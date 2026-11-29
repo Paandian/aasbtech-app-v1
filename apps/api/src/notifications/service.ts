@@ -12,6 +12,8 @@ export type NotificationService = {
   list(auth: AuthContext, limit: number): Promise<NotificationList>;
   markRead(auth: AuthContext, id: bigint): Promise<void>;
   markAllRead(auth: AuthContext): Promise<number>;
+  delete(auth: AuthContext, id: bigint): Promise<void>;
+  deleteMany(auth: AuthContext, ids: readonly bigint[]): Promise<number>;
 };
 
 export function createNotificationService(prisma: PrismaClient): NotificationService {
@@ -67,6 +69,21 @@ export function createNotificationService(prisma: PrismaClient): NotificationSer
         data: { read_at: new Date(), status: 'READ' },
       });
       return updated.count;
+    },
+
+    async delete(auth, id) {
+      const deleted = await prisma.notification.deleteMany({
+        where: { ...scope(auth), id },
+      });
+      if (deleted.count === 0) throw AppError.notFound('Notification not found');
+    },
+
+    async deleteMany(auth, ids) {
+      if (ids.length === 0) return 0;
+      const deleted = await prisma.notification.deleteMany({
+        where: { ...scope(auth), id: { in: [...ids] } },
+      });
+      return deleted.count;
     },
   };
 }

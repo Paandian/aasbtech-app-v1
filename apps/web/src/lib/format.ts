@@ -111,6 +111,13 @@ export function formatAmount(value: string | null): string {
   return amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Dialog input → the strict two-decimal money string the API expects. Plain `1500` becomes `1500.00`. */
+export function normalizeMoneyInput(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(trimmed)) return null;
+  return Number(trimmed).toFixed(2);
+}
+
 export function formatQuantity(value: number): string {
   return value.toLocaleString('en-MY');
 }

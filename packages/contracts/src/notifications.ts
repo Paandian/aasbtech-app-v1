@@ -26,3 +26,8 @@ export const NotificationListSchema = z.object({
   unread: z.number().int().min(0),
 });
 export type NotificationList = z.infer<typeof NotificationListSchema>;
+
+export const NotificationDeleteSchema = z.strictObject({
+  ids: z.array(IdSchema).min(1).max(50),
+});
+export type NotificationDelete = z.infer<typeof NotificationDeleteSchema>;

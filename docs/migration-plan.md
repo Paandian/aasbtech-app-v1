@@ -250,8 +250,9 @@ and an Nginx server block for `v4.aasbtech.com`. The apex stays on V3.
 
 UAT safety rules:
 
-- **All V4 scheduled jobs off.** `jobs.email`, `jobs.tat_alerts`, `jobs.merimen`, `jobs.claims` default false (section 9).
-- **Email is log or redirected.** Never real users until the final UAT stage. `MAIL_TRANSPORT=log`, or SMTP with a
+- **All V4 scheduled jobs off.** `jobs.tat_alerts`, `jobs.merimen` and `jobs.claims` default false for UAT (section 9);
+  the email outbox still runs, but SMTP is redirected to the test inbox.
+- **Email is redirected.** Never real users until the final UAT stage. `NODE_ENV=production` requires SMTP, so use a
   redirect/allowlist so every message lands in a test inbox.
 - **Merimen uses a separate SFTP folder and credentials**, or runs in dry-run. It must never read or move the production
   inbox, because V3 is still consuming it.
@@ -324,19 +325,20 @@ safe, but it will move groups while you test, so keep it off and run it by hand.
 Proposed switches, stored in `setting` and managed from the super-admin screen (Phase 6, permission `admin.jobs` or
 `admin.settings`, every change audited):
 
-| Setting key               | Default                              | Effect                                                  |
-| ------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| `jobs.email.enabled`      | false everywhere; enabled at go-live | Worker may claim EMAIL rows; otherwise they stay QUEUED |
-| `jobs.tat_alerts.enabled` | false; enabled at go-live            | TAT producer does not queue notifications               |
-| `jobs.merimen.enabled`    | false; enabled at go-live            | No SFTP polling or import                               |
-| `jobs.claims.enabled`     | false; enabled at go-live            | No automatic month transitions; manual run remains      |
-| `jobs.scheduler.enabled`  | false; enabled at go-live            | Master switch for the worker's cron scheduler           |
+| Setting key               | Default                     | Effect                                              |
+| ------------------------- | --------------------------- | --------------------------------------------------- |
+| `jobs.email.enabled`      | not built                   | Worker always claims EMAIL rows; UAT redirects SMTP |
+| `jobs.tat_alerts.enabled` | false; enabled at go-live   | TAT producer does not queue notifications           |
+| `jobs.merimen.enabled`    | false; enabled at go-live   | No SFTP polling or import                           |
+| `jobs.claims.enabled`     | true; **set false for UAT** | No automatic month transitions while false          |
+| `jobs.scheduler.enabled`  | not built                   | The worker loop is always on                        |
 
-Email is still controlled by the deployment environment: `MAIL_TRANSPORT=log|smtp`. UAT should use `log` or an SMTP
-redirect/allowlist even if a job is enabled. Password reset is user-initiated and can be tested with the same sink.
+Email is still controlled by the deployment environment: `MAIL_TRANSPORT=log|smtp`. UAT must use SMTP with a
+redirect/allowlist because `NODE_ENV=production` rejects `log`. Password reset is user-initiated and uses the same sink.
 
-Defaults are **off in the seed**, not inferred from `NODE_ENV`. UAT gets quiet by default; production turns each switch on
-deliberately during the go-live checklist. That is easier to reason about than guessing from a hostname.
+The TAT and Merimen switches are off in code; the claims switch is on so production behaviour does not change on deploy
+and UAT turns it off explicitly. UAT gets quiet by default; production turns the remaining switches on deliberately
+during the go-live checklist.
 
 ## 10. Email strategy
 

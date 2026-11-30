@@ -62,7 +62,17 @@ describe('claim calendar', () => {
       managerForwardDay: 11,
       payrollForwardDay: 15,
       correctionHours: 24,
+      enabled: true,
     });
+  });
+
+  it('does nothing when jobs.claims.enabled is false', async () => {
+    const { prisma, updates } = setup([group()], { 'jobs.claims.enabled': false });
+
+    const result = await runClaimCalendarForTenant(prisma, 1n, NOW);
+
+    expect(result).toMatchObject({ activated: 0, locked: 0, skipped: 1 });
+    expect(updates).toHaveLength(0);
   });
 
   it('activates a due PRE-DRAFT and sets the day-6 deadline', async () => {

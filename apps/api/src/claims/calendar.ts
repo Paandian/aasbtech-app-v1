@@ -11,6 +11,8 @@ export type ClaimCalendarSettings = {
   managerForwardDay: number;
   payrollForwardDay: number;
   correctionHours: number;
+  /** `jobs.claims.enabled`; false freezes the 1/6/9/13 transitions without stopping the worker. */
+  enabled: boolean;
 };
 
 export type ClaimCalendarResult = {
@@ -27,6 +29,7 @@ const DEFAULT_SETTINGS: ClaimCalendarSettings = {
   managerForwardDay: 9,
   payrollForwardDay: 13,
   correctionHours: 24,
+  enabled: true,
 };
 
 const ACTIVE_STATUSES = [
@@ -71,6 +74,12 @@ function numberSetting(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : fallback;
 }
 
+function booleanSetting(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value.toLowerCase() !== 'false';
+  return fallback;
+}
+
 export async function loadClaimCalendarSettings(
   prisma: PrismaClient,
   tenantId: bigint,
@@ -84,6 +93,7 @@ export async function loadClaimCalendarSettings(
           'claims.manager_review_days',
           'claims.payroll_review_days',
           'claims.correction_hours',
+          'jobs.claims.enabled',
         ],
       },
     },
@@ -99,6 +109,7 @@ export async function loadClaimCalendarSettings(
     managerForwardDay,
     payrollForwardDay: Math.min(28, managerForwardDay + payrollReviewDays),
     correctionHours: numberSetting(byKey.get('claims.correction_hours'), DEFAULT_SETTINGS.correctionHours),
+    enabled: booleanSetting(byKey.get('jobs.claims.enabled'), DEFAULT_SETTINGS.enabled),
   };
 }
 
@@ -250,6 +261,10 @@ export async function runClaimCalendarForTenant(
     loadClaimCalendarSettings(prisma, tenantId),
   ]);
   if (groups.length === 0) return result;
+  if (!settings.enabled) {
+    result.skipped = groups.length;
+    return result;
+  }
 
   const currentMonth = currentInvoiceMonth(now);
   const activeInvoiceMonth = previousMonth(currentMonth);

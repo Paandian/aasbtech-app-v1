@@ -175,6 +175,16 @@ export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     min: null,
     max: null,
   },
+  {
+    key: 'jobs.claims.enabled',
+    group: 'jobs',
+    label: 'Claims calendar',
+    type: 'boolean',
+    default: true,
+    hint: 'Runs the automatic 1/6/9/13 monthly claim transitions from the worker and the claims-list catch-up. Keep off during UAT and turn it on at go-live.',
+    min: null,
+    max: null,
+  },
 ];
 
 const GROUPS: ReadonlyArray<Omit<AdminSettingGroupView, 'settings'>> = [

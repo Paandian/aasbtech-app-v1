@@ -87,7 +87,8 @@ Edit `.env`:
 - `JWT_SECRET` from `openssl rand -base64 48`;
 - `APP_ENCRYPTION_KEY` from `openssl rand -base64 32` (exactly 32 bytes after decoding);
 - `APP_WEB_URL=https://<your-domain>`;
-- the SMTP block for the provider (UAT: `MAIL_TRANSPORT=log` or a redirect).
+- the SMTP block for the provider (UAT: SMTP pointed at a test inbox or a redirect/allowlist; `log` is rejected when
+  `NODE_ENV=production`).
 
 Install, migrate, seed and prove the server shape:
 
@@ -178,8 +179,8 @@ writes reset links (and therefore tokens) to the API log. The API refuses to boo
 - Use the provider's SMTP host, port 587 with STARTTLS (`SMTP_SECURE=false`) or 465 with implicit TLS
   (`SMTP_SECURE=true`).
 - Add SPF and DKIM records at the domain; without them, reset mail lands in spam.
-- UAT must send to a test inbox only, either with `MAIL_TRANSPORT=log` or a redirect/allowlist. The switch design is in
-  `docs/migration-plan.md`.
+- UAT must send to a test inbox only, using SMTP with a redirect/allowlist. `MAIL_TRANSPORT=log` is not an option when
+  `NODE_ENV=production`, because the API refuses to boot with it. The switch design is in `docs/migration-plan.md`.
 - Verify: request a password reset from `/forgot`, then queue a notification and watch the worker log and the
   `notification`/`job_run` rows. A failed send retries with exponential backoff and ends `FAILED`.
 

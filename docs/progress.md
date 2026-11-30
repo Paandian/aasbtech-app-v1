@@ -531,9 +531,11 @@ creates that development account once, with the `super_admin` role. Leave them u
 ## 8. Known gaps
 
 - The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
-- The UAT job switches are now partly real: `jobs.tat_alerts.enabled` gates the TAT digest and `jobs.merimen.enabled`
-  is exposed for the Merimen SFTP connector when P5-09 lands; both default off. The claims calendar still runs through
-  the worker and claims-list catch-up. `jobs.email` and `jobs.claims` remain separate follow-ups.
+- The UAT job switches are partly real: `jobs.tat_alerts.enabled` gates the TAT digest, `jobs.merimen.enabled` is
+  exposed for the Merimen SFTP connector when P5-09 lands, and `jobs.claims.enabled` freezes the claims calendar in the
+  worker and the claims-list catch-up. The TAT/Merimen switches default off; the claims switch defaults on and must be
+  turned off in UAT. `jobs.email` and a master scheduler switch remain follow-ups; the outbox always runs and UAT uses an
+  SMTP redirect.
 - The ETL and gates run locally. Still open: the client's retention decision on the 124 unattributed files from 2025
   onward, a fresh dump+manifest+hash at one freeze, and G9–G13 once the casefile screens and reports exist.
 - Playwright is installed and the committed admin flow runs in CI (`pnpm test:e2e`). CI covers Vitest, Supertest

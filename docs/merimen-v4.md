@@ -19,6 +19,7 @@ V3 remains the production source of truth until the owner performs the manual UA
 | Duplicate summary, bulk reject, bulk delete of duplicates | done                   | integrations service + view                                                                        |
 | Housekeeping preview/run and daily job                    | done                   | `merimen-housekeeping.ts`, `scripts/merimen-housekeeping.ts`                                       |
 | Reviewer permissions                                      | done (seed)            | `integration.view`/`integration.approve` on clerk and manager bundles; removed from branch bundles |
+| Reviewer access                                           | done                   | top-level `/integrations` page + nav; Admin stays closed to integration-only reviewers             |
 | SFTP smoke against Merimen                                | pending owner/UAT host | no live connection made                                                                            |
 
 Local verification: the 8,397-byte `PROCESSED_20260424_1607.csv` sample produced 28 rows and 1 in-file duplicate.
@@ -186,6 +187,10 @@ Recommended:
 - Reviewer permissions (confirmed 2026-12-01): grant `integration.view` and `integration.approve` to `admin`,
   `super_admin`, `manager` and `clerk`. Do **not** grant them to branch manager or branch clerk. Keep the permission
   checks, not role-name checks.
+- The review queue is a top-level **`/integrations`** workspace page and navigation item, not part of the Admin area.
+  `integration.view`/`integration.approve` do not open `/admin`; a manager or clerk sees Integrations and no Admin link.
+  The API keeps the `/admin/integration/*` paths behind a path-specific guard, so only the queue is reachable without
+  the admin-area permissions.
 - Do not rotate or move the Merimen credentials until the owner confirms the cutover window. The V3 config hardcodes a
   password and legacy KEX; V4 should read a secret/env value and try modern KEX first.
 

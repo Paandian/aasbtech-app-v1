@@ -18,8 +18,6 @@ export const ADMIN_AREA_PERMISSIONS = [
   'admin.settings',
   'admin.jobs',
   'admin.audit',
-  'integration.view',
-  'integration.approve',
 ] as const satisfies ReadonlyArray<PermissionCode>;
 
 export type AdminAreaPermission = (typeof ADMIN_AREA_PERMISSIONS)[number];

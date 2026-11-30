@@ -96,6 +96,12 @@ test('a manager gets the scoped feed and super-only routes are refused', async (
   await expect(notices).toContainText(E2E_BULLETINS.managers);
   await expect(notices).not.toContainText(E2E_BULLETINS.adjusters);
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Admin' })).toHaveCount(0);
+  const primaryNav = page.getByRole('navigation', { name: 'Primary' });
+  await expect(primaryNav.getByRole('link', { name: 'Integrations' })).toBeVisible();
+
+  await page.goto('/integrations');
+  await expect(page).toHaveURL(/\/integrations$/);
+  await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
 
   const managerToken = await apiToken(request, E2E_USERS.manager);
   const managerResponse = await request.get('/api/v1/admin/status', {

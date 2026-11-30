@@ -3,7 +3,7 @@ import { computed } from 'vue';
 
 import { useAuthStore } from '../stores/auth';
 
-defineProps<{ title: string; lede?: string }>();
+defineProps<{ title: string; lede?: string; showArea?: boolean }>();
 
 const auth = useAuthStore();
 const isSuper = computed(() => auth.user?.roles.includes('super_admin') ?? false);
@@ -12,7 +12,7 @@ const isSuper = computed(() => auth.user?.roles.includes('super_admin') ?? false
 <template>
   <header class="admin-head">
     <div class="admin-head-main">
-      <div class="admin-kicker">
+      <div v-if="showArea !== false" class="admin-kicker">
         <span class="pill pill-info">Administration</span>
         <span v-if="isSuper" class="pill pill-super">Super admin</span>
       </div>

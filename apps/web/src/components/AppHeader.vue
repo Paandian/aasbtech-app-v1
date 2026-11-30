@@ -107,6 +107,16 @@ const navItems = computed<NavItem[]>(() => {
     });
   }
 
+  if (auth.hasPermission('integration.view')) {
+    items.push({
+      label: 'Integrations',
+      to: { name: 'integrations' },
+      matches: ['integrations'],
+      prefix: '/integrations',
+      icon: 'plug',
+    });
+  }
+
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin', icon: 'settings' });
   }

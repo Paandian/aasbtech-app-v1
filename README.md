@@ -17,8 +17,10 @@ collapsible casefile cards and unified dialogs. **`design.md` is the canonical d
 
 The admin dashboard is complete: **ADM-0 through ADM-8** — a permission-filtered admin area, a real-count overview,
 user management with invitations, deactivation and super-admin guards, role bundles, master data, global audit,
-system operations, integrations, tenant branding and bulletins. A committed Playwright flow covers the admin write path,
-casefile registration, the notice board, audit records and the super-only boundary. The remaining product work is
+system operations, tenant branding and bulletins. The Merimen integrations queue is a separate `/integrations` module for
+reviewers (admin, super administrator, manager, clerk). A committed Playwright flow covers the admin write path,
+casefile registration, the notice board, audit records, the integrations queue and the super-only boundary. The remaining
+product work is
 detail-search/export, queue stats/TAT, monthly claims and reports, P5-02 NRIC visibility, staging/UAT, feature parity and
 owner review of 2,015
 orphan files; the 45 missing files are accepted broken links. Deployment and cutover are documented in

@@ -68,6 +68,9 @@ const items = computed<SideNavItem[]>(() => {
   if (auth.hasPermission('dashboard.director.view')) {
     list.push({ label: 'Director', icon: 'overview', to: { name: 'director-dashboard' } });
   }
+  if (auth.hasPermission('integration.view')) {
+    list.push({ label: 'Integrations', icon: 'plug', to: { name: 'integrations' } });
+  }
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     list.push({ label: 'Admin', icon: 'settings', to: { name: 'admin' } });
   }

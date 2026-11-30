@@ -267,9 +267,11 @@ Then in the browser:
    the saved login-alert preference.
 3. Open `/casefiles`, `/my-tasks`, `/listing`, `/reports`, `/claims`, `/profile` and `/director`.
 4. Confirm the workspace side nav, the icon top bar and the mobile drawer; no 404s on nested routes.
-5. Open a casefile, download a document and compare its hash with the source file.
-6. Request a password reset and confirm it arrives only at the test sink.
-7. Check `pm2 logs aasb-api` and `pm2 logs aasb-worker` for errors, and `/readyz` for the database.
+5. Sign in as a manager and a clerk: **Integrations** appears in the workspace nav and top bar, `/integrations` opens,
+   and **Admin** does not appear. Sign in as an admin and confirm both the Admin area and Integrations still work.
+6. Open a casefile, download a document and compare its hash with the source file.
+7. Request a password reset and confirm it arrives only at the test sink.
+8. Check `pm2 logs aasb-api` and `pm2 logs aasb-worker` for errors, and `/readyz` for the database.
 
 ## 9. UAT matrix
 

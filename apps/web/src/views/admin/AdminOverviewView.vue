@@ -191,7 +191,7 @@ const errorMessage = computed(() => {
                 <span class="quick-sub">Security, administration and casefile events across the tenant.</span>
               </span>
             </RouterLink>
-            <RouterLink v-if="canIntegrations" class="quick-link tone-teal" :to="{ name: 'admin-integrations' }">
+            <RouterLink v-if="canIntegrations" class="quick-link tone-teal" :to="{ name: 'integrations' }">
               <span class="quick-icon"><AdminNavIcon name="plug" /></span>
               <span class="quick-copy">
                 <span class="quick-title">Integrations</span>

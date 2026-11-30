@@ -679,4 +679,10 @@ describe('integration routes', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
+
+  it('keeps the rest of the admin surface closed to an integration-only reviewer', async () => {
+    const app = appWith(integrationViewer);
+    expect((await request(app).get('/admin/overview')).status).toBe(403);
+    expect((await request(app).get('/admin/users')).status).toBe(403);
+  });
 });

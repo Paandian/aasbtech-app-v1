@@ -123,6 +123,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true, permission: 'report.view' },
       },
       {
+        path: '/integrations',
+        name: 'integrations',
+        component: integrationsView,
+        meta: { requiresAuth: true, permission: 'integration.view' },
+      },
+      {
         path: '/admin',
         component: () => import('../views/admin/AdminLayout.vue'),
         meta: { requiresAuth: true, adminArea: true },
@@ -263,16 +269,6 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
               title: 'Global audit',
               description:
                 'Security, administration and casefile events across the tenant, with filters and redaction.',
-            },
-          },
-          {
-            path: 'integrations',
-            name: 'admin-integrations',
-            component: integrationsView,
-            meta: {
-              permission: 'integration.view',
-              title: 'Integrations',
-              description: 'Merimen batches and the rows waiting for an approve or reject decision.',
             },
           },
           {

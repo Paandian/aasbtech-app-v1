@@ -18,6 +18,7 @@ import { getMasterReference } from '../../api/reference';
 import AdminPageHeader from '../../components/AdminPageHeader.vue';
 import AdminPanel from '../../components/AdminPanel.vue';
 import AppDialog from '../../components/AppDialog.vue';
+import AppShell from '../../components/AppShell.vue';
 import { formatQuantity, formatTimestamp } from '../../lib/format';
 import { useAuthStore } from '../../stores/auth';
 
@@ -358,422 +359,448 @@ async function runHousekeeping(dryRun: boolean): Promise<void> {
 </script>
 
 <template>
-  <AdminPageHeader
-    title="Integrations"
-    lede="Merimen batches and the review queue. Approval links the claim's casefile when one exists and creates the casefile when it does not. The SFTP scheduler stays off until a super administrator enables it under Settings → Scheduled jobs."
-  />
+  <AppShell>
+    <AdminPageHeader
+      title="Integrations"
+      :show-area="false"
+      lede="Merimen batches and the review queue. Approval links the claim's casefile when one exists and creates the casefile when it does not. The SFTP scheduler stays off until a super administrator enables it under Settings → Scheduled jobs."
+    />
 
-  <div class="admin-stack">
-    <div v-if="banner" class="admin-banner is-success" role="status">
-      <span>{{ banner }}</span>
-      <button class="btn-link" type="button" @click="banner = ''">Dismiss</button>
-    </div>
-
-    <section class="metric-grid is-four" aria-label="Integration totals">
-      <article v-for="metric in metrics" :key="metric.label" class="metric" :class="`tone-${metric.tone}`">
-        <div class="metric-head">
-          <span class="metric-label">{{ metric.label }}</span>
-        </div>
-        <div class="metric-body">
-          <span class="metric-value">{{ formatQuantity(metric.value) }}</span>
-          <span class="metric-hint">{{ metric.hint }}</span>
-        </div>
-      </article>
-    </section>
-
-    <div v-if="batchesQuery.isError.value || rowsQuery.isError.value" class="admin-state is-error" role="alert">
-      <p>
-        {{ (batchesQuery.error.value ?? rowsQuery.error.value)?.message ?? 'Could not load the integrations.' }}
-      </p>
-      <div>
-        <button
-          class="btn btn-secondary btn-sm"
-          type="button"
-          @click="
-            batchesQuery.refetch();
-            rowsQuery.refetch();
-          "
-        >
-          Try again
-        </button>
+    <div class="admin-stack">
+      <div v-if="banner" class="admin-banner is-success" role="status">
+        <span>{{ banner }}</span>
+        <button class="btn-link" type="button" @click="banner = ''">Dismiss</button>
       </div>
-    </div>
 
-    <template v-else>
-      <AdminPanel
-        title="Batches"
-        subtitle="Received files; select one to filter the rows."
-        icon="plug"
-        tone="teal"
-        flush
-      >
-        <template #badge>
-          <span class="admin-chip">{{ batchesQuery.isPending.value ? 'Loading…' : formatQuantity(batchTotal) }}</span>
-        </template>
-
-        <div class="admin-table-wrap" :class="{ 'is-busy': batchesQuery.isFetching.value }">
-          <table class="admin-table integration-batches">
-            <colgroup>
-              <col style="width: 10%" />
-              <col style="width: 24%" />
-              <col style="width: 14%" />
-              <col style="width: 8%" />
-              <col style="width: 10%" />
-              <col style="width: 34%" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Source</th>
-                <th scope="col">File</th>
-                <th scope="col">Received</th>
-                <th scope="col">Rows</th>
-                <th scope="col">Status</th>
-                <th scope="col">Error</th>
-              </tr>
-            </thead>
-            <tbody v-if="batchesQuery.isPending.value">
-              <tr v-for="index in 3" :key="index" aria-hidden="true">
-                <td colspan="6"><span class="admin-skeleton" style="width: 65%"></span></td>
-              </tr>
-            </tbody>
-            <tbody v-else-if="batches.length === 0">
-              <tr>
-                <td colspan="6" class="admin-empty">No integration batches have been received.</td>
-              </tr>
-            </tbody>
-            <tbody v-else>
-              <tr
-                v-for="batch in batches"
-                :key="batch.id"
-                tabindex="0"
-                :class="{ 'is-selected': selectedBatch === batch.id }"
-                @click="selectBatch(batch.id)"
-                @keydown.enter="selectBatch(batch.id)"
-              >
-                <td data-label="Source">
-                  <span class="cell-strong">{{ batch.source }}</span>
-                </td>
-                <td data-label="File">{{ batch.file_name }}</td>
-                <td data-label="Received">{{ formatTimestamp(batch.received_at) }}</td>
-                <td data-label="Rows">{{ formatQuantity(batch.row_count) }}</td>
-                <td data-label="Status">
-                  <span class="row-status" :class="batchStatusTone(batch.status)">{{ batch.status }}</span>
-                </td>
-                <td data-label="Error" class="integration-error">{{ batch.error ?? '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <template #footer>
-          <div class="admin-footer">
-            <span>{{ formatQuantity(batchTotal) }} batches</span>
-            <div class="admin-pager">
-              <button class="btn btn-secondary btn-xs" type="button" :disabled="batchPage <= 1" @click="batchPage = 1">
-                « First
-              </button>
-              <button class="btn btn-secondary btn-xs" type="button" :disabled="batchPage <= 1" @click="batchPage -= 1">
-                Previous
-              </button>
-              <span class="page-label">Page {{ batchPage }} of {{ batchPages }}</span>
-              <button
-                class="btn btn-secondary btn-xs"
-                type="button"
-                :disabled="batchPage >= batchPages"
-                @click="batchPage += 1"
-              >
-                Next
-              </button>
-              <button
-                class="btn btn-secondary btn-xs"
-                type="button"
-                :disabled="batchPage >= batchPages"
-                @click="batchPage = batchPages"
-              >
-                Last »
-              </button>
-            </div>
+      <section class="metric-grid is-four" aria-label="Integration totals">
+        <article v-for="metric in metrics" :key="metric.label" class="metric" :class="`tone-${metric.tone}`">
+          <div class="metric-head">
+            <span class="metric-label">{{ metric.label }}</span>
           </div>
-        </template>
-      </AdminPanel>
+          <div class="metric-body">
+            <span class="metric-value">{{ formatQuantity(metric.value) }}</span>
+            <span class="metric-hint">{{ metric.hint }}</span>
+          </div>
+        </article>
+      </section>
 
-      <AdminPanel
-        title="Rows"
-        :subtitle="`Review queue — ${batchLabel}. Click a row for the redacted payload.`"
-        icon="clipboard"
-        tone="blue"
-        flush
-      >
-        <template #badge>
-          <span class="admin-chip">{{ rowsQuery.isPending.value ? 'Loading…' : formatQuantity(total) + ' rows' }}</span>
-        </template>
-
-        <div class="admin-toolbar is-inset">
-          <label class="admin-search-wrap">
-            <svg class="admin-search-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="6" />
-              <path d="m16 16 5 5" />
-            </svg>
-            <span class="visually-hidden">Search external case or claim number</span>
-            <input
-              v-model.lazy="search"
-              class="input admin-search"
-              type="search"
-              placeholder="External case or claim no"
-              autocomplete="off"
-            />
-          </label>
-          <select v-model="status" class="input admin-select" aria-label="Filter by row status">
-            <option value="all">All statuses</option>
-            <option value="PENDING">Pending</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="ERROR">Error</option>
-          </select>
-          <select
-            class="input admin-select"
-            :value="selectedBatch ?? ''"
-            aria-label="Filter by batch"
-            @change="onBatchSelect"
-          >
-            <option value="">All batches</option>
-            <option v-for="batch in batches" :key="batch.id" :value="batch.id">{{ batch.file_name }}</option>
-          </select>
-          <label class="integration-toggle">
-            <input v-model="duplicatesOnly" type="checkbox" />
-            <span>Duplicates only</span>
-          </label>
-          <template v-if="canApprove && selected.length > 0">
-            <span class="admin-chip">{{ formatQuantity(selected.length) }} selected</span>
-            <button class="btn btn-danger btn-sm" type="button" @click="openBulk('reject')">Reject selected</button>
-            <button
-              class="btn btn-secondary btn-sm"
-              type="button"
-              :disabled="!canBulkDelete"
-              :title="
-                canBulkDelete
-                  ? 'Delete rows that duplicate an existing casefile'
-                  : 'Only duplicate pending rows can be deleted'
-              "
-              @click="openBulk('delete')"
-            >
-              Delete duplicates
-            </button>
-          </template>
+      <div v-if="batchesQuery.isError.value || rowsQuery.isError.value" class="admin-state is-error" role="alert">
+        <p>
+          {{ (batchesQuery.error.value ?? rowsQuery.error.value)?.message ?? 'Could not load the integrations.' }}
+        </p>
+        <div>
           <button
-            v-if="selectedBatch !== null || search || status !== 'all' || duplicatesOnly"
             class="btn btn-secondary btn-sm"
             type="button"
             @click="
-              selectedBatch = null;
-              search = '';
-              status = 'all';
-              duplicatesOnly = false;
+              batchesQuery.refetch();
+              rowsQuery.refetch();
             "
           >
-            Clear filters
+            Try again
           </button>
         </div>
+      </div>
 
-        <div class="admin-table-wrap" :class="{ 'is-busy': isBusy }">
-          <table class="admin-table integration-rows">
-            <colgroup>
-              <col style="width: 4%" />
-              <col style="width: 21%" />
-              <col style="width: 15%" />
-              <col style="width: 10%" />
-              <col style="width: 24%" />
-              <col style="width: 26%" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <input
-                    type="checkbox"
-                    aria-label="Select every pending row on this page"
-                    :checked="allSelected"
-                    @change="toggleAll"
-                  />
-                </th>
-                <th scope="col">External case</th>
-                <th scope="col">Claim no</th>
-                <th scope="col">Status</th>
-                <th scope="col">Casefile</th>
-                <th scope="col">Review</th>
-              </tr>
-            </thead>
-            <tbody v-if="rowsQuery.isPending.value">
-              <tr v-for="index in 6" :key="index" aria-hidden="true">
-                <td colspan="6"><span class="admin-skeleton" style="width: 70%"></span></td>
-              </tr>
-            </tbody>
-            <tbody v-else-if="rows.length === 0">
-              <tr>
-                <td colspan="6" class="admin-empty">No integration rows match these filters.</td>
-              </tr>
-            </tbody>
-            <tbody v-else>
-              <tr
-                v-for="row in rows"
-                :key="row.id"
-                tabindex="0"
-                @click="openDetail(row)"
-                @keydown.enter="openDetail(row)"
-              >
-                <td data-label="Select" class="integration-select" @click.stop>
-                  <input
-                    v-if="row.status === 'PENDING'"
-                    type="checkbox"
-                    :aria-label="`Select ${row.external_case_id}`"
-                    :checked="selected.includes(row.id)"
-                    @change="toggleRow(row.id)"
-                  />
-                </td>
-                <td data-label="External case">
-                  <div class="cell-strong mono">{{ row.external_case_id }}</div>
-                  <div class="cell-sub">{{ row.batch_source }} · {{ row.batch_file_name }}</div>
-                </td>
-                <td data-label="Claim no">
-                  <span class="mono">{{ row.claim_no }}</span>
-                  <span v-if="row.duplicate" class="duplicate-chip">Duplicate</span>
-                  <div v-if="row.claim_action" class="cell-sub">{{ row.claim_action }}</div>
-                </td>
-                <td data-label="Status">
-                  <span class="row-status" :class="rowStatusTone(row.status)">{{ row.status }}</span>
-                </td>
-                <td data-label="Casefile">
-                  <RouterLink
-                    v-if="row.casefile_id !== null && row.casefile_reference && canOpenCasefile"
-                    class="integration-link"
-                    :to="{ name: 'casefile', params: { id: row.casefile_id } }"
-                    @click.stop
-                    @keydown.stop
-                  >
-                    {{ row.casefile_reference }}
-                  </RouterLink>
-                  <span v-else>{{ row.casefile_reference ?? 'Not linked' }}</span>
-                </td>
-                <td data-label="Review">
-                  <div v-if="row.reviewer_name" class="cell-strong">{{ row.reviewer_name }}</div>
-                  <div v-if="row.processed_at" class="cell-sub">{{ formatTimestamp(row.processed_at) }}</div>
-                  <div v-if="row.review_comment" class="cell-sub integration-comment">{{ row.review_comment }}</div>
-                  <span v-if="!row.reviewer_name && !row.processed_at">—</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <template v-else>
+        <AdminPanel
+          title="Batches"
+          subtitle="Received files; select one to filter the rows."
+          icon="plug"
+          tone="teal"
+          flush
+        >
+          <template #badge>
+            <span class="admin-chip">{{ batchesQuery.isPending.value ? 'Loading…' : formatQuantity(batchTotal) }}</span>
+          </template>
 
-        <template #footer>
-          <div class="admin-footer">
-            <span
-              >{{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}</span
-            >
-            <div class="admin-pager">
-              <label class="page-size">
-                <span>Rows</span>
-                <select v-model.number="pageSize" class="input input-size">
-                  <option :value="25">25</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
-              </label>
-              <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(1)">
-                « First
-              </button>
-              <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">
-                Previous
-              </button>
-              <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
-              <button
-                class="btn btn-secondary btn-xs"
-                type="button"
-                :disabled="page >= totalPages"
-                @click="goToPage(page + 1)"
-              >
-                Next
-              </button>
-              <button
-                class="btn btn-secondary btn-xs"
-                type="button"
-                :disabled="page >= totalPages"
-                @click="goToPage(totalPages)"
-              >
-                Last »
-              </button>
+          <div class="admin-table-wrap" :class="{ 'is-busy': batchesQuery.isFetching.value }">
+            <table class="admin-table integration-batches">
+              <colgroup>
+                <col style="width: 10%" />
+                <col style="width: 24%" />
+                <col style="width: 14%" />
+                <col style="width: 8%" />
+                <col style="width: 10%" />
+                <col style="width: 34%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col">File</th>
+                  <th scope="col">Received</th>
+                  <th scope="col">Rows</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Error</th>
+                </tr>
+              </thead>
+              <tbody v-if="batchesQuery.isPending.value">
+                <tr v-for="index in 3" :key="index" aria-hidden="true">
+                  <td colspan="6"><span class="admin-skeleton" style="width: 65%"></span></td>
+                </tr>
+              </tbody>
+              <tbody v-else-if="batches.length === 0">
+                <tr>
+                  <td colspan="6" class="admin-empty">No integration batches have been received.</td>
+                </tr>
+              </tbody>
+              <tbody v-else>
+                <tr
+                  v-for="batch in batches"
+                  :key="batch.id"
+                  tabindex="0"
+                  :class="{ 'is-selected': selectedBatch === batch.id }"
+                  @click="selectBatch(batch.id)"
+                  @keydown.enter="selectBatch(batch.id)"
+                >
+                  <td data-label="Source">
+                    <span class="cell-strong">{{ batch.source }}</span>
+                  </td>
+                  <td data-label="File">{{ batch.file_name }}</td>
+                  <td data-label="Received">{{ formatTimestamp(batch.received_at) }}</td>
+                  <td data-label="Rows">{{ formatQuantity(batch.row_count) }}</td>
+                  <td data-label="Status">
+                    <span class="row-status" :class="batchStatusTone(batch.status)">{{ batch.status }}</span>
+                  </td>
+                  <td data-label="Error" class="integration-error">{{ batch.error ?? '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <template #footer>
+            <div class="admin-footer">
+              <span>{{ formatQuantity(batchTotal) }} batches</span>
+              <div class="admin-pager">
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="batchPage <= 1"
+                  @click="batchPage = 1"
+                >
+                  « First
+                </button>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="batchPage <= 1"
+                  @click="batchPage -= 1"
+                >
+                  Previous
+                </button>
+                <span class="page-label">Page {{ batchPage }} of {{ batchPages }}</span>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="batchPage >= batchPages"
+                  @click="batchPage += 1"
+                >
+                  Next
+                </button>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="batchPage >= batchPages"
+                  @click="batchPage = batchPages"
+                >
+                  Last »
+                </button>
+              </div>
             </div>
-          </div>
-        </template>
-      </AdminPanel>
+          </template>
+        </AdminPanel>
 
-      <AdminPanel
-        title="Housekeeping"
-        subtitle="Retention for processed CSVs, error CSVs, raw copies and decided rows. Preview before the first real run."
-        icon="clock"
-        tone="slate"
-      >
-        <template #badge>
-          <span class="admin-chip">{{ housekeepingQuery.isPending.value ? 'Loading…' : 'Daily job' }}</span>
-        </template>
+        <AdminPanel
+          title="Rows"
+          :subtitle="`Review queue — ${batchLabel}. Click a row for the redacted payload.`"
+          icon="clipboard"
+          tone="blue"
+          flush
+        >
+          <template #badge>
+            <span class="admin-chip">{{
+              rowsQuery.isPending.value ? 'Loading…' : formatQuantity(total) + ' rows'
+            }}</span>
+          </template>
 
-        <div v-if="housekeepingQuery.isError.value" class="admin-state is-error" role="alert">
-          {{ housekeepingQuery.error.value?.message ?? 'Could not load housekeeping.' }}
-        </div>
-        <div v-else-if="housekeeping" class="integration-housekeeping">
-          <dl class="admin-kv">
-            <dt>Processed CSVs</dt>
-            <dd>
-              Keep {{ housekeeping.retention.processed_days }} days ·
-              {{ formatQuantity(housekeeping.folder_files.processed) }} on disk ·
-              {{ formatQuantity(housekeeping.eligible.processed) }} past retention
-            </dd>
-            <dt>Error CSVs</dt>
-            <dd>
-              Keep {{ housekeeping.retention.error_days }} days ·
-              {{ formatQuantity(housekeeping.folder_files.error) }} on disk ·
-              {{ formatQuantity(housekeeping.eligible.error) }} past retention
-            </dd>
-            <dt>Temp CSVs</dt>
-            <dd>
-              {{ formatQuantity(housekeeping.folder_files.temp) }} on disk ·
-              {{ formatQuantity(housekeeping.eligible.temp) }} past retention
-            </dd>
-            <dt>Raw copies</dt>
-            <dd>
-              Keep {{ housekeeping.retention.raw_days }} days · {{ formatQuantity(housekeeping.raw_files) }} files ·
-              {{ formatQuantity(housekeeping.raw_bytes) }} bytes · {{ formatQuantity(housekeeping.eligible.raw) }} past
-              retention
-            </dd>
-            <dt>Decided rows</dt>
-            <dd>
-              Keep {{ housekeeping.retention.row_days }} days · {{ formatQuantity(housekeeping.terminal_rows) }} decided
-              · {{ formatQuantity(housekeeping.eligible.rows) }} past retention
-            </dd>
-            <dt>Last run</dt>
-            <dd>{{ housekeeping.last_run_at ? formatTimestamp(housekeeping.last_run_at) : 'Never' }}</dd>
-          </dl>
-          <div class="integration-housekeeping-actions">
-            <button class="btn btn-secondary" type="button" :disabled="housekeepingBusy" @click="runHousekeeping(true)">
-              {{ housekeepingBusy ? 'Working…' : 'Preview' }}
-            </button>
-            <button
-              v-if="canHousekeep"
-              class="btn btn-danger"
-              type="button"
-              :disabled="housekeepingBusy"
-              @click="runHousekeeping(false)"
+          <div class="admin-toolbar is-inset">
+            <label class="admin-search-wrap">
+              <svg class="admin-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="6" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <span class="visually-hidden">Search external case or claim number</span>
+              <input
+                v-model.lazy="search"
+                class="input admin-search"
+                type="search"
+                placeholder="External case or claim no"
+                autocomplete="off"
+              />
+            </label>
+            <select v-model="status" class="input admin-select" aria-label="Filter by row status">
+              <option value="all">All statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="ERROR">Error</option>
+            </select>
+            <select
+              class="input admin-select"
+              :value="selectedBatch ?? ''"
+              aria-label="Filter by batch"
+              @change="onBatchSelect"
             >
-              Run now
+              <option value="">All batches</option>
+              <option v-for="batch in batches" :key="batch.id" :value="batch.id">{{ batch.file_name }}</option>
+            </select>
+            <label class="integration-toggle">
+              <input v-model="duplicatesOnly" type="checkbox" />
+              <span>Duplicates only</span>
+            </label>
+            <template v-if="canApprove && selected.length > 0">
+              <span class="admin-chip">{{ formatQuantity(selected.length) }} selected</span>
+              <button class="btn btn-danger btn-sm" type="button" @click="openBulk('reject')">Reject selected</button>
+              <button
+                class="btn btn-secondary btn-sm"
+                type="button"
+                :disabled="!canBulkDelete"
+                :title="
+                  canBulkDelete
+                    ? 'Delete rows that duplicate an existing casefile'
+                    : 'Only duplicate pending rows can be deleted'
+                "
+                @click="openBulk('delete')"
+              >
+                Delete duplicates
+              </button>
+            </template>
+            <button
+              v-if="selectedBatch !== null || search || status !== 'all' || duplicatesOnly"
+              class="btn btn-secondary btn-sm"
+              type="button"
+              @click="
+                selectedBatch = null;
+                search = '';
+                status = 'all';
+                duplicatesOnly = false;
+              "
+            >
+              Clear filters
             </button>
-            <span class="form-note">
-              Retention is changed under Settings → Scheduled jobs. Pending rows are never removed.
-            </span>
           </div>
-          <p v-if="housekeepingError" class="form-error" role="alert">{{ housekeepingError }}</p>
-        </div>
-      </AdminPanel>
-    </template>
-  </div>
+
+          <div class="admin-table-wrap" :class="{ 'is-busy': isBusy }">
+            <table class="admin-table integration-rows">
+              <colgroup>
+                <col style="width: 4%" />
+                <col style="width: 21%" />
+                <col style="width: 15%" />
+                <col style="width: 10%" />
+                <col style="width: 24%" />
+                <col style="width: 26%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label="Select every pending row on this page"
+                      :checked="allSelected"
+                      @change="toggleAll"
+                    />
+                  </th>
+                  <th scope="col">External case</th>
+                  <th scope="col">Claim no</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Casefile</th>
+                  <th scope="col">Review</th>
+                </tr>
+              </thead>
+              <tbody v-if="rowsQuery.isPending.value">
+                <tr v-for="index in 6" :key="index" aria-hidden="true">
+                  <td colspan="6"><span class="admin-skeleton" style="width: 70%"></span></td>
+                </tr>
+              </tbody>
+              <tbody v-else-if="rows.length === 0">
+                <tr>
+                  <td colspan="6" class="admin-empty">No integration rows match these filters.</td>
+                </tr>
+              </tbody>
+              <tbody v-else>
+                <tr
+                  v-for="row in rows"
+                  :key="row.id"
+                  tabindex="0"
+                  @click="openDetail(row)"
+                  @keydown.enter="openDetail(row)"
+                >
+                  <td data-label="Select" class="integration-select" @click.stop>
+                    <input
+                      v-if="row.status === 'PENDING'"
+                      type="checkbox"
+                      :aria-label="`Select ${row.external_case_id}`"
+                      :checked="selected.includes(row.id)"
+                      @change="toggleRow(row.id)"
+                    />
+                  </td>
+                  <td data-label="External case">
+                    <div class="cell-strong mono">{{ row.external_case_id }}</div>
+                    <div class="cell-sub">{{ row.batch_source }} · {{ row.batch_file_name }}</div>
+                  </td>
+                  <td data-label="Claim no">
+                    <span class="mono">{{ row.claim_no }}</span>
+                    <span v-if="row.duplicate" class="duplicate-chip">Duplicate</span>
+                    <div v-if="row.claim_action" class="cell-sub">{{ row.claim_action }}</div>
+                  </td>
+                  <td data-label="Status">
+                    <span class="row-status" :class="rowStatusTone(row.status)">{{ row.status }}</span>
+                  </td>
+                  <td data-label="Casefile">
+                    <RouterLink
+                      v-if="row.casefile_id !== null && row.casefile_reference && canOpenCasefile"
+                      class="integration-link"
+                      :to="{ name: 'casefile', params: { id: row.casefile_id } }"
+                      @click.stop
+                      @keydown.stop
+                    >
+                      {{ row.casefile_reference }}
+                    </RouterLink>
+                    <span v-else>{{ row.casefile_reference ?? 'Not linked' }}</span>
+                  </td>
+                  <td data-label="Review">
+                    <div v-if="row.reviewer_name" class="cell-strong">{{ row.reviewer_name }}</div>
+                    <div v-if="row.processed_at" class="cell-sub">{{ formatTimestamp(row.processed_at) }}</div>
+                    <div v-if="row.review_comment" class="cell-sub integration-comment">{{ row.review_comment }}</div>
+                    <span v-if="!row.reviewer_name && !row.processed_at">—</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <template #footer>
+            <div class="admin-footer">
+              <span
+                >{{ formatQuantity(showingFrom) }}–{{ formatQuantity(showingTo) }} of {{ formatQuantity(total) }}</span
+              >
+              <div class="admin-pager">
+                <label class="page-size">
+                  <span>Rows</span>
+                  <select v-model.number="pageSize" class="input input-size">
+                    <option :value="25">25</option>
+                    <option :value="50">50</option>
+                    <option :value="100">100</option>
+                  </select>
+                </label>
+                <button class="btn btn-secondary btn-xs" type="button" :disabled="page <= 1" @click="goToPage(1)">
+                  « First
+                </button>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="page <= 1"
+                  @click="goToPage(page - 1)"
+                >
+                  Previous
+                </button>
+                <span class="page-label">Page {{ page }} of {{ totalPages }}</span>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="page >= totalPages"
+                  @click="goToPage(page + 1)"
+                >
+                  Next
+                </button>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  type="button"
+                  :disabled="page >= totalPages"
+                  @click="goToPage(totalPages)"
+                >
+                  Last »
+                </button>
+              </div>
+            </div>
+          </template>
+        </AdminPanel>
+
+        <AdminPanel
+          title="Housekeeping"
+          subtitle="Retention for processed CSVs, error CSVs, raw copies and decided rows. Preview before the first real run."
+          icon="clock"
+          tone="slate"
+        >
+          <template #badge>
+            <span class="admin-chip">{{ housekeepingQuery.isPending.value ? 'Loading…' : 'Daily job' }}</span>
+          </template>
+
+          <div v-if="housekeepingQuery.isError.value" class="admin-state is-error" role="alert">
+            {{ housekeepingQuery.error.value?.message ?? 'Could not load housekeeping.' }}
+          </div>
+          <div v-else-if="housekeeping" class="integration-housekeeping">
+            <dl class="admin-kv">
+              <dt>Processed CSVs</dt>
+              <dd>
+                Keep {{ housekeeping.retention.processed_days }} days ·
+                {{ formatQuantity(housekeeping.folder_files.processed) }} on disk ·
+                {{ formatQuantity(housekeeping.eligible.processed) }} past retention
+              </dd>
+              <dt>Error CSVs</dt>
+              <dd>
+                Keep {{ housekeeping.retention.error_days }} days ·
+                {{ formatQuantity(housekeeping.folder_files.error) }} on disk ·
+                {{ formatQuantity(housekeeping.eligible.error) }} past retention
+              </dd>
+              <dt>Temp CSVs</dt>
+              <dd>
+                {{ formatQuantity(housekeeping.folder_files.temp) }} on disk ·
+                {{ formatQuantity(housekeeping.eligible.temp) }} past retention
+              </dd>
+              <dt>Raw copies</dt>
+              <dd>
+                Keep {{ housekeeping.retention.raw_days }} days · {{ formatQuantity(housekeeping.raw_files) }} files ·
+                {{ formatQuantity(housekeeping.raw_bytes) }} bytes ·
+                {{ formatQuantity(housekeeping.eligible.raw) }} past retention
+              </dd>
+              <dt>Decided rows</dt>
+              <dd>
+                Keep {{ housekeeping.retention.row_days }} days ·
+                {{ formatQuantity(housekeeping.terminal_rows) }} decided ·
+                {{ formatQuantity(housekeeping.eligible.rows) }} past retention
+              </dd>
+              <dt>Last run</dt>
+              <dd>{{ housekeeping.last_run_at ? formatTimestamp(housekeeping.last_run_at) : 'Never' }}</dd>
+            </dl>
+            <div class="integration-housekeeping-actions">
+              <button
+                class="btn btn-secondary"
+                type="button"
+                :disabled="housekeepingBusy"
+                @click="runHousekeeping(true)"
+              >
+                {{ housekeepingBusy ? 'Working…' : 'Preview' }}
+              </button>
+              <button
+                v-if="canHousekeep"
+                class="btn btn-danger"
+                type="button"
+                :disabled="housekeepingBusy"
+                @click="runHousekeeping(false)"
+              >
+                Run now
+              </button>
+              <span class="form-note">
+                Retention is changed under Settings → Scheduled jobs. Pending rows are never removed.
+              </span>
+            </div>
+            <p v-if="housekeepingError" class="form-error" role="alert">{{ housekeepingError }}</p>
+          </div>
+        </AdminPanel>
+      </template>
+    </div>
+  </AppShell>
 
   <AppDialog
     v-if="detail || detailLoading || detailError"

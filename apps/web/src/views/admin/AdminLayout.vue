@@ -74,7 +74,6 @@ const GROUPS: readonly AdminNavGroup[] = [
     tone: 'rose',
     items: [
       { label: 'Audit', icon: 'clipboard', to: { name: 'admin-audit' }, permission: 'admin.audit' },
-      { label: 'Integrations', icon: 'plug', to: { name: 'admin-integrations' }, permission: 'integration.view' },
       { label: 'Bulletins', icon: 'megaphone', to: { name: 'admin-bulletins' }, permission: 'admin.masterdata' },
     ],
   },

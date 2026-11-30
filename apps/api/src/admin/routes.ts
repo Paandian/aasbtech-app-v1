@@ -64,11 +64,16 @@ function requestContext(req: Request): AdminRequestContext {
 
 /**
  * Any admin permission opens the area; each module still declares its own. This is the difference between "the Admin
- * link is visible" and "this user may manage accounts".
+ * link is visible" and "this user may manage accounts". The integration queue is a reviewer module outside the admin
+ * surface, so its paths skip this guard and rely on `integration.view`/`integration.approve` instead.
  */
 const requireAdminArea: RequestHandler = (req, _res, next) => {
   const auth = req.auth;
   if (!auth) throw AppError.unauthenticated();
+  if (req.path === '/integration' || req.path.startsWith('/integration/')) {
+    next();
+    return;
+  }
   if (!ADMIN_AREA_PERMISSIONS.some((permission) => auth.permissions.includes(permission))) {
     throw AppError.forbidden('You do not have access to administration');
   }

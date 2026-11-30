@@ -1,7 +1,8 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** items 1-5 complete; items 6-7 remain. The current baseline is green: 495 API + 58 web + 4 Playwright tests,
-typecheck, lint and both production builds pass.
+**Status:** items 1-7 complete on 2026-11-30. The current baseline is green: 498 API + 58 web + 4 Playwright tests,
+typecheck, lint and both production builds pass. This document is retained as the agreed brief for the completed
+UI/feature pass; the remaining work is the separate P5-09/Phase 4 stream.
 
 This document is the agreed brief for the next UI/feature pass. It covers the gaps the owner identified after
 P5-07: the Genuine / Suspected Fraud / Fraud case status, the profile page and avatar, the welcome/TAT summary,
@@ -17,8 +18,8 @@ remain as described in `docs/progress.md`.
 3. ~~Welcome page with TAT alert/max summary~~ (done 2026-11-30)
 4. ~~My Tasks~~ (done 2026-11-30)
 5. ~~Listing by department/branch~~ (done 2026-11-30)
-6. Director dashboard (new V4 feature)
-7. Navigation shell: labelled side nav + icon top bar with hover information
+6. ~~Director dashboard (new V4 feature)~~ (done 2026-11-30)
+7. ~~Navigation shell: labelled side nav + icon top bar with hover information~~ (done 2026-11-30)
 
 The navigation shell is last so every new destination exists before the old top links are replaced. It may be
 done earlier if the links are permission-hidden until their page ships.
@@ -313,7 +314,11 @@ Use one query builder with a `group_by` dimension (`department`, `branch`, `stag
 
 ---
 
-## 6. Director dashboard — new V4 feature
+## 6. ~~Director dashboard — new V4 feature~~ (done 2026-11-30)
+
+**Implemented:** `dashboard.director.view` (director/admin/super admin), `GET /api/v1/dashboard/director`,
+`/director`, eight pulse cards, invoiced MTD/YTD, branch/department/top-insurer tables, a 12-month trend and a metric
+definition list. Read-only, tenant-wide, no personal data. The first slice uses one snapshot call; filters are deferred.
 
 ### Current state
 
@@ -402,7 +407,13 @@ definitions. Optional date-range/insurer/branch filters later.
 
 ---
 
-## 7. Navigation shell — side menu + icon top bar
+## 7. ~~Navigation shell — side menu + icon top bar~~ (done 2026-11-30)
+
+**Implemented:** `AppSideNav` inside `AppShell` for every non-admin page, with permission-aware Welcome, Casefiles, My
+Tasks, Listing, Search, Claims, Reports, Director and Admin links, the My Tasks badge and 236px ↔ 72px collapse. The
+top bar is now an icon toolbar with hover/aria labels and active states; the avatar and name remain one `/profile` link.
+Below 900px the top module icons are hidden and the side nav becomes the single primary navigation as a drawer that
+closes on navigate. Admin keeps its own contextual `SideNav`.
 
 ### Current state
 
@@ -484,4 +495,4 @@ unless the owner explicitly wants a compact top mirror; duplicate active states 
 
 ## Open decisions for the owner
 
-1. Director first-slice metrics: confirm the proposed card/table set before the dashboard is built.
+None for this pass. The Director first-slice card/table set is built as proposed above and can be refined after UAT.

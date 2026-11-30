@@ -287,6 +287,14 @@ async function signOut(): Promise<void> {
   padding: 0 var(--space-12);
 }
 
+@media (max-width: 900px) {
+  /* One primary navigation on tablet and mobile: the workspace drawer below the top bar. */
+  .nav,
+  .nav-divider {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar-inner {
     flex-wrap: wrap;
@@ -298,20 +306,6 @@ async function signOut(): Promise<void> {
 
   .brand-link {
     flex: 1;
-  }
-
-  .nav-divider {
-    display: none;
-  }
-
-  .nav {
-    order: 3;
-    width: 100%;
-    overflow-x: auto;
-  }
-
-  .nav-link {
-    flex: none;
   }
 
   .account {

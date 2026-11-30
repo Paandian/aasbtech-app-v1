@@ -72,7 +72,7 @@ test('a super admin registers a new casefile from the queue', async ({ page }) =
   const casefileId = page.url().split('/').pop() ?? '';
   await expect(page.getByText('File registered')).toBeVisible();
   await expect(page.getByText('E2E Created File · WXY 1234')).toBeVisible();
-  await expect(page.locator('.breadcrumb')).toContainText(casefileId);
+  await expect(page.locator('.app-breadcrumb')).toContainText(casefileId);
   await expect(page.locator('.case-reference')).toContainText('AA/');
 
   await signOut(page);

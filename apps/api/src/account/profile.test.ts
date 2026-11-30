@@ -31,6 +31,7 @@ function userRow(photoKey: string | null = 'profiles/5/old.png') {
     photo_key: photoKey,
     nric_enc: null,
     mfa_enabled: false,
+    tat_alerts_on_login: true,
     user_roles: [{ role: { code: 'manager' } }],
     user_branches: [{ branch: { id: 2n, code: 'KL', name: 'Kuala Lumpur' } }],
     user_departments: [{ department: { id: 3n, code: 'DEPT-3', name: 'Claims' } }],

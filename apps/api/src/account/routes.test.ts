@@ -39,6 +39,7 @@ const profile: AccountProfile = {
   photo_key: null,
   nric_on_file: false,
   mfa_enabled: false,
+  tat_alerts_on_login: true,
 };
 
 function appWith(service: Partial<AccountProfileService> = {}): Express {

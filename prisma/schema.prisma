@@ -87,6 +87,8 @@ model User {
   password_changed_at     DateTime? @db.DateTime(3)
   mfa_enabled             Boolean   @default(false)
   mfa_secret_enc          String?   @db.VarChar(255)
+  /// Show the TAT attention dialog on login. The Welcome page still shows the summary when this is false.
+  tat_alerts_on_login     Boolean   @default(true)
   failed_attempts         Int       @default(0)
   locked_until            DateTime? @db.DateTime(3)
   created_at              DateTime  @default(now()) @db.DateTime(3)

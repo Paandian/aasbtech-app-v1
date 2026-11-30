@@ -123,6 +123,14 @@ export function casefileRouter(
   });
 
   /** The actions this caller may take from the file's current position. Drives the buttons on the detail screen. */
+  /** Bounded TAT attention rows for Welcome and the login dialog. */
+  router.get('/tat-attention', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    res.json({ data: await store.tatAttention(auth) });
+  });
+
   router.get('/:id/transitions', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

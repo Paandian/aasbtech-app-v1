@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 
-import { getCasefileStats, listCasefiles } from '../api/casefiles';
+import { getAccountProfile } from '../api/account';
+import { getCasefileStats, getTatAttention } from '../api/casefiles';
 import AppDialog from '../components/AppDialog.vue';
 import AppShell from '../components/AppShell.vue';
 import StagePill from '../components/StagePill.vue';
@@ -15,17 +16,17 @@ import type { CasefileSummary } from '@aasb/contracts';
 const auth = useAuthStore();
 
 const statsQuery = useQuery({ queryKey: ['casefiles', 'stats'], queryFn: getCasefileStats });
+const profileQuery = useQuery({ queryKey: ['account', 'profile'], queryFn: getAccountProfile });
 const attentionQuery = useQuery({
   queryKey: ['casefiles', 'welcome', 'attention'],
-  queryFn: () => listCasefiles({ sort: 'tat', page_size: 20 }),
+  queryFn: getTatAttention,
 });
 
 const stats = computed(() => statsQuery.data.value ?? null);
-const attentionRows = computed(() => attentionQuery.data.value?.data ?? []);
-const overdueRows = computed(() => attentionRows.value.filter((row) => row.tat_state === 'overdue').slice(0, 6));
-const alertRows = computed(() =>
-  attentionRows.value.filter((row) => row.tat_state === 'overdue' || row.tat_state === 'alert').slice(0, 6),
-);
+const alertRows = computed(() => attentionQuery.data.value?.alert ?? []);
+const overdueRows = computed(() => attentionQuery.data.value?.overdue ?? []);
+const pageOverdueRows = computed(() => overdueRows.value.slice(0, 6));
+const alertsEnabled = computed(() => profileQuery.data.value?.tat_alerts_on_login ?? true);
 
 const firstName = computed(() => {
   const name = auth.user?.full_name || auth.user?.username || 'there';
@@ -99,10 +100,16 @@ function closeTatDialog(): void {
 reserveOverlay();
 
 watch(
-  statsQuery.data,
-  (value) => {
-    if (!value) return;
-    if (value.tat_total > 0 && !hasAnnounced()) {
+  [statsQuery.data, profileQuery.data],
+  ([statsValue, profileValue]) => {
+    if (!statsValue || !profileValue) return;
+
+    if (!profileValue.tat_alerts_on_login) {
+      releaseOverlay();
+      return;
+    }
+
+    if (statsValue.tat_total > 0 && !hasAnnounced()) {
       tatDialog.value = true;
       return;
     }
@@ -111,8 +118,8 @@ watch(
   { immediate: true },
 );
 
-watch(statsQuery.isError, (failed) => {
-  if (failed) releaseOverlay();
+watch([statsQuery.isError, profileQuery.isError], ([statsFailed, profileFailed]) => {
+  if (statsFailed || profileFailed) releaseOverlay();
 });
 
 onBeforeUnmount(() => {
@@ -133,6 +140,9 @@ function rowTone(row: CasefileSummary): string {
         <p class="lede">
           Here is the current TAT position. Alert-level files are approaching their maximum; max/overdue files have
           reached or passed it.
+        </p>
+        <p v-if="!alertsEnabled" class="alerts-off">
+          Login alerts are off. You can re-enable the TAT dialog in My profile.
         </p>
       </div>
       <RouterLink class="btn btn-primary" :to="{ name: 'casefiles' }">Open casefiles</RouterLink>
@@ -177,7 +187,7 @@ function rowTone(row: CasefileSummary): string {
         </header>
 
         <div v-if="attentionQuery.isPending.value" class="panel-state">Loading TAT attention.</div>
-        <div v-else-if="overdueRows.length === 0" class="no-overdue">
+        <div v-else-if="pageOverdueRows.length === 0" class="no-overdue">
           <span class="success-mark">✓</span>
           <div>
             <strong>No overdue cases</strong>
@@ -185,7 +195,7 @@ function rowTone(row: CasefileSummary): string {
           </div>
         </div>
         <ul v-else class="attention-list">
-          <li v-for="row in overdueRows" :key="row.id">
+          <li v-for="row in pageOverdueRows" :key="row.id">
             <RouterLink class="attention-row" :to="{ name: 'casefile', params: { id: row.id } }">
               <span class="attention-main">
                 <span class="attention-ref mono">{{ row.reference }}</span>
@@ -234,30 +244,84 @@ function rowTone(row: CasefileSummary): string {
       </aside>
     </div>
 
-    <AppDialog v-if="tatDialog" title="TAT attention" tone="warning" @close="closeTatDialog">
+    <AppDialog v-if="tatDialog" title="TAT attention" tone="warning" wide :dismissible="false" @close="closeTatDialog">
       <p class="dialog-note">
         {{ stats?.tat_total ?? 0 }} file{{ (stats?.tat_total ?? 0) === 1 ? '' : 's' }} need attention:
         {{ stats?.tat_overdue ?? 0 }} at/past maximum and {{ stats?.tat_alert ?? 0 }} at alert level.
       </p>
-      <ul v-if="alertRows.length > 0" class="attention-list dialog-list">
-        <li v-for="row in alertRows" :key="row.id">
-          <RouterLink class="attention-row" :to="{ name: 'casefile', params: { id: row.id } }">
-            <span class="attention-main">
-              <span class="attention-ref mono">{{ row.reference }}</span>
-              <span class="attention-name">{{ row.insured_name ?? 'Unnamed file' }}</span>
-            </span>
-            <span class="attention-meta">
-              <span class="tat-pill" :class="rowTone(row)">{{ row.days_open }} days</span>
-              <span class="attention-branch">{{ row.branch_name ?? 'No branch' }}</span>
-            </span>
-          </RouterLink>
-        </li>
-      </ul>
+
+      <div class="tat-sections">
+        <section v-if="alertRows.length > 0" class="tat-section">
+          <h3 class="is-alert">
+            Alert level <span>{{ stats?.tat_alert ?? alertRows.length }}</span>
+          </h3>
+          <p class="tat-hint">
+            Approaching the maximum TAT. Submit the report before the deadline.
+            <template v-if="(stats?.tat_alert ?? 0) > alertRows.length">
+              Showing the first {{ alertRows.length }}.
+            </template>
+          </p>
+          <table class="tat-table">
+            <thead>
+              <tr>
+                <th>AA Ref</th>
+                <th>Date assigned</th>
+                <th>Outstanding</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in alertRows" :key="row.id">
+                <td>
+                  <RouterLink class="mono" :to="{ name: 'casefile', params: { id: row.id } }" @click="closeTatDialog">
+                    {{ row.reference }}
+                  </RouterLink>
+                </td>
+                <td>{{ formatBusinessDate(row.received_at) }}</td>
+                <td>{{ row.days_open }} days</td>
+                <td><StagePill :code="row.legacy_stage" short /></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section v-if="overdueRows.length > 0" class="tat-section">
+          <h3 class="is-overdue">
+            Max / overdue <span>{{ stats?.tat_overdue ?? overdueRows.length }}</span>
+          </h3>
+          <p class="tat-hint">
+            At or past the maximum TAT. Submit the report urgently.
+            <template v-if="(stats?.tat_overdue ?? 0) > overdueRows.length">
+              Showing the first {{ overdueRows.length }}.
+            </template>
+          </p>
+          <table class="tat-table">
+            <thead>
+              <tr>
+                <th>AA Ref</th>
+                <th>Date assigned</th>
+                <th>Outstanding</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in overdueRows" :key="row.id">
+                <td>
+                  <RouterLink class="mono" :to="{ name: 'casefile', params: { id: row.id } }" @click="closeTatDialog">
+                    {{ row.reference }}
+                  </RouterLink>
+                </td>
+                <td>{{ formatBusinessDate(row.received_at) }}</td>
+                <td>{{ row.days_open }} days</td>
+                <td><StagePill :code="row.legacy_stage" short /></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="closeTatDialog">Dismiss</button>
-        <RouterLink class="btn btn-primary btn-sm" :to="{ name: 'casefiles' }" @click="closeTatDialog">
-          Open casefiles
-        </RouterLink>
+        <button class="btn btn-primary btn-sm" type="button" @click="closeTatDialog">I acknowledge</button>
       </template>
     </AppDialog>
   </AppShell>
@@ -526,14 +590,80 @@ h1 {
   font-size: var(--text-date);
 }
 
+.alerts-off {
+  margin: 8px 0 0;
+  color: var(--color-warning-strong);
+  font-size: var(--text-date);
+}
+
 .welcome-note {
   background: var(--color-mist-panel);
 }
 
-.dialog-list {
-  max-height: 44vh;
-  overflow-y: auto;
+.tat-sections {
+  display: grid;
+  gap: var(--space-16);
+  max-height: 52vh;
   margin-top: var(--space-12);
+  overflow-y: auto;
+}
+
+.tat-section h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-hairline);
+  font-size: var(--text-date);
+  font-weight: var(--weight-medium);
+}
+
+.tat-section h3 span {
+  color: var(--color-ash-gray);
+  font-weight: var(--weight-regular);
+}
+
+.tat-section h3.is-alert {
+  color: var(--color-warning-strong);
+}
+
+.tat-section h3.is-overdue {
+  color: var(--color-danger-strong);
+}
+
+.tat-hint {
+  margin: 6px 0 8px;
+  color: var(--color-ash-gray);
+  font-size: 11px;
+}
+
+.tat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.tat-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-ash-gray);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.tat-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--color-hairline);
+  vertical-align: middle;
+}
+
+.tat-table td:first-child a {
+  color: var(--color-primary);
+  text-decoration: none;
 }
 
 @media (max-width: 1050px) {

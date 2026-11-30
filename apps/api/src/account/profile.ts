@@ -77,6 +77,7 @@ export function createAccountProfileService(
     photo_key: true,
     nric_enc: true,
     mfa_enabled: true,
+    tat_alerts_on_login: true,
     user_roles: { select: { role: { select: { code: true } } } },
     user_branches: { select: { branch: { select: { id: true, code: true, name: true } } } },
     user_departments: { select: { department: { select: { id: true, code: true, name: true } } } },
@@ -118,6 +119,7 @@ export function createAccountProfileService(
       photo_key: row.photo_key,
       nric_on_file: row.nric_enc !== null,
       mfa_enabled: row.mfa_enabled,
+      tat_alerts_on_login: row.tat_alerts_on_login,
     };
   }
 
@@ -137,12 +139,15 @@ export function createAccountProfileService(
     },
 
     async update(auth, input, context) {
-      const data: Record<string, string | null> = {};
+      const data: Record<string, string | boolean | null> = {};
       if (input.full_name !== undefined) data['full_name'] = input.full_name;
       if (input.phone !== undefined) data['phone'] = input.phone;
       if (input.address !== undefined) data['address'] = input.address;
       if (input.emergency_contact_name !== undefined) data['emergency_contact_name'] = input.emergency_contact_name;
-      if (input.emergency_contact_phone !== undefined) data['emergency_contact_phone'] = input.emergency_contact_phone;
+      if (input.emergency_contact_phone !== undefined) {
+        data['emergency_contact_phone'] = input.emergency_contact_phone;
+      }
+      if (input.tat_alerts_on_login !== undefined) data['tat_alerts_on_login'] = input.tat_alerts_on_login;
       if (Object.keys(data).length === 0) throw AppError.businessRule('No profile fields to update');
 
       const row = await prisma.user.update({

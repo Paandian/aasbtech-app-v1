@@ -108,6 +108,13 @@ export const CasefileStatsSchema = z.object({
 });
 export type CasefileStats = z.infer<typeof CasefileStatsSchema>;
 
+/** The top TAT-attention rows for the Welcome page and login dialog; bounded, so it is not a second list. */
+export const CasefileTatAttentionSchema = z.object({
+  alert: z.array(CasefileSummarySchema),
+  overdue: z.array(CasefileSummarySchema),
+});
+export type CasefileTatAttention = z.infer<typeof CasefileTatAttentionSchema>;
+
 export const NamedRefSchema = z.object({ id: IdSchema, name: z.string() });
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 

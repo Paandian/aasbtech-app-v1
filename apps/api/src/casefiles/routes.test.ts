@@ -73,6 +73,7 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
       tat_overdue: 0,
       tat_total: 0,
     }),
+    tatAttention: async () => ({ alert: [], overdue: [] }),
     exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
     ...overrides,
@@ -237,6 +238,21 @@ describe('GET /casefiles/stats', () => {
   it('requires authentication', async () => {
     const response = await request(appWith(store(), null)).get('/casefiles/stats');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('GET /casefiles/tat-attention', () => {
+  it('returns the bounded alert and overdue rows', async () => {
+    const response = await request(
+      appWith(
+        store({
+          tatAttention: async () => ({ alert: [summary], overdue: [summary] }),
+        }),
+      ),
+    ).get('/casefiles/tat-attention');
+    expect(response.status).toBe(200);
+    expect(response.body.data.alert).toHaveLength(1);
+    expect(response.body.data.overdue).toHaveLength(1);
   });
 });
 

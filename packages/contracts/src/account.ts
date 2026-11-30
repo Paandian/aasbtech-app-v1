@@ -33,6 +33,7 @@ export const AccountProfileSchema = z.object({
   photo_key: z.string().nullable(),
   nric_on_file: z.boolean(),
   mfa_enabled: z.boolean(),
+  tat_alerts_on_login: z.boolean(),
 });
 export type AccountProfile = z.infer<typeof AccountProfileSchema>;
 
@@ -44,6 +45,7 @@ export const AccountProfileUpdateSchema = z
     address: z.string().trim().max(2000).nullable().optional(),
     emergency_contact_name: z.string().trim().max(160).nullable().optional(),
     emergency_contact_phone: z.string().trim().max(40).nullable().optional(),
+    tat_alerts_on_login: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one profile field is required');
 export type AccountProfileUpdate = z.infer<typeof AccountProfileUpdateSchema>;

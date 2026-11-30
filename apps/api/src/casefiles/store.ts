@@ -15,6 +15,7 @@ import type {
   CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
+  CasefileTatAttention,
   CasefileAssignment,
 } from '@aasb/contracts';
 
@@ -607,6 +608,7 @@ export type CasefileStore = {
   /** Detail-Search Excel export, in the V3 File Report layout. */
   searchExportXlsx(auth: AuthContext, query: CasefileListQuery): Promise<Buffer>;
   stats(auth: AuthContext): Promise<CasefileStats>;
+  tatAttention(auth: AuthContext): Promise<CasefileTatAttention>;
   exportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   get(auth: AuthContext, id: bigint): Promise<CasefileDetail | null>;
 };
@@ -889,6 +891,41 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
         tat_alert: tatAlert,
         tat_overdue: tatOverdue,
         tat_total: tatAlert + tatOverdue,
+      };
+    },
+
+    async tatAttention(auth) {
+      assertCanReadCasefiles(auth);
+
+      const base: CasefileWhere = {
+        tenant_id: auth.tenant_id,
+        deleted_at: null,
+        ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
+        phase: { in: ACTIVE_PHASES },
+      };
+
+      const [rows, rules] = await Promise.all([
+        prisma.casefile.findMany({ where: base, select: SUMMARY_SELECT }),
+        loadTatRules(prisma, auth.tenant_id),
+      ]);
+      const now = new Date();
+      const ranked = rows.map((row) => ({ row, tat: tatFor(row, rules, now) }));
+      const alert = ranked
+        .filter((entry) => entry.tat.tat_state === 'alert')
+        .sort((left, right) => right.tat.days_open - left.tat.days_open)
+        .slice(0, 10);
+      const overdue = ranked
+        .filter((entry) => entry.tat.tat_state === 'overdue')
+        .sort((left, right) => right.tat.days_open - left.tat.days_open)
+        .slice(0, 10);
+      const names = await adjusterNamesForRows(
+        prisma,
+        [...alert, ...overdue].map((entry) => entry.row),
+      );
+
+      return {
+        alert: alert.map((entry) => toSummary(entry.row, names, entry.tat)),
+        overdue: overdue.map((entry) => toSummary(entry.row, names, entry.tat)),
       };
     },
 

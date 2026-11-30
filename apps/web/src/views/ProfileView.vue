@@ -5,6 +5,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { changePassword, startMfaEnrolment, verifyMfaEnrolment } from '../api/auth';
 import { deleteAccountPhoto, getAccountProfile, updateAccountProfile, uploadAccountPhoto } from '../api/account';
 import AppShell from '../components/AppShell.vue';
+import AppDialog from '../components/AppDialog.vue';
 import UserAvatar from '../components/UserAvatar.vue';
 import { roleLabel, sortRoles } from '../lib/roles';
 import { useAuthStore } from '../stores/auth';
@@ -149,6 +150,39 @@ async function savePassword(): Promise<void> {
   } finally {
     passwordSaving.value = false;
   }
+}
+
+/* Login alerts ------------------------------------------------------------------------------------------------ */
+
+const alertsWarning = ref(false);
+const alertsSaving = ref(false);
+const alertsError = ref('');
+const alertsEnabled = computed(() => profile.value?.tat_alerts_on_login ?? true);
+
+async function saveAlertPreference(next: boolean): Promise<void> {
+  if (alertsSaving.value) return;
+  alertsSaving.value = true;
+  alertsError.value = '';
+  try {
+    await updateAccountProfile({ tat_alerts_on_login: next });
+    await queryClient.invalidateQueries({ queryKey: ['account', 'profile'] });
+    alertsWarning.value = false;
+    toast.push(next ? 'Login alerts enabled.' : 'Login alerts disabled.', 'success');
+  } catch (error) {
+    alertsError.value = error instanceof Error ? error.message : 'Could not update the login-alert preference.';
+  } finally {
+    alertsSaving.value = false;
+  }
+}
+
+function onAlertsToggle(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  if (!input.checked) {
+    input.checked = true;
+    alertsWarning.value = true;
+    return;
+  }
+  void saveAlertPreference(true);
 }
 
 /* MFA ---------------------------------------------------------------------------------------------------------- */
@@ -419,7 +453,43 @@ async function confirmMfa(): Promise<void> {
           <p v-if="mfa.error" class="form-error" role="alert">{{ mfa.error }}</p>
         </template>
       </section>
+
+      <section class="profile-card">
+        <header class="profile-card-head">
+          <h2>Login alerts</h2>
+          <p>Choose whether the TAT attention dialog opens when you sign in.</p>
+        </header>
+        <label class="check-row">
+          <input type="checkbox" :checked="alertsEnabled" :disabled="alertsSaving" @change="onAlertsToggle" />
+          <span>Show overdue alerts on login</span>
+        </label>
+        <p class="profile-note">
+          Turning this off stops the acknowledgement dialog only. The Welcome page still shows the alert and max/overdue
+          summary, and you can turn this back on here.
+        </p>
+        <p v-if="alertsError" class="form-error" role="alert">{{ alertsError }}</p>
+      </section>
     </div>
+
+    <AppDialog v-if="alertsWarning" title="Disable login alerts?" tone="warning" @close="alertsWarning = false">
+      <p class="profile-note">
+        You will no longer see the TAT attention dialog when you sign in. The Welcome page will still show the overdue
+        counts and list. You can enable the dialog again from this page.
+      </p>
+      <template #footer>
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="alertsSaving" @click="alertsWarning = false">
+          Keep alerts
+        </button>
+        <button
+          class="btn btn-danger btn-sm"
+          type="button"
+          :disabled="alertsSaving"
+          @click="saveAlertPreference(false)"
+        >
+          {{ alertsSaving ? 'Disabling.' : 'Disable alerts' }}
+        </button>
+      </template>
+    </AppDialog>
   </AppShell>
 </template>
 
@@ -602,6 +672,15 @@ h1 {
   margin: 0;
   color: var(--color-graphite);
   font-size: var(--text-date);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+  cursor: pointer;
 }
 
 .mfa-setup,

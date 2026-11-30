@@ -12,6 +12,7 @@ import type {
   CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
+  CasefileTatAttention,
   CasefileTransfer,
   CasefileTransferResult,
   FraudStatus,
@@ -87,6 +88,11 @@ export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
 /** The four Home queue signals in one call. */
 export async function getCasefileStats(): Promise<CasefileStats> {
   return (await apiFetch<{ data: CasefileStats }>('/casefiles/stats')).data;
+}
+
+/** Bounded alert/overdue rows for Welcome; the counts come from `stats`. */
+export async function getTatAttention(): Promise<CasefileTatAttention> {
+  return (await apiFetch<{ data: CasefileTatAttention }>('/casefiles/tat-attention')).data;
 }
 
 /** Detail-Search reads the whole tenant; the regular list keeps the caller's branch/assignment scope. */

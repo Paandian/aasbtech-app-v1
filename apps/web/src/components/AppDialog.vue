@@ -10,25 +10,33 @@ import { onBeforeUnmount, onMounted } from 'vue';
  * Teleported to `body` so a popover or an overflow context can never clip it; closes on Escape or a click on the
  * backdrop, but never on a click inside.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string;
     subtitle?: string;
     tone?: 'info' | 'warning' | 'success' | 'danger';
     wide?: boolean;
     xl?: boolean;
+    /** Acknowledgement dialogs stay until their own button is used: no Escape, backdrop or close X. */
+    dismissible?: boolean;
   }>(),
   {
     tone: 'info',
     wide: false,
     xl: false,
+    dismissible: true,
   },
 );
 
 const emit = defineEmits<{ close: [] }>();
 
 function onKey(event: KeyboardEvent): void {
+  if (!props.dismissible) return;
   if (event.key === 'Escape') emit('close');
+}
+
+function close(): void {
+  if (props.dismissible) emit('close');
 }
 
 onMounted(() => window.addEventListener('keydown', onKey));
@@ -37,7 +45,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 <template>
   <Teleport to="body">
-    <div class="overlay" @click.self="emit('close')">
+    <div class="overlay" @click.self="close">
       <div
         class="panel"
         :class="[`panel--${tone}`, { 'panel--wide': wide, 'panel--xl': xl }]"
@@ -53,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             </div>
             <p v-if="subtitle" class="head-sub">{{ subtitle }}</p>
           </div>
-          <button class="close" type="button" aria-label="Close" @click="emit('close')">×</button>
+          <button v-if="dismissible" class="close" type="button" aria-label="Close" @click="close">×</button>
         </header>
 
         <div class="body">

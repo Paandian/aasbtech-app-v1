@@ -271,6 +271,8 @@ Add token-scoped account endpoints. Never accept another user id in the path or 
 
 ## 5. Listing by department or branch
 
+**Implemented 2026-11-30.** Group counts, Department/Branch tabs, drill-down stage cards and queue query filters are live.
+
 **Implemented 2026-11-30.** Group counts, Department/Branch tabs, drill-down stage cards and queue query filters are live; the acceptance checks below pass.
 
 ### Current state

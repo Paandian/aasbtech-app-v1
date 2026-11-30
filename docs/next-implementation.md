@@ -1,6 +1,6 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** items 1-2 complete; items 3-7 remain. The current baseline is green: 489 API + 58 web + 4 Playwright tests,
+**Status:** items 1-3 complete; items 4-7 remain. The current baseline is green: 489 API + 58 web + 4 Playwright tests,
 typecheck, lint and both production builds pass.
 
 This document is the agreed brief for the next UI/feature pass. It covers the gaps the owner identified after
@@ -14,7 +14,7 @@ remain as described in `docs/progress.md`.
 
 1. ~~Casefile fraud status~~ (done 2026-11-30)
 2. ~~Profile page and avatar~~ (done 2026-11-30)
-3. Welcome page with TAT alert/max summary
+3. ~~Welcome page with TAT alert/max summary~~ (done 2026-11-30)
 4. My Tasks
 5. Listing by department/branch
 6. Director dashboard (new V4 feature)
@@ -176,7 +176,7 @@ Add token-scoped account endpoints. Never accept another user id in the path or 
 
 ---
 
-## 3. Welcome page with TAT alert/max summary
+## 3. ~~Welcome page with TAT alert/max summary~~ (done 2026-11-30)
 
 ### Current state
 

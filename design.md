@@ -32,15 +32,18 @@ AppShell
 └─ AppFooter      AASB bottom-left · Merit Techlab bottom-right
 ```
 
-- `AppHeader.vue` owns the global destinations: **Casefiles**, **Search**, **Claims** (claim read) and **Admin**
-  (permission only). The brand sits left, a 1px divider separates it from the menu, and the account stays right with the
-  notification bell before the name and role. The bell uses the brand blue so it reads as a global action, not passive
-  chrome; its unread badge is the danger red. Below 760px the menu moves to a second row instead of squeezing the
-  account, and the bell panel becomes a full-width sheet under that row. When the feed is not empty, the panel opens once
-  per browser session after login; closing it leaves the badge in charge until the session is renewed.
+- `AppHeader.vue` owns the global destinations: **Casefiles**, **Search**, **Claims** (claim read), **Reports**
+  (report.view) and **Admin** (permission only). The brand sits left, a 1px divider separates it from the menu, and the
+  account stays right with the notification bell, profile avatar and name. The role chip is gone; roles and permissions
+  belong on `/profile`. The bell uses the brand blue so it reads as a global action, not passive chrome; its unread
+  badge is the danger red. Below 760px the menu moves to a second row instead of squeezing the account, and the bell panel
+  becomes a full-width sheet under that row.
+- **Welcome is the post-login landing page.** `/` redirects to `/welcome`; `/casefiles` is the working queue. When the
+  user has TAT attention, the Welcome **TAT attention** dialog opens first; the unread-notification dialog waits for its
+  close event, so the two overlays never stack. Both are once-per-session and keyed by user.
 - A page-level **Back** button sits at the top-right of the content on every authenticated page. It uses router history
-  and falls back to Casefiles for a deep link; it is hidden on the Casefiles landing page unless there is history. On
-  narrow screens it becomes full width. It is a convenience, never a substitute for the breadcrumb.
+  and falls back to Casefiles for a deep link; it is hidden on Welcome and Casefiles unless there is history. On narrow
+  screens it becomes full width. It is a convenience, never a substitute for the breadcrumb.
 - `SideNav.vue` is the contextual menu for a section with sub-pages. The admin dashboard (Users, Reference data,
   Settings, Jobs) uses it through `AppShell`'s `sidenav` slot; the shell does not need another layout.
 - `AppFooter.vue` is shared by the app and the auth pages (`narrow` on auth).

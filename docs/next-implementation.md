@@ -1,6 +1,6 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** items 1-4 complete; items 5-7 remain. The current baseline is green: 493 API + 58 web + 4 Playwright tests,
+**Status:** items 1-5 complete; items 6-7 remain. The current baseline is green: 495 API + 58 web + 4 Playwright tests,
 typecheck, lint and both production builds pass.
 
 This document is the agreed brief for the next UI/feature pass. It covers the gaps the owner identified after
@@ -16,7 +16,7 @@ remain as described in `docs/progress.md`.
 2. ~~Profile page and avatar~~ (done 2026-11-30)
 3. ~~Welcome page with TAT alert/max summary~~ (done 2026-11-30)
 4. ~~My Tasks~~ (done 2026-11-30)
-5. Listing by department/branch
+5. ~~Listing by department/branch~~ (done 2026-11-30)
 6. Director dashboard (new V4 feature)
 7. Navigation shell: labelled side nav + icon top bar with hover information
 
@@ -270,6 +270,8 @@ Add token-scoped account endpoints. Never accept another user id in the path or 
 ---
 
 ## 5. Listing by department or branch
+
+**Implemented 2026-11-30.** Group counts, Department/Branch tabs, drill-down stage cards and queue query filters are live; the acceptance checks below pass.
 
 ### Current state
 

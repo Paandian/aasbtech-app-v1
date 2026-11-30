@@ -11,7 +11,7 @@ records what is specific to the current release and what must be true before UAT
 
 | Item              | Value                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Code commit       | `7e2a72d` (includes `c427da1`, the UAT calendar switch)                                                          |
+| Code commit       | `d758d2b` (includes the mobile drawer Escape fix and `c427da1`, the UAT calendar switch)                         |
 | Gates             | 499 API + 58 web + 4 Playwright; typecheck, lint, Prettier, both builds                                          |
 | Latest migrations | `20261130120000_casefile_fraud_status`, `20261130130000_user_tat_alerts_toggle` (plus pending claims migrations) |
 | Seed after deploy | **41 permissions / 177 role_permissions**                                                                        |
@@ -100,7 +100,7 @@ scp -r build-artifact aasb@<host>:/tmp/aasb-build
 
 # server
 cd /var/www/aasbtech-app-v1
-ARTIFACT_DIR=/tmp/aasb-build REF=7e2a72d bash scripts/deploy/release.sh
+ARTIFACT_DIR=/tmp/aasb-build REF=d758d2b bash scripts/deploy/release.sh
 ```
 
 The script fetches the commit, backs up the current `dist`, overlays the CI bytes, runs `db:deploy` / `db:seed` /

@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-30
-**Latest code commit:** `d758d2b` (CI green) includes the mobile drawer Escape fix, `c427da1` (UAT claims-calendar switch), `8b7ea80` (workspace navigation shell) and `92cb217` (Director scorecard). Local gates are green. The UAT runbook is **`docs/uat-deployment.md`**.
+**Latest code commit:** `dfc3666` (CI green) includes the plain listing stage table and persisted nav collapse, `c427da1` (UAT claims-calendar switch), `8b7ea80` (workspace navigation shell) and `92cb217` (Director scorecard). Local gates are green. The UAT runbook is **`docs/uat-deployment.md`**.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -578,7 +578,7 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 9. Handoff - resume on the laptop
 
-**Paused 2026-11-30.** Latest code commit `d758d2b`; local gates are green and CI is green on `ubuntu-24.04` for this commit (the runner pin was needed because
+**Paused 2026-11-30.** Latest code commit `dfc3666`; local gates are green and CI is green on `ubuntu-24.04` for this commit (the runner pin was needed because
 `ubuntu-latest` moved to 26.04 and Playwright's font packages are unavailable there). P5-07, fraud tri-state, profile/avatar,
 Welcome/TAT, My Tasks, Listing, the Director dashboard, the navigation shell, the bell, branch handoff, TAT digest, upload
 confirmation and claims settings/retention are committed.

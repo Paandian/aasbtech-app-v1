@@ -61,6 +61,7 @@ const userId = auth.user?.id ?? 0;
 const announcedKey = `aasb.tat.announced.${String(userId)}`;
 const pendingKey = `aasb.tat.pending.${String(userId)}`;
 const tatDialog = ref(false);
+const tatDialogManual = ref(false);
 
 function reserveOverlay(): void {
   try {
@@ -94,7 +95,19 @@ function closeTatDialog(): void {
     // Ignore storage failures.
   }
   tatDialog.value = false;
+  tatDialogManual.value = false;
   releaseOverlay();
+}
+
+/** Manual quick view: never writes the saved login preference or the once-per-session acknowledgement key. */
+function openManualTat(): void {
+  tatDialogManual.value = true;
+  tatDialog.value = true;
+}
+
+function closeManualTat(): void {
+  tatDialogManual.value = false;
+  tatDialog.value = false;
 }
 
 reserveOverlay();
@@ -123,7 +136,8 @@ watch([statsQuery.isError, profileQuery.isError], ([statsFailed, profileFailed])
 });
 
 onBeforeUnmount(() => {
-  if (tatDialog.value) closeTatDialog();
+  if (tatDialog.value && !tatDialogManual.value) closeTatDialog();
+  else if (tatDialog.value) closeManualTat();
 });
 
 function rowTone(row: CasefileSummary): string {
@@ -145,7 +159,12 @@ function rowTone(row: CasefileSummary): string {
           Login alerts are off. You can re-enable the TAT dialog in My profile.
         </p>
       </div>
-      <RouterLink class="btn btn-primary" :to="{ name: 'casefiles' }">Open casefiles</RouterLink>
+      <div class="head-actions">
+        <button v-if="stats && stats.tat_total > 0" class="btn btn-secondary" type="button" @click="openManualTat">
+          Show alerts
+        </button>
+        <RouterLink class="btn btn-primary" :to="{ name: 'casefiles' }">Open casefiles</RouterLink>
+      </div>
     </section>
 
     <section class="welcome-cards" aria-label="Queue summary">
@@ -244,7 +263,14 @@ function rowTone(row: CasefileSummary): string {
       </aside>
     </div>
 
-    <AppDialog v-if="tatDialog" title="TAT attention" tone="warning" wide :dismissible="false" @close="closeTatDialog">
+    <AppDialog
+      v-if="tatDialog"
+      title="TAT attention"
+      tone="warning"
+      wide
+      :dismissible="tatDialogManual"
+      @close="tatDialogManual ? closeManualTat() : closeTatDialog()"
+    >
       <p class="dialog-note">
         {{ stats?.tat_total ?? 0 }} file{{ (stats?.tat_total ?? 0) === 1 ? '' : 's' }} need attention:
         {{ stats?.tat_overdue ?? 0 }} at/past maximum and {{ stats?.tat_alert ?? 0 }} at alert level.
@@ -321,7 +347,13 @@ function rowTone(row: CasefileSummary): string {
       </div>
 
       <template #footer>
-        <button class="btn btn-primary btn-sm" type="button" @click="closeTatDialog">I acknowledge</button>
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          @click="tatDialogManual ? closeManualTat() : closeTatDialog()"
+        >
+          {{ tatDialogManual ? 'Close' : 'I acknowledge' }}
+        </button>
       </template>
     </AppDialog>
   </AppShell>
@@ -334,6 +366,12 @@ function rowTone(row: CasefileSummary): string {
   justify-content: space-between;
   gap: var(--space-24);
   margin-bottom: var(--space-24);
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 
 .eyebrow {

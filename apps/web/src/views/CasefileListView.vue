@@ -2,7 +2,7 @@
 import { FRAUD_STATUS_LABELS, LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import {
   listCasefiles,
@@ -27,6 +27,7 @@ import type { CasefileCreateResult } from '@aasb/contracts';
 const props = withDefaults(defineProps<{ advanced?: boolean }>(), { advanced: false });
 
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
 const toast = useToastStore();
@@ -51,6 +52,34 @@ const stages = ref<LegacyStageCode[]>([]);
 const pageSize = ref(25);
 const page = ref(1);
 const sort = ref('-days');
+
+/** Listing drill-down links carry branch/department/stage filters in the URL. */
+function queryId(key: string): number | '' {
+  const raw = route.query[key];
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : '';
+}
+
+function applyRouteQuery(): void {
+  branchFilter.value = queryId('branch_id');
+  departmentFilter.value = queryId('department_id');
+  classificationFilter.value = queryId('file_classification_id');
+  insurerFilter.value = queryId('insurer_id');
+
+  const stage = typeof route.query['stage'] === 'string' ? route.query['stage'] : '';
+  stages.value = LEGACY_STAGES.includes(stage as LegacyStageCode) ? [stage as LegacyStageCode] : [];
+
+  if (typeof route.query['q'] === 'string') {
+    searchInput.value = route.query['q'];
+    search.value = route.query['q'].trim();
+  }
+  if (typeof route.query['sort'] === 'string' && route.query['sort'].length > 0) {
+    sort.value = route.query['sort'];
+  }
+  page.value = 1;
+}
+
+watch(() => route.query, applyRouteQuery, { immediate: true });
 
 watch(
   () => props.advanced,

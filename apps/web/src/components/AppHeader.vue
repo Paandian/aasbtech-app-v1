@@ -53,6 +53,9 @@ const navItems = computed<NavItem[]>(() => {
         ]
       : []),
     { label: 'Search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
+    ...(canReadCasefiles.value
+      ? [{ label: 'Listing', to: { name: 'listing' }, matches: ['listing', 'listing-group'], prefix: '/listing' }]
+      : []),
   ];
 
   if (auth.hasPermission('claim.read.own') || auth.hasPermission('claim.read.all')) {
@@ -108,10 +111,10 @@ async function signOut(): Promise<void> {
 
       <div class="account">
         <NotificationBell />
-        <RouterLink class="account-avatar" :to="{ name: 'profile' }" aria-label="Open your profile" title="Profile">
+        <RouterLink class="account-link" :to="{ name: 'profile' }" aria-label="Open your profile" title="Profile">
           <UserAvatar :size="28" />
+          <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
         </RouterLink>
-        <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
         <button class="btn btn-secondary btn-sm" type="button" :disabled="signingOut" @click="signOut">
           {{ signingOut ? 'Signing out…' : 'Sign out' }}
         </button>
@@ -211,13 +214,21 @@ async function signOut(): Promise<void> {
   font-size: var(--text-date);
 }
 
-.account-avatar {
+.account-link {
   display: inline-flex;
-  border-radius: 50%;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 2px 4px 2px 2px;
+  border-radius: var(--radius-nav);
+  color: inherit;
   text-decoration: none;
 }
 
-.account-avatar:focus-visible {
+.account-link:hover {
+  background: var(--color-mist-panel);
+}
+
+.account-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

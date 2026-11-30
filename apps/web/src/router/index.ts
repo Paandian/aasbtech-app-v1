@@ -61,6 +61,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: '/listing',
+        name: 'listing',
+        component: () => import('../views/ListingView.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: '/listing/:dimension(branch|department)/:id(\\d+)',
+        name: 'listing-group',
+        component: () => import('../views/ListingView.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: '/casefiles/search',
         name: 'casefile-search',
         component: CasefileListView,

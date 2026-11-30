@@ -12,6 +12,8 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import type {
   CasefileListQuery,
   CasefileDetail,
+  CasefileListing,
+  CasefileListingDimension,
   CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
@@ -613,6 +615,7 @@ export type CasefileStore = {
     auth: AuthContext,
     query: CasefileListQuery,
   ): Promise<{ data: CasefileSummary[]; meta: { page: number; page_size: number; total: number } }>;
+  listing(auth: AuthContext, dimension: CasefileListingDimension): Promise<CasefileListing>;
   exportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   get(auth: AuthContext, id: bigint): Promise<CasefileDetail | null>;
 };
@@ -939,6 +942,95 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       where.phase = { in: ACTIVE_PHASES };
       where.assignments = { some: { user_id: auth.user_id, ended_at: null } };
       return listWithWhere(prisma, auth, query, where);
+    },
+
+    async listing(auth, dimension) {
+      assertCanReadCasefiles(auth);
+      const base: CasefileWhere = {
+        tenant_id: auth.tenant_id,
+        deleted_at: null,
+        ...casefileWhere(resolveCasefileScope(auth), auth.user_id),
+      };
+
+      const [activeRows, archivedGroups] = await Promise.all([
+        prisma.casefile.findMany({
+          where: { ...base, phase: { in: ACTIVE_PHASES } },
+          select: { branch_id: true, department_id: true, phase: true, work_state: true },
+        }),
+        dimension === 'branch'
+          ? prisma.casefile.groupBy({
+              by: ['branch_id'],
+              where: { ...base, phase: { in: ARCHIVED_PHASES } },
+              _count: { _all: true },
+            })
+          : prisma.casefile.groupBy({
+              by: ['department_id'],
+              where: { ...base, phase: { in: ARCHIVED_PHASES } },
+              _count: { _all: true },
+            }),
+      ]);
+
+      const groups = new Map<string, { active: number; archived: number; stages: Record<string, number> }>();
+      const ensure = (id: bigint | null) => {
+        if (id === null) return null;
+        const key = String(id);
+        const existing = groups.get(key) ?? { active: 0, archived: 0, stages: {} };
+        groups.set(key, existing);
+        return existing;
+      };
+
+      for (const row of activeRows) {
+        const entry = ensure(dimension === 'branch' ? row.branch_id : row.department_id);
+        if (!entry) continue;
+        entry.active += 1;
+        const stage = legacyStageFor(row.phase, row.work_state);
+        if (stage) entry.stages[stage] = (entry.stages[stage] ?? 0) + 1;
+      }
+
+      for (const row of archivedGroups) {
+        const id =
+          dimension === 'branch'
+            ? (row as { branch_id: bigint | null }).branch_id
+            : (row as { department_id: bigint | null }).department_id;
+        const entry = ensure(id);
+        if (entry) entry.archived += (row as { _count: { _all: number } })._count._all;
+      }
+
+      const ids = [...groups.keys()].map((key) => BigInt(key));
+      const refs =
+        ids.length === 0
+          ? []
+          : dimension === 'branch'
+            ? await prisma.branch.findMany({
+                where: { id: { in: ids } },
+                select: { id: true, code: true, name: true },
+              })
+            : await prisma.department.findMany({
+                where: { id: { in: ids } },
+                select: { id: true, code: true, name: true },
+              });
+      const byId = new Map(refs.map((ref) => [String(ref.id), ref]));
+
+      return {
+        group_by: dimension,
+        groups: [...groups.entries()]
+          .flatMap(([key, entry]) => {
+            const ref = byId.get(key);
+            if (!ref) return [];
+            return [
+              {
+                id: Number(key),
+                code: ref.code,
+                name: ref.name,
+                total: entry.active + entry.archived,
+                active: entry.active,
+                archived: entry.archived,
+                stages: entry.stages,
+              },
+            ];
+          })
+          .sort((left, right) => left.name.localeCompare(right.name, 'en')),
+      };
     },
 
     async exportCsv(auth, query) {

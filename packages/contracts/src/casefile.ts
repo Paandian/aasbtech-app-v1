@@ -115,6 +115,31 @@ export const CasefileTatAttentionSchema = z.object({
 });
 export type CasefileTatAttention = z.infer<typeof CasefileTatAttentionSchema>;
 
+/** The Listing page groups counts by department or branch; the drill-down reuses the normal queue endpoint. */
+export const CasefileListingDimensionSchema = z.enum(['department', 'branch']);
+export type CasefileListingDimension = z.infer<typeof CasefileListingDimensionSchema>;
+
+export const CasefileListingQuerySchema = z.strictObject({
+  group_by: CasefileListingDimensionSchema,
+});
+
+export const CasefileListingGroupSchema = z.object({
+  id: IdSchema,
+  code: z.string(),
+  name: z.string(),
+  total: z.number().int().min(0),
+  active: z.number().int().min(0),
+  archived: z.number().int().min(0),
+  stages: z.record(z.string(), z.number().int().min(0)),
+});
+export type CasefileListingGroup = z.infer<typeof CasefileListingGroupSchema>;
+
+export const CasefileListingSchema = z.object({
+  group_by: CasefileListingDimensionSchema,
+  groups: z.array(CasefileListingGroupSchema),
+});
+export type CasefileListing = z.infer<typeof CasefileListingSchema>;
+
 /** Personal queue bulk acceptance. The server resolves the action from the caller's active assignment role. */
 export const CasefileBulkAcceptSchema = z.strictObject({
   ids: z.array(IdSchema).min(1).max(100),

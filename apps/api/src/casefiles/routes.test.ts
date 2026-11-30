@@ -76,6 +76,7 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
     }),
     tatAttention: async () => ({ alert: [], overdue: [] }),
     myTasks: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
+    listing: async () => ({ group_by: 'branch', groups: [] }),
     exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
     ...overrides,
@@ -267,6 +268,19 @@ describe('GET /casefiles/my-tasks', () => {
     const response = await request(appWith(store())).get('/casefiles/my-tasks');
     expect(response.status).toBe(200);
     expect(response.body.meta.total).toBe(1);
+  });
+});
+
+describe('GET /casefiles/listing', () => {
+  it('returns the grouped counts', async () => {
+    const response = await request(appWith(store())).get('/casefiles/listing?group_by=branch');
+    expect(response.status).toBe(200);
+    expect(response.body.data.group_by).toBe('branch');
+  });
+
+  it('rejects an unknown grouping', async () => {
+    const response = await request(appWith(store())).get('/casefiles/listing?group_by=insurer');
+    expect(response.status).toBe(400);
   });
 });
 

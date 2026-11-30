@@ -4,6 +4,7 @@ import {
   CasefileCommentCreateSchema,
   CasefileCreateSchema,
   CasefileFraudStatusUpdateSchema,
+  CasefileListingQuerySchema,
   CasefileListQuerySchema,
   CasefileNricRevealSchema,
   CasefilePatchSchema,
@@ -132,6 +133,15 @@ export function casefileRouter(
     if (!auth) throw AppError.unauthenticated();
 
     res.json({ data: await store.tatAttention(auth) });
+  });
+
+  /** Group counts for the Listing page; drill-down uses the normal list route with explicit filters. */
+  router.get('/listing', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = CasefileListingQuerySchema.parse(req.query);
+    res.json({ data: await store.listing(auth, query.group_by) });
   });
 
   /** The caller's active assignments, token-derived; no user id is accepted. */

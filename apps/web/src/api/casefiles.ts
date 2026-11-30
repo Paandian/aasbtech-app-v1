@@ -11,6 +11,8 @@ import type {
   CasefileNric,
   CasefileNricField,
   CasefilePatch,
+  CasefileListing,
+  CasefileListingDimension,
   CasefileSearchDetail,
   CasefileStats,
   CasefileSummary,
@@ -107,6 +109,11 @@ export async function getCasefileStats(): Promise<CasefileStats> {
 /** Bounded alert/overdue rows for Welcome; the counts come from `stats`. */
 export async function getTatAttention(): Promise<CasefileTatAttention> {
   return (await apiFetch<{ data: CasefileTatAttention }>('/casefiles/tat-attention')).data;
+}
+
+/** Group counts for the Listing page. */
+export async function getCasefileListing(dimension: CasefileListingDimension): Promise<CasefileListing> {
+  return (await apiFetch<{ data: CasefileListing }>(`/casefiles/listing?group_by=${dimension}`)).data;
 }
 
 /** Detail-Search reads the whole tenant; the regular list keeps the caller's branch/assignment scope. */

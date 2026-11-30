@@ -5,7 +5,7 @@ test count, decision and earlier rationale — is in **`docs/progress-history.md
 does not carry the context you need.
 
 **Last updated:** 2026-12-01
-**Latest code:** `77ea5e6` (Merimen V4 parity) plus the integration-access/CI fix in the current pass.
+**Latest code:** `22752eb` (top-level integrations reviewer module and CI E2E fix) after `77ea5e6` (Merimen V4 parity).
 **Next action:** the owner deploys UAT from **`docs/uat-deployment.md`**. No agent has touched the shared V3 host.
 
 ---

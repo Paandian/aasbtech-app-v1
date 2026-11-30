@@ -11,7 +11,7 @@ records what is specific to the current release and what must be true before UAT
 
 | Item              | Value                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Code commit       | `c427da1` (`feat(claims): add the UAT calendar switch`)                                                          |
+| Code commit       | `7e2a72d` (includes `c427da1`, the UAT calendar switch)                                                          |
 | Gates             | 499 API + 58 web + 4 Playwright; typecheck, lint, Prettier, both builds                                          |
 | Latest migrations | `20261130120000_casefile_fraud_status`, `20261130130000_user_tat_alerts_toggle` (plus pending claims migrations) |
 | Seed after deploy | **41 permissions / 177 role_permissions**                                                                        |

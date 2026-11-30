@@ -1,6 +1,14 @@
 import { apiFetch } from './client';
 
-import type { ResetPasswordRequest, SessionUser, SignInRequest, SignInResponse } from '@aasb/contracts';
+import type {
+  ChangePasswordRequest,
+  MfaEnrolResponse,
+  MfaVerifyResponse,
+  ResetPasswordRequest,
+  SessionUser,
+  SignInRequest,
+  SignInResponse,
+} from '@aasb/contracts';
 
 /**
  * Every call here sets `retry: false`: a 401 from sign-in can mean "enter your second factor", and a 401 from forgot
@@ -28,4 +36,16 @@ export function forgotPassword(email: string, tenantSlug?: string): Promise<void
 
 export function resetPassword(input: ResetPasswordRequest): Promise<void> {
   return apiFetch<void>('/auth/password/reset', { method: 'POST', body: input, retry: false });
+}
+
+export function changePassword(input: ChangePasswordRequest): Promise<void> {
+  return apiFetch<void>('/auth/password/change', { method: 'POST', body: input });
+}
+
+export async function startMfaEnrolment(): Promise<MfaEnrolResponse> {
+  return apiFetch<MfaEnrolResponse>('/auth/mfa/enrol', { method: 'POST' });
+}
+
+export async function verifyMfaEnrolment(code: string): Promise<MfaVerifyResponse> {
+  return apiFetch<MfaVerifyResponse>('/auth/mfa/verify', { method: 'POST', body: { code } });
 }

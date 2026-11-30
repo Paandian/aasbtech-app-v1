@@ -74,6 +74,7 @@ function store(): ClaimStore {
 const storage: DocumentStorage = {
   read: async () => null,
   write: async () => undefined,
+  delete: async () => undefined,
   describe: () => 'test',
 };
 

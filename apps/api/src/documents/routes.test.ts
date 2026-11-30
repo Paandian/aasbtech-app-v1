@@ -58,7 +58,7 @@ function store(overrides: Partial<DocumentStore> = {}): DocumentStore {
 }
 
 function storage(read: DocumentStorage['read']): DocumentStorage {
-  return { read, write: async () => undefined, describe: () => 'test' };
+  return { read, write: async () => undefined, delete: async () => undefined, describe: () => 'test' };
 }
 
 function appWith(deps: DocumentStore, files: DocumentStorage, context: AuthContext | null = auth): Express {
@@ -108,7 +108,12 @@ describe('POST /casefiles/:id/documents', () => {
   it('writes the bytes, hashes them and creates the metadata row', async () => {
     const write = vi.fn(async () => undefined);
     const create = vi.fn(async () => documentRow);
-    const files: DocumentStorage = { read: streamOf('x'), write, describe: () => 'test' };
+    const files: DocumentStorage = {
+      read: streamOf('x'),
+      write,
+      delete: async () => undefined,
+      describe: () => 'test',
+    };
 
     const response = await request(appWith(store({ create }), files))
       .post('/casefiles/12345/documents')

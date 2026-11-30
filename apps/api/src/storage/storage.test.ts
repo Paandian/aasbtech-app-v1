@@ -65,6 +65,15 @@ describe('LocalDocumentStorage', () => {
     await expect(storage.write('../escape.pdf', Buffer.from('x'))).rejects.toThrow('unsafe storage key');
   });
 
+  it('deletes a stored key and is safe to repeat', async () => {
+    const storage = new LocalDocumentStorage(root);
+    await storage.write('profiles/5/avatar.png', Buffer.from('img'));
+    await storage.delete('profiles/5/avatar.png');
+    expect(await storage.read('profiles/5/avatar.png')).toBeNull();
+    await expect(storage.delete('profiles/5/avatar.png')).resolves.toBeUndefined();
+    await expect(storage.delete('../escape.png')).rejects.toThrow('unsafe storage key');
+  });
+
   it('returns null for a missing file, so the route can answer DOCUMENT_FILE_MISSING', async () => {
     const storage = new LocalDocumentStorage(root);
     expect(await storage.read('nope.pdf')).toBeNull();

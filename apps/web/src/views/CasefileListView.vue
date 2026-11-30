@@ -916,15 +916,6 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                   >
                     {{ row.reference }}
                   </RouterLink>
-                  <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
-                  <span
-                    v-if="row.fraud_status !== 'GENUINE'"
-                    class="fraud-row"
-                    :class="row.fraud_status === 'FRAUD' ? 'is-fraud' : 'is-suspected'"
-                    :title="FRAUD_STATUS_LABELS[row.fraud_status]"
-                    ><svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z" /></svg
-                  ></span>
                 </td>
                 <td>
                   <div class="case-name" :title="row.insured_name ?? ''">{{ row.insured_name ?? '—' }}</div>
@@ -936,7 +927,25 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                   <div class="case-name" :title="row.insurer_name ?? ''">{{ row.insurer_name ?? '—' }}</div>
                   <div class="case-branch" :title="row.branch_name ?? ''">{{ row.branch_name ?? '—' }}</div>
                 </td>
-                <td><StagePill :code="row.legacy_stage" short /></td>
+                <td>
+                  <div class="stage-stack">
+                    <StagePill :code="row.legacy_stage" short />
+                    <span
+                      class="fraud-chip"
+                      :class="{
+                        'is-genuine': row.fraud_status === 'GENUINE',
+                        'is-suspected': row.fraud_status === 'SUSPECTED_FRAUD',
+                        'is-fraud': row.fraud_status === 'FRAUD',
+                      }"
+                      :title="FRAUD_STATUS_LABELS[row.fraud_status]"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z" />
+                      </svg>
+                      {{ FRAUD_STATUS_LABELS[row.fraud_status] }}
+                    </span>
+                  </div>
+                </td>
                 <td>
                   <span class="case-owner" :title="row.adjuster_name ?? ''">{{ row.adjuster_name ?? '—' }}</span>
                 </td>
@@ -1720,23 +1729,27 @@ label.menu-item {
   box-shadow: inset 6px 0 0 var(--color-primary);
 }
 
-.flag {
-  margin-left: 5px;
-  color: var(--color-danger);
-  font-size: 10px;
+.stage-stack {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 
-.fraud-row {
+.fraud-chip {
   display: inline-flex;
-  width: 14px;
-  height: 14px;
-  margin-left: 5px;
-  vertical-align: -2px;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.fraud-row svg {
-  width: 14px;
-  height: 14px;
+.fraud-chip svg {
+  width: 11px;
+  height: 11px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -1744,12 +1757,19 @@ label.menu-item {
   stroke-width: 1.8;
 }
 
-.fraud-row.is-suspected {
-  color: var(--color-warning);
+.fraud-chip.is-genuine {
+  background: var(--color-success-wash);
+  color: var(--color-success);
 }
 
-.fraud-row.is-fraud {
-  color: var(--color-danger);
+.fraud-chip.is-suspected {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+}
+
+.fraud-chip.is-fraud {
+  background: var(--color-danger-wash);
+  color: var(--color-danger-strong);
 }
 
 .table-foot {

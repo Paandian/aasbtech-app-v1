@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 
+import { createAccountProfileService } from './account/profile.js';
+import { accountProfileRouter } from './account/routes.js';
 import { createAdminAuditService } from './admin/audit-log.js';
 import { createAdminEmailService } from './admin/email.js';
 import { createAdminIntegrationsService } from './admin/integrations.js';
@@ -110,6 +112,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // Signed-in account routes: password change, two-factor enrolment.
   app.use('/api/v1/auth', accountRouter(auth));
+
+  // The signed-in user's self-service profile and avatar.
+  app.use('/api/v1/account', accountProfileRouter(createAccountProfileService(prisma, documentStorage, logger)));
 
   // The signed-in user's in-app notification bell.
   app.use('/api/v1/notifications', notificationRouter(createNotificationService(prisma)));

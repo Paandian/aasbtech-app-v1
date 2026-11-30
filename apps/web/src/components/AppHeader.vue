@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/auth';
 
 import NotificationBell from './NotificationBell.vue';
 import ProductBrand from './ProductBrand.vue';
+import UserAvatar from './UserAvatar.vue';
 
 import type { RouteLocationRaw } from 'vue-router';
 
@@ -83,6 +84,9 @@ async function signOut(): Promise<void> {
 
       <div class="account">
         <NotificationBell />
+        <RouterLink class="account-avatar" :to="{ name: 'profile' }" aria-label="Open your profile" title="Profile">
+          <UserAvatar :size="28" />
+        </RouterLink>
         <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
         <span class="role-pill" :title="roles.map((role) => roleLabel(role)).join(', ')">
           {{ roleLabel(badgeRole ?? '') }}{{ roles.length > 1 ? ` +${String(roles.length - 1)}` : '' }}
@@ -167,6 +171,17 @@ async function signOut(): Promise<void> {
 .account-name {
   color: var(--color-graphite);
   font-size: var(--text-date);
+}
+
+.account-avatar {
+  display: inline-flex;
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+.account-avatar:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .role-pill {

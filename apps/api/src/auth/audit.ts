@@ -3,7 +3,15 @@ import type { Logger } from 'pino';
 
 /** The auth events required by srs/03-functional-spec/01 "Requirements for V4" item 8, plus the two account events. */
 export type AuditAction =
-  'AUTH_SIGNIN' | 'AUTH_FAILED' | 'AUTH_LOGOUT' | 'AUTH_RESET' | 'AUTH_PASSWORD_CHANGED' | 'AUTH_MFA_ENABLED';
+  | 'AUTH_SIGNIN'
+  | 'AUTH_FAILED'
+  | 'AUTH_LOGOUT'
+  | 'AUTH_RESET'
+  | 'AUTH_PASSWORD_CHANGED'
+  | 'AUTH_MFA_ENABLED'
+  | 'AUTH_PROFILE_UPDATED'
+  | 'AUTH_PHOTO_CHANGED'
+  | 'AUTH_PHOTO_REMOVED';
 
 export type AuditEvent = {
   tenant_id: bigint;

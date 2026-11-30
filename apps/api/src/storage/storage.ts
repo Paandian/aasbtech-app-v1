@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 
 import type { Readable } from 'node:stream';
@@ -18,6 +18,7 @@ export type StorageRead =
 export type DocumentStorage = {
   read(storageKey: string): Promise<StorageRead | null>;
   write(storageKey: string, data: Buffer): Promise<void>;
+  delete(storageKey: string): Promise<void>;
   describe(): string;
 };
 
@@ -65,6 +66,15 @@ export class LocalDocumentStorage implements DocumentStorage {
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, data);
   }
+
+  async delete(storageKey: string): Promise<void> {
+    if (!isSafeKey(storageKey)) throw new Error('unsafe storage key');
+
+    const full = resolve(this.root, storageKey);
+    if (full !== this.root && !full.startsWith(this.root + sep)) throw new Error('unsafe storage key');
+
+    await rm(full, { force: true });
+  }
 }
 
 export class AccelDocumentStorage implements DocumentStorage {
@@ -93,6 +103,11 @@ export class AccelDocumentStorage implements DocumentStorage {
   async write(storageKey: string, data: Buffer): Promise<void> {
     if (this.root === null) throw new Error('writable storage root is not configured');
     await new LocalDocumentStorage(this.root).write(storageKey, data);
+  }
+
+  async delete(storageKey: string): Promise<void> {
+    if (this.root === null) throw new Error('writable storage root is not configured');
+    await new LocalDocumentStorage(this.root).delete(storageKey);
   }
 }
 

@@ -658,3 +658,17 @@ remain as an additional summary.
 **Why.** The owner confirmed on 2026-11-30 that the V3 flag was never used. Keeping a mix of migrated text and a new tri-state would make the list badge and detail disagree. Clerks are included because they run the file at HQ and in the branches; the permission, not the role name, is the boundary.
 
 **Cost to reverse.** Drop the column and permission; the event history remains the audit record.
+
+---
+
+## 35. TAT login alerts are acknowledgement-only and per-user
+
+**Decision.** The TAT attention dialog is a login acknowledgement: no Escape, backdrop or close X; it closes only on
+**I acknowledge**. Its table follows the V3 alert/max split with reference, assignment date, outstanding days and stage.
+`user.tat_alerts_on_login` (default true) lets one user stop the dialog without silencing the firm; the Welcome summary
+stays visible, and the profile page warns before disabling it.
+
+**Why.** Busy users should not be trapped by a modal, but they should also not lose the summary. The per-user switch is
+the smallest model that keeps the acknowledgement useful without making it noise.
+
+**Cost to reverse.** Drop the column and the profile toggle; the dialog remains available on Welcome.

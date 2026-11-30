@@ -94,12 +94,13 @@ Seed reports **41 permissions / 181 role_permissions**.
 
 ## 7. Document map
 
-| Document                      | Use                                                               |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `docs/progress.md`            | This summary; start here.                                         |
-| `docs/progress-history.md`    | Full chronological build history; use for deep context.           |
-| `docs/merimen-v4.md`          | Merimen parity scope, permissions, UAT strategy and cutover.      |
-| `docs/uat-deployment.md`      | Release-specific UAT runbook.                                     |
-| `docs/deployment.md`          | Host setup and every-release steps.                               |
-| `docs/migration-plan.md`      | V3-to-V4 migration and cutover safety.                            |
-| `docs/next-implementation.md` | The brief for a specific implementation pass, not a progress log. |
+| Document                           | Use                                                               |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `docs/progress.md`                 | This summary; start here.                                         |
+| `docs/progress-history.md`         | Era-organised history; durable decisions and outcomes.            |
+| `docs/progress-history-archive.md` | Original chronological log; only for exact historical detail.     |
+| `docs/merimen-v4.md`               | Merimen parity scope, permissions, UAT strategy and cutover.      |
+| `docs/uat-deployment.md`           | Release-specific UAT runbook.                                     |
+| `docs/deployment.md`               | Host setup and every-release steps.                               |
+| `docs/migration-plan.md`           | V3-to-V4 migration and cutover safety.                            |
+| `docs/next-implementation.md`      | The brief for a specific implementation pass, not a progress log. |

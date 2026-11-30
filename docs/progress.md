@@ -1,7 +1,7 @@
 # Progress — V4 implementation
 
 **Last updated:** 2026-11-30
-**Latest code commit:** `8b7ea80` adds the workspace navigation shell; `92cb217` adds the Director scorecard. Local gates are green.
+**Latest code commit:** `c427da1` adds the UAT claims-calendar switch; `8b7ea80` adds the workspace navigation shell and `92cb217` adds the Director scorecard. Local gates are green. The UAT runbook is **`docs/uat-deployment.md`**.
 **Status:** Phase 3 complete (P3-15 scripts written; first staging run pending a host). Phase 4 stage 1 complete locally:
 `scripts/migrate-v3/` loads every V3 slice from `v3_raw` and all gates pass. Stage 2 is the orphan-file review, a fresh
 dump and manifest at one freeze, and the staging rehearsal. **Phase 5 is in progress:** casefile list/detail, edit,
@@ -201,7 +201,7 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-6 live check     | Super admin read the tenant profile; the shared footer and sign-in page showed the tenant name, note and workspace. A footer-note save updated the footer immediately and was restored. `/public/tenant` and `?slug=aasb` returned the profile; an unknown slug returned 404, a malformed slug 400, an ordinary admin 403, and sign-in with an unknown workspace 403 while the login page explained the missing workspace. Temporary super/admin probe users and their audit rows were removed; the tenant row is back to its default branding.                                                            |
 | ADM-7 live check     | Created four notices through the API (everyone, manager, adjuster, scheduled) and one through the dialog. The sign-in board showed only the everyone notice; a manager's workspace feed showed the everyone and manager notices but not the adjuster one; the public payload had no author or audience. Status filtering, a foreign branch (422), an unknown tenant (404) and dialog deactivation were verified. Audit rows appeared; temporary notices, users and audit rows were removed.                                                                                                                |
 | ADM-8 live check     | `pnpm test:e2e` passed 4 Playwright specs against the real API, Vue app and MySQL: super admin created a user, a bulletin and a new casefile through the UI, the audit feed showed `ADMIN_BULLETIN_CREATED`, the public board showed everyone notices only, the manager feed was role-scoped, and super-only routes returned 403 while a permissioned route returned 200. Global teardown removed every `zz_e2e_` user, `E2E ` notice, `E2E-` casefile and `E2E-HQ` branch.                                                                                                                                |
-| Tests                | **498 API + 58 web + 4 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Tests                | **499 API + 58 web + 4 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Next                 | The 2026-11-30 UI/feature pass is complete. Next: P5-09 Merimen SFTP, the Phase 4 close-out and the UAT deployment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ### UI/UX mockups (2026-11-26)
@@ -441,7 +441,7 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
    candidates. The 2,015 themselves are already decided — see §1.
 3. **First CI run with browser E2E** on the next push, then branch protection with that check required.
 4. **Staging/UAT** when the host and DNS exist — deploy `v4.aasbtech.com`, load a restored dump, run the UAT matrix with
-   non-production jobs off and email on a test sink.
+   non-production jobs off and email on a test sink. The release-specific checklist is **`docs/uat-deployment.md`**.
 5. **G9–G13** once the casefile screens and reports exist (Phase 5).
 6. **Feature parity** (Phase 5/6) before any cutover date is set.
 
@@ -530,7 +530,9 @@ creates that development account once, with the `super_admin` role. Leave them u
 
 ## 8. Known gaps
 
-- The staging scripts are written but have not run on a host; SMTP has not been exercised against a real provider.
+- The staging scripts and **`docs/uat-deployment.md`** are written but have not run on a host; SMTP has not been
+  exercised against a real provider. UAT is waiting on the host/SSH access, DNS, the signed-off V4 dump and document
+  copy, the test mail sink and the deployment window.
 - The UAT job switches are partly real: `jobs.tat_alerts.enabled` gates the TAT digest, `jobs.merimen.enabled` is
   exposed for the Merimen SFTP connector when P5-09 lands, and `jobs.claims.enabled` freezes the claims calendar in the
   worker and the claims-list catch-up. The TAT/Merimen switches default off; the claims switch defaults on and must be
@@ -578,11 +580,11 @@ creates that development account once, with the `super_admin` role. Leave them u
 Welcome/TAT, My Tasks, Listing, the Director dashboard, the navigation shell, the bell, branch handoff, TAT digest, upload
 confirmation and claims settings/retention are committed.
 
-**State at handoff:** 498 API + 58 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
+**State at handoff:** 499 API + 58 web + 4 Playwright tests pass; typecheck, lint, Prettier and both production builds
 pass. The casefile workflow, admin ADM-0 to ADM-8, P5-05 Search/TAT, P5-02 NRIC reveal, P5-07 reports, the fraud
 tri-state, profile/avatar, Welcome/TAT summary, My Tasks, Listing, the Director dashboard, the workspace navigation, the
-P5-08 claims module, the global notification bell, the TAT digest switch and the upload confirmation are live. The claims
-module now has:
+P5-08 claims module, the global notification bell, the TAT digest switch and the upload confirmation are live. The UAT
+runbook is written and waiting on the host, data, mail sink and window. The claims module now has:
 
 - `/claims` with **Active claims / Current month / Pending** tabs and per-tab counts.
 - A PRE-DRAFT current-month forecast that is materialised automatically with processing month M+1, so it cannot be

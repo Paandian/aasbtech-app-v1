@@ -1,6 +1,6 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** items 1-7 complete on 2026-11-30. The current baseline is green: 498 API + 58 web + 4 Playwright tests,
+**Status:** items 1-7 complete on 2026-11-30. The current baseline is green: 499 API + 58 web + 4 Playwright tests,
 typecheck, lint and both production builds pass. This document is retained as the agreed brief for the completed
 UI/feature pass; the remaining work is the separate P5-09/Phase 4 stream.
 

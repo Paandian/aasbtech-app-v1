@@ -1,7 +1,8 @@
 # Deployment — staging and production
 
 One Ubuntu host runs MySQL, the API, the worker and Nginx. The SPA is static files; the API listens on
-`127.0.0.1:8080`; Nginx terminates TLS and proxies `/api`, `/healthz` and `/readyz`.
+`127.0.0.1:8080`; Nginx terminates TLS and proxies `/api`, `/healthz` and `/readyz`. The release-specific UAT checklist
+is **`docs/uat-deployment.md`**.
 
 ```text
 browser --TLS--> Nginx --/api, /healthz, /readyz--> Express (127.0.0.1:8080)

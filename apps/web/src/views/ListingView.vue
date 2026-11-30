@@ -247,7 +247,7 @@ function queueQuery(): Record<string, string | number> {
           </span>
           <span class="stage-mini">
             <span v-for="(count, code) in group.stages" :key="code" :title="stageLabel(String(code))">
-              {{ String(code) }} {{ count }}
+              {{ stageLabel(String(code)) }} {{ count }}
             </span>
           </span>
         </button>
@@ -429,11 +429,12 @@ h1 {
 }
 
 .stage-mini span {
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: var(--radius-pill);
   background: var(--color-chip-gray);
   color: var(--color-ash-gray);
-  font-size: 9px;
+  font-size: 10px;
+  line-height: 1.3;
 }
 
 .summary-cards {

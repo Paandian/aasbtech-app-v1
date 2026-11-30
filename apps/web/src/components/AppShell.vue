@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppFooter from './AppFooter.vue';
 import AppHeader from './AppHeader.vue';
+import AppSideNav from './AppSideNav.vue';
 import MaintenanceBanner from './MaintenanceBanner.vue';
 import PageBack from './PageBack.vue';
 import WorkspaceBulletins from './WorkspaceBulletins.vue';
@@ -20,11 +21,15 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
     <WorkspaceBulletins />
 
     <div
-      class="shell-body"
-      :class="{ 'has-sidenav': $slots['sidenav'], 'nav-collapsed': $slots['sidenav'] && navCollapsed }"
+      class="shell-body has-sidenav"
+      :class="{
+        'has-global-nav': !$slots['sidenav'],
+        'nav-collapsed': $slots['sidenav'] && navCollapsed,
+      }"
     >
-      <aside v-if="$slots['sidenav']" class="shell-nav" aria-label="Section navigation">
-        <slot name="sidenav" />
+      <aside class="shell-nav" aria-label="Workspace navigation">
+        <AppSideNav v-if="!$slots['sidenav']" />
+        <slot v-else name="sidenav" />
       </aside>
 
       <main class="page">
@@ -93,5 +98,15 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
     width: calc(100% - 32px);
     padding-top: var(--space-16);
   }
+}
+</style>
+
+<style>
+/*
+ * The global workspace rail controls its own collapsed state inside SideNav, so the outer grid cannot use a scoped
+ * :has() selector to see it. This rule is intentionally global, anchored on the shell root.
+ */
+.shell .shell-body.has-global-nav:has(.side-nav.is-collapsed) {
+  grid-template-columns: 72px minmax(0, 1fr);
 }
 </style>

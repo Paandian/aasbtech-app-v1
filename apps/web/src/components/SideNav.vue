@@ -37,12 +37,16 @@ export type SideNavGroup = {
 const props = withDefaults(
   defineProps<{
     title?: string;
+    /** Small uppercase line above the title. Defaults to the admin shell's wording. */
+    eyebrow?: string;
+    /** Noun used by the collapse control's accessible name, e.g. "workspace" or "admin". */
+    menuName?: string;
     items?: SideNavItem[];
     groups?: SideNavGroup[];
     collapsible?: boolean;
     collapsed?: boolean;
   }>(),
-  { collapsible: false, collapsed: false },
+  { eyebrow: 'Control panel', menuName: 'admin', collapsible: false, collapsed: false },
 );
 
 const emit = defineEmits<{ 'toggle-collapse': [] }>();
@@ -108,7 +112,7 @@ watch(
   <nav class="side-nav" :class="{ 'is-collapsed': collapsed }" :aria-label="title ?? 'Section navigation'">
     <div class="side-head">
       <div v-if="!collapsed" class="side-head-copy">
-        <span class="side-eyebrow">Control panel</span>
+        <span class="side-eyebrow">{{ eyebrow }}</span>
         <span v-if="title" class="side-title">{{ title }}</span>
       </div>
 
@@ -116,7 +120,7 @@ watch(
         v-if="collapsible"
         class="side-collapse"
         type="button"
-        :aria-label="collapsed ? 'Expand the admin menu' : 'Collapse the admin menu'"
+        :aria-label="collapsed ? `Expand the ${menuName} menu` : `Collapse the ${menuName} menu`"
         :title="collapsed ? 'Expand menu' : 'Collapse menu'"
         :aria-expanded="!collapsed"
         @click="emit('toggle-collapse')"

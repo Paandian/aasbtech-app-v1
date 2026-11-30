@@ -7,10 +7,12 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { listMyTasks } from '../api/casefiles';
 import { useAuthStore } from '../stores/auth';
 
+import AdminNavIcon from './AdminNavIcon.vue';
 import NotificationBell from './NotificationBell.vue';
 import ProductBrand from './ProductBrand.vue';
 import UserAvatar from './UserAvatar.vue';
 
+import type { AdminNavIconName } from '../lib/adminIcons';
 import type { RouteLocationRaw } from 'vue-router';
 
 const auth = useAuthStore();
@@ -33,7 +35,14 @@ const myTasksQuery = useQuery({
 });
 const myTasksCount = computed(() => myTasksQuery.data.value?.meta.total ?? 0);
 
-type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix?: string; badge?: number };
+type NavItem = {
+  label: string;
+  to: RouteLocationRaw;
+  matches?: string[];
+  prefix?: string;
+  badge?: number;
+  icon: AdminNavIconName;
+};
 
 /**
  * Top-level destinations. Admin appears for anyone holding an admin permission; its own sections (users, reference
@@ -41,29 +50,51 @@ type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix
  */
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = [
-    { label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] },
+    { label: 'Welcome', to: { name: 'welcome' }, matches: ['welcome'], icon: 'home' },
+    { label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'], icon: 'file' },
     ...(canReadCasefiles.value
       ? [
           {
             label: 'My Tasks',
             to: { name: 'my-tasks' },
             matches: ['my-tasks'],
+            icon: 'clipboard' as const,
             ...(myTasksCount.value > 0 ? { badge: myTasksCount.value } : {}),
           },
         ]
       : []),
-    { label: 'Search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
+    { label: 'Search', to: { name: 'casefile-search' }, matches: ['casefile-search'], icon: 'search' },
     ...(canReadCasefiles.value
-      ? [{ label: 'Listing', to: { name: 'listing' }, matches: ['listing', 'listing-group'], prefix: '/listing' }]
+      ? [
+          {
+            label: 'Listing',
+            to: { name: 'listing' },
+            matches: ['listing', 'listing-group'],
+            prefix: '/listing',
+            icon: 'map' as const,
+          },
+        ]
       : []),
   ];
 
   if (auth.hasPermission('claim.read.own') || auth.hasPermission('claim.read.all')) {
-    items.push({ label: 'Claims', to: { name: 'claims' }, matches: ['claims', 'claim'], prefix: '/claims' });
+    items.push({
+      label: 'Claims',
+      to: { name: 'claims' },
+      matches: ['claims', 'claim'],
+      prefix: '/claims',
+      icon: 'receipt',
+    });
   }
 
   if (auth.hasPermission('report.view')) {
-    items.push({ label: 'Reports', to: { name: 'reports' }, matches: ['reports'], prefix: '/reports' });
+    items.push({
+      label: 'Reports',
+      to: { name: 'reports' },
+      matches: ['reports'],
+      prefix: '/reports',
+      icon: 'activity',
+    });
   }
 
   if (auth.hasPermission('dashboard.director.view')) {
@@ -72,11 +103,12 @@ const navItems = computed<NavItem[]>(() => {
       to: { name: 'director-dashboard' },
       matches: ['director-dashboard'],
       prefix: '/director',
+      icon: 'overview',
     });
   }
 
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
-    items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
+    items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin', icon: 'settings' });
   }
 
   return items;
@@ -112,8 +144,10 @@ async function signOut(): Promise<void> {
           class="nav-link"
           :class="{ 'is-current': isCurrent(item) }"
           :to="item.to"
+          :title="item.label"
+          :aria-label="item.label"
         >
-          {{ item.label }}
+          <AdminNavIcon class="nav-icon" :name="item.icon" />
           <span v-if="item.badge" class="nav-badge">{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </RouterLink>
       </nav>
@@ -170,18 +204,22 @@ async function signOut(): Promise<void> {
 }
 
 .nav-link {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 9px;
+  position: relative;
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
   border-radius: var(--radius-nav);
   color: var(--color-graphite);
-  font-size: var(--text-nav);
-  font-weight: var(--weight-w450);
   text-decoration: none;
   transition:
     background 160ms var(--ease-out),
     color 160ms var(--ease-out);
+}
+
+.nav-icon {
+  width: 17px;
+  height: 17px;
 }
 
 .nav-link:hover {
@@ -195,20 +233,22 @@ async function signOut(): Promise<void> {
 }
 
 .nav-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
   display: inline-flex;
   min-width: 15px;
   height: 15px;
   align-items: center;
   justify-content: center;
-  margin-left: 4px;
   padding: 0 3px;
+  border: 2px solid var(--color-paper);
   border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--color-paper);
   font-size: 9px;
   font-weight: var(--weight-medium);
   line-height: 1;
-  vertical-align: 1px;
 }
 
 .account {

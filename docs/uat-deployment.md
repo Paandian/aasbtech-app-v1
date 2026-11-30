@@ -1,8 +1,8 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** prepared 2026-11-30; the **first run is manual**, with the owner operating SSH on the shared V3 host. The
-agent does not connect to the server for this run. Waiting for the agreed window and confirmation of the dump, document
-copy and SMTP test sink on the host.
+**Status:** blocked on the Merimen integration patch. The first run is manual, with the owner operating SSH on the
+shared V3 host; the agent does not connect to the server. After Merimen is signed off and CI is green, confirm the agreed
+window, the V4 dump, the document copy and the SMTP test sink, then follow §5-11.
 
 This runbook is the short, release-specific companion to **`docs/deployment.md`** (host setup and every-release steps)
 and **`docs/migration-plan.md`** §6 (UAT safety rules). Follow those documents for the underlying commands; this page

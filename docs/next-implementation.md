@@ -1,8 +1,8 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** items 1-7 complete on 2026-11-30. The current baseline is green: 499 API + 58 web + 4 Playwright tests,
-typecheck, lint and both production builds pass. This document is retained as the agreed brief for the completed
-UI/feature pass; the remaining work is the separate P5-09/Phase 4 stream.
+**Status:** items 1-7 complete on 2026-11-30. The current baseline is green locally: 499 API + 58 web + 4 Playwright
+tests, typecheck, lint and both production builds pass. This document is retained as the agreed brief for the completed
+UI/feature pass. **Next:** the Merimen integration patch in `docs/merimen-v4-plan.md`, then the UAT deployment.
 
 This document is the agreed brief for the next UI/feature pass. It covers the gaps the owner identified after
 P5-07: the Genuine / Suspected Fraud / Fraud case status, the profile page and avatar, the welcome/TAT summary,

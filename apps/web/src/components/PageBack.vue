@@ -10,8 +10,8 @@ const hasHistory = computed(() => {
   return Boolean(state?.back);
 });
 
-/** Hide on the queue landing page unless the user actually arrived from somewhere else. */
-const visible = computed(() => route.name !== 'casefiles' || hasHistory.value);
+/** Hide on the queue/welcome landing pages unless the user actually arrived from somewhere else. */
+const visible = computed(() => (route.name !== 'welcome' && route.name !== 'casefiles') || hasHistory.value);
 
 function goBack(): void {
   const state = window.history.state as { back?: string | null } | null;

@@ -80,7 +80,9 @@ sudo -u aasb chmod 600 .env
 ```
 
 The V4 process user also needs read access to the V3 document volume. Do not copy 149 GB; grant a read-only group
-membership (the runbook for that is in `docs/migration-plan.md`).
+membership (the runbook for that is in `docs/migration-plan.md`). For Merimen, `aasb` needs read/write/rename on the
+CSV `incoming`, `temp`, `processed` and `error` directories; keep `adjmeri:sftp_users` ownership and use group/ACL
+access as described in **`docs/merimen-v4.md`**.
 
 Edit `.env`:
 

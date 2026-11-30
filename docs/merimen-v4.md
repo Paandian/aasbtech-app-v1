@@ -1,11 +1,11 @@
-﻿# Merimen V4 parity plan â€” 2026-11-30
+﻿# Merimen V4 parity plan — 2026-11-30
 
 **Status:** plan only; no live SFTP or V3 host has been touched.
 
 The goal is to make V4 behave like V3 for the existing Merimen feed before UAT, not to implement the full Merimen SRS.
 V3 remains the production source of truth until the owner performs the manual UAT/cutover run.
 
-## 1. V3 behaviour â€” verified
+## 1. V3 behaviour — verified
 
 Your description is correct, with a few details worth recording:
 
@@ -65,11 +65,55 @@ Keep V3's external contract and folder layout, but move the work into the V4 wor
    - rejection keeps the row and reason;
    - add the reviewer permissions decision below.
 4. **Parity choices**:
-   - preserve V3's duplicate-row behaviour for the first UAT pass (the existing per-batch uniqueness is enough);
+   - add the SRS idempotency key (`merimen_case_id + claim_no + claim_action`) so a re-sent file updates/skips rather
+     than creating duplicate staged rows; report the skipped/updated count;
    - keep the raw CSV archive, which V3 did not have;
+   - match an existing casefile by claim number before approval and let the reviewer reject/delete the redundant row;
    - do not implement the full Merimen SRS (image transfer, extra statuses, full retry/DLQ design) before UAT.
 
-## 4. Folder strategy â€” do not disturb V3
+## 4. Duplicate handling and the email overlap
+
+Merimen still emails assignments, and some firms create the casefile from the email before the SFTP file is reviewed.
+The integration must make the duplicate obvious instead of silently creating a second casefile.
+
+- On ingest, match each row to an existing casefile by trimmed `claim_no` first, then by vehicle registration as a
+  warning. If exactly one casefile matches, store the match on the row and show **Casefile already exists** in the
+  review queue.
+- Approval of a matched row **links** the existing casefile and does not create a new one. This is already the current
+  V4 approval behaviour; keep it and make the review screen say so explicitly.
+- Add bulk selection and **Reject selected** / **Delete selected** for redundant pending rows, with a reason and an
+  audit event. “Delete” removes the staged row; “Reject” keeps it with a reason. The reviewer should be able to select
+  all filtered rows, not only the current page.
+- Do not delete the raw batch file when rows are dismissed; the batch/audit record remains until the housekeeping
+  retention window.
+- Add a `DUPLICATE` or equivalent match state so the summary can show “already exists” separately from “new”. Do not
+  auto-approve or auto-delete a matched row; the reviewer decides.
+
+## 5. Housekeeping and retention
+
+Yes, an unbounded integration will become a burden. V3 never cleans `processed/cases`, `error/cases` or `temp`; V4
+must not repeat that.
+
+Add a small **Admin → Integrations → Housekeeping** panel (not a separate top-level module) and a worker job:
+
+- Disk usage for `incoming`, `temp`, `processed`, `error` and the raw archive, with file counts and oldest file age.
+- Retention settings, default conservative and configurable:
+  - processed CSVs: 90 days;
+  - error CSVs: 180 days;
+  - raw archived CSVs: 365 days;
+  - terminal integration rows and their JSON payloads: 365 days; keep batch counts/audit metadata longer if needed.
+- A dry-run and a manual “Run housekeeping” action for super administrators, plus a scheduled job.
+- The job never deletes pending rows, unprocessed incoming files, or audit records. It deletes only expired processed/
+  error files and expired terminal rows/batches under the configured policy, and records a `job_run` with counts.
+- A disk-usage warning when the CSV volume or raw archive crosses a threshold; alert through the existing notification/
+  job monitoring path.
+- Because each CSV can contain 100+ rows, store the raw file once (content-addressed) and avoid keeping a second copy in
+  the row payload beyond the retention window. Batch rows are the searchable history; raw files are the audit copy.
+
+At the current volume this is small, but the retention settings make it predictable if Merimen moves to frequent,
+large files.
+
+## 6. Folder strategy — do not disturb V3
 
 ### UAT (recommended)
 
@@ -101,49 +145,60 @@ same files.
 - V4 can use the same `processed/cases` and `error/cases` folders after V3 is stopped, or its own sibling folders if
   the owner wants a clean V4 history. Do not use a symlink or a bind mount for the UAT phase.
 
-## 5. Permissions plan
+## 7. Permissions plan
 
 V4 runs as the `aasb` user. Merimen uploads as `adjmeri` over SFTP. Neither should be root.
 
+The current V3 `incoming/cases` directory is `drwxrwsr-x adjmeri:sftp_users` (setgid). Keep that ownership/path; do
+not change it just to make V4 work.
+
 Recommended:
 
-- Create a shared group `merimen-ingest` and add `aasb` and `adjmeri`.
-- Keep the chroot root `/var/www/application/csv_inbound` owned by `root:merimen-ingest`, mode `2775` on the writable
-  directories so new files inherit the group.
-- Grant `adjmeri` write only to `incoming/cases`; do not give the SFTP user write access to `processed` or `error`.
-- Grant `aasb` read/write/rename on `incoming`, `processed`, `error` and `temp`.
-- Prefer POSIX ACLs if the SFTP chroot already has restrictive ownership:
-  - `setfacl -m u:aasb:rwx` on all four directories;
-  - `setfacl -m u:adjmeri:rwx` on `incoming/cases` only;
-  - default ACLs on `incoming/cases` so uploaded files are group-readable.
-- Verify with `sudo -u aasb test -r/-w` and a controlled `mv`, not by changing live files.
-- Do not rotate or move the Merimen credentials until the owner has confirmed the cutover window.
+- Add `aasb` to the existing `sftp_users` group, or use a POSIX ACL if group membership is too broad:
+  - `setfacl -m u:aasb:rwx` on `incoming/cases`, `temp`, `processed/cases` and `error/cases`;
+  - default ACLs so uploaded files are readable by `aasb`;
+  - keep `adjmeri` as owner and `sftp_users` as group.
+- Grant `adjmeri` write only to `incoming/cases` and `incoming/images`; do not give the SFTP user write access to
+  `processed` or `error`.
+- Grant `aasb` read/write/rename on `incoming`, `processed`, `error` and `temp` (the V3 scheduler uses `temp`).
+- Verify with `sudo -u aasb test -r/-w` and a controlled `mv` on a copy, not by changing live files.
+- Reviewer permissions (confirmed 2026-12-01): grant `integration.view` and `integration.approve` to `admin`,
+  `super_admin`, `manager` and `clerk`. Do **not** grant them to branch manager or branch clerk. Keep the permission
+  checks, not role-name checks.
+- Do not rotate or move the Merimen credentials until the owner confirms the cutover window. The V3 config hardcodes a
+  password and legacy KEX; V4 should read a secret/env value and try modern KEX first.
 
-## 6. Testing without disturbing V3
+## 8. Testing without disturbing V3
 
-1. **Unit tests** â€” parser fixtures for valid/invalid dates and times, missing Merimen ID, duplicate names, partial
+1. **Unit tests** — parser fixtures for valid/invalid dates and times, missing Merimen ID, duplicate names, partial
    insert failure, error-file naming, unique processed names.
-2. **Local integration** â€” temp folder on the dev machine; run the one-shot ingest, assert batch/row counts and file
+2. **Local integration** — temp folder on the dev machine; run the one-shot ingest, assert batch/row counts and file
    moves. No SFTP.
-3. **UAT shadow** â€” copy sample CSVs into `csv_inbound_v4/incoming/cases`; run the worker; approve one row and verify
+3. **UAT shadow** — copy sample CSVs into `csv_inbound_v4/incoming/cases`; run the worker; approve one row and verify
    the created casefile; force one bad CSV and verify it lands in `error/cases`.
-4. **SFTP smoke** â€” only after the owner provides a UAT host/credential and approves the connection. Do not connect to
+4. **SFTP smoke** — only after the owner provides a UAT host/credential and approves the connection. Do not connect to
    the shared V3 host from this workspace. Prefer a read-only test account or a copy of the incoming folder.
-5. **Cutover rehearsal** â€” owner-driven, manual; stop V3 scheduler, enable V4, one file, rollback if needed.
+5. **Cutover rehearsal** — owner-driven, manual; stop V3 scheduler, enable V4, one file, rollback if needed.
 
-## 7. Implementation phases
+## 9. Implementation phases
 
-1. **Local ingest foundation** â€” config, CSV parser, batch/row creation, file mover, unit tests, one-shot command.
-2. **Worker job** â€” hourly schedule, no-overlap guard, timeout, `job_run`, error handling.
-3. **Review/approval** â€” V3 review fields, server-side casefile creation, permissions, audit.
-4. **UAT shadow run** â€” docs/runbook, sample files, folder/permission setup; owner executes on the host.
-5. **Cutover** â€” V3 scheduler off, V4 path switched, one controlled file, handover.
+1. **Local ingest foundation** — config, CSV parser, idempotency key, batch/row creation, file mover, unit tests,
+   one-shot command.
+2. **Worker job** — hourly schedule, no-overlap guard, timeout, `job_run`, error handling.
+3. **Review/approval** — V3 review fields, duplicate matching, bulk reject/delete, server-side casefile creation,
+   permissions, audit.
+4. **Housekeeping** — retention settings, disk usage, dry-run and scheduled cleanup.
+5. **UAT shadow run** — docs/runbook, sample files, folder/permission setup; owner executes on the host.
+6. **Cutover** — V3 scheduler off, V4 path switched, one controlled file, handover.
 
-## 8. Open decisions
+## 10. Open decisions
 
-1. UAT shadow path and host: is `/var/www/application/csv_inbound_v4` acceptable, and which user runs V4?
-2. Reviewer permissions: V3 allowed admin/manager/branch manager/clerk/branch clerk. V4 currently keeps
-   `integration.view/approve` to admin/super only. For parity, grant the V3 reviewer roles, or keep UAT admin-only?
-3. Duplicate handling: preserve V3's duplicate staged rows for the first pass, or add the SRS idempotency key now?
-4. SFTP security: the V3 config hardcodes a password and old KEX algorithms. V4 should use env/secret storage and
-   modern KEX. If Merimen's server requires the old KEX, record the exception and rotate the credential.
+1. UAT shadow path and host: is `/var/www/application/csv_inbound_v4` acceptable? V4 runs as `aasb`, with `paandian`
+   as the administrative operator.
+2. Retention defaults: confirm 90/180/365 days for processed/error/raw and 365 days for terminal rows, or set different
+   values before the first housekeeping run.
+3. Duplicate policy: confirmed — add the SRS idempotency key. Preserve the reviewer’s ability to reject/delete a row
+   that matches an existing email-created casefile; do not auto-create a duplicate.
+4. SFTP security: use modern KEX first. This is a client-side negotiation change and does **not** require Merimen to
+   change the upload folder or credentials. If Merimen’s server refuses modern KEX, record the exception and coordinate
+   the upgrade/credential rotation with Merimen; do not silently keep the legacy algorithms.

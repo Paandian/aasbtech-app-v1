@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -128,6 +128,13 @@ function announceOnce(): void {
   const userId = auth.user?.id;
   if (userId === undefined) return;
 
+  // Welcome owns the first login overlay when it has TAT attention; wait for its close event.
+  try {
+    if (sessionStorage.getItem(`aasb.tat.pending.${String(userId)}`) === '1') return;
+  } catch {
+    // Storage can be disabled; open normally.
+  }
+
   announcedThisMount = true;
   const key = `aasb.bell.announced.${String(userId)}`;
   try {
@@ -139,6 +146,13 @@ function announceOnce(): void {
   dialogOpen.value = true;
   if (bell.value) bell.value.open = false;
 }
+
+function onTatDialogClosed(): void {
+  announceOnce();
+}
+
+onMounted(() => window.addEventListener('aasb:tat-dialog-closed', onTatDialogClosed));
+onBeforeUnmount(() => window.removeEventListener('aasb:tat-dialog-closed', onTatDialogClosed));
 
 watch([notifications, unread, () => query.isSuccess.value], announceOnce, { immediate: true, flush: 'post' });
 

@@ -102,6 +102,9 @@ export const CasefileStatsSchema = z.object({
   archived: z.number().int().min(0),
   tat_due_today: z.number().int().min(0),
   new_pending: z.number().int().min(0),
+  tat_alert: z.number().int().min(0),
+  tat_overdue: z.number().int().min(0),
+  tat_total: z.number().int().min(0),
 });
 export type CasefileStats = z.infer<typeof CasefileStatsSchema>;
 

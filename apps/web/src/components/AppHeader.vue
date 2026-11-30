@@ -3,7 +3,6 @@ import { ADMIN_AREA_PERMISSIONS } from '@aasb/contracts';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
-import { primaryRole, roleLabel, sortRoles } from '../lib/roles';
 import { useAuthStore } from '../stores/auth';
 
 import NotificationBell from './NotificationBell.vue';
@@ -17,8 +16,6 @@ const route = useRoute();
 const router = useRouter();
 
 const signingOut = ref(false);
-const roles = computed(() => sortRoles(auth.user?.roles ?? []));
-const badgeRole = computed(() => primaryRole(roles.value));
 
 type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix?: string };
 
@@ -64,7 +61,7 @@ async function signOut(): Promise<void> {
 <template>
   <header class="topbar">
     <div class="topbar-inner">
-      <RouterLink class="brand-link" :to="{ name: 'casefiles' }" aria-label="ADJors casefiles">
+      <RouterLink class="brand-link" :to="{ name: 'welcome' }" aria-label="ADJors home">
         <ProductBrand />
       </RouterLink>
 
@@ -88,9 +85,6 @@ async function signOut(): Promise<void> {
           <UserAvatar :size="28" />
         </RouterLink>
         <span class="account-name">{{ auth.user?.username ?? auth.user?.full_name }}</span>
-        <span class="role-pill" :title="roles.map((role) => roleLabel(role)).join(', ')">
-          {{ roleLabel(badgeRole ?? '') }}{{ roles.length > 1 ? ` +${String(roles.length - 1)}` : '' }}
-        </span>
         <button class="btn btn-secondary btn-sm" type="button" :disabled="signingOut" @click="signOut">
           {{ signingOut ? 'Signing out…' : 'Sign out' }}
         </button>
@@ -184,20 +178,6 @@ async function signOut(): Promise<void> {
   outline-offset: 2px;
 }
 
-.role-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: var(--color-chip-gray);
-  color: var(--color-graphite);
-  font-size: 11px;
-  font-weight: var(--weight-medium);
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
 .btn-sm {
   height: 30px;
   padding: 0 var(--space-12);
@@ -234,8 +214,7 @@ async function signOut(): Promise<void> {
     margin-left: auto;
   }
 
-  .account-name,
-  .role-pill {
+  .account-name {
     display: none;
   }
 }

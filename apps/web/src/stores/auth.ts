@@ -31,6 +31,8 @@ function clearBellAnnouncement(userId: number | undefined): void {
   if (userId === undefined) return;
   try {
     sessionStorage.removeItem(`aasb.bell.announced.${String(userId)}`);
+    sessionStorage.removeItem(`aasb.tat.announced.${String(userId)}`);
+    sessionStorage.removeItem(`aasb.tat.pending.${String(userId)}`);
   } catch {
     // Ignore storage failures.
   }

@@ -867,13 +867,29 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
       const rules = await loadTatRules(prisma, auth.tenant_id);
       const now = new Date();
       let tatDueToday = 0;
+      let tatAlert = 0;
+      let tatOverdue = 0;
 
       for (const row of activeRows) {
         // "Due today" means the file has reached or passed its maximum TAT as of today.
-        if (tatFor(row, rules, now).tat_state === 'overdue') tatDueToday += 1;
+        const state = tatFor(row, rules, now).tat_state;
+        if (state === 'overdue') {
+          tatOverdue += 1;
+          tatDueToday += 1;
+        } else if (state === 'alert') {
+          tatAlert += 1;
+        }
       }
 
-      return { active: activeRows.length, archived, tat_due_today: tatDueToday, new_pending: newPending };
+      return {
+        active: activeRows.length,
+        archived,
+        tat_due_today: tatDueToday,
+        new_pending: newPending,
+        tat_alert: tatAlert,
+        tat_overdue: tatOverdue,
+        tat_total: tatAlert + tatOverdue,
+      };
     },
 
     async exportCsv(auth, query) {

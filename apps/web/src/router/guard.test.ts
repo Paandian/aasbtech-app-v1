@@ -66,7 +66,7 @@ describe('route guard', () => {
     await router.isReady();
 
     expect(router.currentRoute.value.name).toBe('login');
-    expect(router.currentRoute.value.query['redirect']).toBe('/');
+    expect(router.currentRoute.value.query['redirect']).toBe('/welcome');
   });
 
   it('sends a signed-in visitor away from /login', async () => {
@@ -78,7 +78,7 @@ describe('route guard', () => {
     await router.push('/login');
     await router.isReady();
 
-    expect(router.currentRoute.value.name).toBe('casefiles');
+    expect(router.currentRoute.value.name).toBe('welcome');
   });
 
   it('lets a signed-in visitor reach /', async () => {
@@ -90,7 +90,7 @@ describe('route guard', () => {
     await router.push('/');
     await router.isReady();
 
-    expect(router.currentRoute.value.name).toBe('casefiles');
+    expect(router.currentRoute.value.name).toBe('welcome');
   });
 
   it('keeps a user without an admin permission out of /admin', async () => {

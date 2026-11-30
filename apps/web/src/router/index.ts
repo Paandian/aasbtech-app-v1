@@ -46,7 +46,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', name: 'casefiles', component: CasefileListView, meta: { requiresAuth: true } },
+      { path: '/', redirect: { name: 'welcome' }, meta: { requiresAuth: true } },
+      {
+        path: '/welcome',
+        name: 'welcome',
+        component: () => import('../views/WelcomeView.vue'),
+        meta: { requiresAuth: true },
+      },
+      { path: '/casefiles', name: 'casefiles', component: CasefileListView, meta: { requiresAuth: true } },
       {
         path: '/casefiles/search',
         name: 'casefile-search',
@@ -350,7 +357,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     }
 
     if (to.meta.guestOnly === true && auth.isAuthenticated) {
-      return { name: 'casefiles' };
+      return { name: 'welcome' };
     }
 
     /**

@@ -48,6 +48,7 @@ test('a super admin creates a user and a bulletin and the audit feed records it'
 
 test('a super admin registers a new casefile from the queue', async ({ page }) => {
   await signIn(page, E2E_USERS.super);
+  await page.goto('/casefiles');
 
   await page.getByRole('button', { name: 'New casefile' }).click();
   const dialog = page.getByRole('dialog', { name: 'Register casefile' });

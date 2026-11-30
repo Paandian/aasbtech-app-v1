@@ -4,6 +4,8 @@ import type {
   CasefileCreate,
   CasefileCreateResult,
   CasefileDetail,
+  CasefileBulkAccept,
+  CasefileBulkAcceptResult,
   CasefileFraudStatusResult,
   CasefileFraudStatusUpdate,
   CasefileNric,
@@ -83,6 +85,18 @@ function filterParams(filters: CasefileFilters, paging: boolean): URLSearchParam
 export function listCasefiles(filters: CasefileFilters): Promise<CasefilePage> {
   const query = filterParams(filters, true).toString();
   return apiFetch<CasefilePage>(`/casefiles${query ? `?${query}` : ''}`);
+}
+
+/** The caller's active assignments; the API adds the user filter from the token. */
+export function listMyTasks(filters: CasefileFilters): Promise<CasefilePage> {
+  const query = filterParams(filters, true).toString();
+  return apiFetch<CasefilePage>(`/casefiles/my-tasks${query ? `?${query}` : ''}`);
+}
+
+/** Per-row bulk acceptance; the server resolves the action from each active assignment role. */
+export async function bulkAcceptCasefiles(input: CasefileBulkAccept): Promise<CasefileBulkAcceptResult> {
+  return (await apiFetch<{ data: CasefileBulkAcceptResult }>('/casefiles/bulk-accept', { method: 'POST', body: input }))
+    .data;
 }
 
 /** The four Home queue signals in one call. */

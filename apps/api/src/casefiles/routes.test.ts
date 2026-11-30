@@ -11,6 +11,7 @@ import { casefileRouter } from './routes.js';
 import type { AuthContext } from '../auth/context.js';
 import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
+import type { CasefileBulkService } from './bulk.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
 import type { CasefileFraudService } from './fraud.js';
@@ -74,6 +75,7 @@ function store(overrides: Partial<CasefileStore> = {}): CasefileStore {
       tat_total: 0,
     }),
     tatAttention: async () => ({ alert: [], overdue: [] }),
+    myTasks: async () => ({ data: [summary], meta: { page: 1, page_size: 25, total: 1 } }),
     exportCsv: async () => 'Reference\r\nAA/TPBI/BI/12345/26/KL',
     get: async (_auth, id) => (id === 12345n ? ({ id: 12345 } as never) : null),
     ...overrides,
@@ -161,6 +163,9 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       row_version: 2,
     }),
   };
+  const bulk: CasefileBulkService = {
+    accept: async (_auth, input) => ({ results: input.ids.map((id) => ({ id, ok: true })) }),
+  };
 
   app.use(
     '/casefiles',
@@ -175,6 +180,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       nric,
       acknowledgement,
       fraud,
+      bulk,
     ),
   );
   app.use(errorHandler);
@@ -253,6 +259,24 @@ describe('GET /casefiles/tat-attention', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.alert).toHaveLength(1);
     expect(response.body.data.overdue).toHaveLength(1);
+  });
+});
+
+describe('GET /casefiles/my-tasks', () => {
+  it('returns the caller personal queue', async () => {
+    const response = await request(appWith(store())).get('/casefiles/my-tasks');
+    expect(response.status).toBe(200);
+    expect(response.body.meta.total).toBe(1);
+  });
+});
+
+describe('POST /casefiles/bulk-accept', () => {
+  it('returns a result per selected file', async () => {
+    const response = await request(appWith(store()))
+      .post('/casefiles/bulk-accept')
+      .send({ ids: [12345] });
+    expect(response.status).toBe(200);
+    expect(response.body.data.results).toEqual([{ id: 12345, ok: true }]);
   });
 });
 

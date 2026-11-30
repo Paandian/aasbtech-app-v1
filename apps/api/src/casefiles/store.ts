@@ -609,6 +609,10 @@ export type CasefileStore = {
   searchExportXlsx(auth: AuthContext, query: CasefileListQuery): Promise<Buffer>;
   stats(auth: AuthContext): Promise<CasefileStats>;
   tatAttention(auth: AuthContext): Promise<CasefileTatAttention>;
+  myTasks(
+    auth: AuthContext,
+    query: CasefileListQuery,
+  ): Promise<{ data: CasefileSummary[]; meta: { page: number; page_size: number; total: number } }>;
   exportCsv(auth: AuthContext, query: CasefileListQuery): Promise<string>;
   get(auth: AuthContext, id: bigint): Promise<CasefileDetail | null>;
 };
@@ -927,6 +931,14 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
         alert: alert.map((entry) => toSummary(entry.row, names, entry.tat)),
         overdue: overdue.map((entry) => toSummary(entry.row, names, entry.tat)),
       };
+    },
+
+    async myTasks(auth, query) {
+      assertCanReadCasefiles(auth);
+      const where = buildCasefileWhere(auth, { ...query, archived: false });
+      where.phase = { in: ACTIVE_PHASES };
+      where.assignments = { some: { user_id: auth.user_id, ended_at: null } };
+      return listWithWhere(prisma, auth, query, where);
     },
 
     async exportCsv(auth, query) {

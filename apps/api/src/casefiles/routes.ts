@@ -1,5 +1,6 @@
 import {
   CasefileActivityQuerySchema,
+  CasefileBulkAcceptSchema,
   CasefileCommentCreateSchema,
   CasefileCreateSchema,
   CasefileFraudStatusUpdateSchema,
@@ -16,6 +17,7 @@ import { AppError } from '../http/errors.js';
 
 import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
+import type { CasefileBulkService } from './bulk.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
 import type { CasefileFraudService } from './fraud.js';
@@ -48,6 +50,7 @@ export function casefileRouter(
   nric: CasefileNricService,
   acknowledgement: AcknowledgementService,
   fraud: CasefileFraudService,
+  bulk: CasefileBulkService,
 ): Router {
   const router = Router();
 
@@ -129,6 +132,23 @@ export function casefileRouter(
     if (!auth) throw AppError.unauthenticated();
 
     res.json({ data: await store.tatAttention(auth) });
+  });
+
+  /** The caller's active assignments, token-derived; no user id is accepted. */
+  router.get('/my-tasks', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const query = CasefileListQuerySchema.parse(req.query);
+    res.json(await store.myTasks(auth, query));
+  });
+
+  router.post('/bulk-accept', async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const input = CasefileBulkAcceptSchema.parse(req.body);
+    res.json({ data: await bulk.accept(auth, input, req.requestId) });
   });
 
   router.get('/:id/transitions', async (req, res) => {

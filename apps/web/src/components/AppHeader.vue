@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ADMIN_AREA_PERMISSIONS } from '@aasb/contracts';
+import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
+import { listMyTasks } from '../api/casefiles';
 import { useAuthStore } from '../stores/auth';
 
 import NotificationBell from './NotificationBell.vue';
@@ -17,7 +19,21 @@ const router = useRouter();
 
 const signingOut = ref(false);
 
-type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix?: string };
+const canReadCasefiles = computed(
+  () =>
+    auth.hasPermission('casefile.read.all') ||
+    auth.hasPermission('casefile.read.branch') ||
+    auth.hasPermission('casefile.read.assigned'),
+);
+
+const myTasksQuery = useQuery({
+  queryKey: ['casefiles', 'my-tasks', 'count'],
+  queryFn: () => listMyTasks({ page: 1, page_size: 1 }),
+  enabled: canReadCasefiles,
+});
+const myTasksCount = computed(() => myTasksQuery.data.value?.meta.total ?? 0);
+
+type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix?: string; badge?: number };
 
 /**
  * Top-level destinations. Admin appears for anyone holding an admin permission; its own sections (users, reference
@@ -26,6 +42,16 @@ type NavItem = { label: string; to: RouteLocationRaw; matches?: string[]; prefix
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = [
     { label: 'Casefiles', to: { name: 'casefiles' }, matches: ['casefiles', 'casefile'] },
+    ...(canReadCasefiles.value
+      ? [
+          {
+            label: 'My Tasks',
+            to: { name: 'my-tasks' },
+            matches: ['my-tasks'],
+            ...(myTasksCount.value > 0 ? { badge: myTasksCount.value } : {}),
+          },
+        ]
+      : []),
     { label: 'Search', to: { name: 'casefile-search' }, matches: ['casefile-search'] },
   ];
 
@@ -76,6 +102,7 @@ async function signOut(): Promise<void> {
           :to="item.to"
         >
           {{ item.label }}
+          <span v-if="item.badge" class="nav-badge">{{ item.badge > 99 ? '99+' : item.badge }}</span>
         </RouterLink>
       </nav>
 
@@ -153,6 +180,23 @@ async function signOut(): Promise<void> {
 .nav-link.is-current {
   background: var(--color-info-wash);
   color: var(--color-primary);
+}
+
+.nav-badge {
+  display: inline-flex;
+  min-width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-paper);
+  font-size: 9px;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  vertical-align: 1px;
 }
 
 .account {

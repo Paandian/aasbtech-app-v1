@@ -115,6 +115,24 @@ export const CasefileTatAttentionSchema = z.object({
 });
 export type CasefileTatAttention = z.infer<typeof CasefileTatAttentionSchema>;
 
+/** Personal queue bulk acceptance. The server resolves the action from the caller's active assignment role. */
+export const CasefileBulkAcceptSchema = z.strictObject({
+  ids: z.array(IdSchema).min(1).max(100),
+  expected_versions: z.record(z.string(), z.number().int().positive()).optional(),
+});
+export type CasefileBulkAccept = z.infer<typeof CasefileBulkAcceptSchema>;
+
+export const CasefileBulkAcceptResultSchema = z.object({
+  results: z.array(
+    z.object({
+      id: IdSchema,
+      ok: z.boolean(),
+      error: z.string().optional(),
+    }),
+  ),
+});
+export type CasefileBulkAcceptResult = z.infer<typeof CasefileBulkAcceptResultSchema>;
+
 export const NamedRefSchema = z.object({ id: IdSchema, name: z.string() });
 export type NamedRef = z.infer<typeof NamedRefSchema>;
 

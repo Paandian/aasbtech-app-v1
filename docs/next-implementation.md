@@ -1,6 +1,6 @@
 # Next implementation backlog — 2026-11-30
 
-**Status:** item 1 complete; items 2-7 remain. The current baseline is green: 478 API + 58 web + 4 Playwright tests,
+**Status:** items 1-2 complete; items 3-7 remain. The current baseline is green: 489 API + 58 web + 4 Playwright tests,
 typecheck, lint and both production builds pass.
 
 This document is the agreed brief for the next UI/feature pass. It covers the gaps the owner identified after
@@ -13,7 +13,7 @@ remain as described in `docs/progress.md`.
 ## Suggested order
 
 1. ~~Casefile fraud status~~ (done 2026-11-30)
-2. Profile page and avatar
+2. ~~Profile page and avatar~~ (done 2026-11-30)
 3. Welcome page with TAT alert/max summary
 4. My Tasks
 5. Listing by department/branch

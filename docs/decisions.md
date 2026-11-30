@@ -648,3 +648,13 @@ half-faithful template. The source is
 
 **Cost to reverse.** Add the reminder job, select the full case fields and add a per-case sent identity; the digest can
 remain as an additional summary.
+
+---
+
+## 34. Fraud status is an explicit tri-state; every existing file is Genuine
+
+**Decision.** `casefile.fraud_status` is `GENUINE`, `SUSPECTED_FRAUD` or `FRAUD`, defaulting to `GENUINE`. `is_flagged` is derived as `status !== 'GENUINE'`; `flag_reason` keeps the latest remark for the detail card. Every existing row, including the two migrated `flag_reason = 'FRAUD'` rows (casefiles 220194 and 220250), is backfilled to Genuine. The audited `PATCH /casefiles/:id/fraud-status` requires a remark and `expected_version`, writes one `CASEFILE_FRAUD_STATUS_CHANGED` event and is available to admin, super admin, manager, branch manager, clerk and branch clerk through `casefile.fraud.flag`.
+
+**Why.** The owner confirmed on 2026-11-30 that the V3 flag was never used. Keeping a mix of migrated text and a new tri-state would make the list badge and detail disagree. Clerks are included because they run the file at HQ and in the branches; the permission, not the role name, is the boundary.
+
+**Cost to reverse.** Drop the column and permission; the event history remains the audit record.

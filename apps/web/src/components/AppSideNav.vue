@@ -102,6 +102,7 @@ function closeMobile(): void {
       title="Workspace"
       eyebrow="AASB"
       menu-name="workspace"
+      rail-labels
       :items="items"
       collapsible
       :collapsed="collapsed"

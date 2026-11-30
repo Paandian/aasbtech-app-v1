@@ -2,7 +2,7 @@
 import { FRAUD_STATUS_LABELS, PHASES } from '@aasb/contracts';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { useRoute } from 'vue-router';
 
 import type {
   AvailableTransition,
@@ -29,6 +29,7 @@ import { listAssignees, listBranches, listDocumentTypes } from '../api/reference
 import { applyTransition, availableTransitions } from '../api/transitions';
 import ActivityFeed from '../components/ActivityFeed.vue';
 import AppDialog from '../components/AppDialog.vue';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileEditDialog from '../components/CasefileEditDialog.vue';
 import NricReveal from '../components/NricReveal.vue';
@@ -891,12 +892,12 @@ async function submitAction(): Promise<void> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
-      <template v-if="breadcrumbLabel"
-        ><span class="sep">/</span><span class="mono">{{ breadcrumbLabel }}</span></template
-      >
-    </nav>
+    <AppBreadcrumb
+      :items="[
+        { label: 'Casefiles', to: { name: 'casefiles' } },
+        ...(breadcrumbLabel ? [{ label: breadcrumbLabel }] : []),
+      ]"
+    />
 
     <div v-if="isPending" class="state">Loading casefile…</div>
 
@@ -1959,27 +1960,6 @@ async function submitAction(): Promise<void> {
 /* The sticky header must not cover the documents card after "Open documents". */
 #documents {
   scroll-margin-top: 84px;
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.breadcrumb a {
-  color: var(--color-graphite);
-  text-decoration: none;
-}
-
-.breadcrumb a:hover {
-  color: var(--color-ink);
-}
-
-.sep {
-  color: var(--color-fog-gray);
 }
 
 .state {

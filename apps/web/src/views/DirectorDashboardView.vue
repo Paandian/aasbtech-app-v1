@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 
 import { getDirectorDashboard } from '../api/dashboard';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import { formatAmount, formatMoney, formatQuantity, formatTimestamp } from '../lib/format';
 
@@ -35,7 +36,7 @@ function monthLabel(month: string): string {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb"><span>Director dashboard</span></nav>
+    <AppBreadcrumb :items="[{ label: 'Director dashboard' }]" />
 
     <header class="page-head">
       <div>
@@ -236,12 +237,6 @@ function monthLabel(month: string): string {
 </template>
 
 <style scoped>
-.breadcrumb {
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
 .page-head {
   display: flex;
   align-items: flex-end;

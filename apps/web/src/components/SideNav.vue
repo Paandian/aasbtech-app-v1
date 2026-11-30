@@ -41,12 +41,14 @@ const props = withDefaults(
     eyebrow?: string;
     /** Noun used by the collapse control's accessible name, e.g. "workspace" or "admin". */
     menuName?: string;
+    /** Show the hover/focus label beside rail icons. Enable only where the rail's container can overflow visibly. */
+    railLabels?: boolean;
     items?: SideNavItem[];
     groups?: SideNavGroup[];
     collapsible?: boolean;
     collapsed?: boolean;
   }>(),
-  { eyebrow: 'Control panel', menuName: 'admin', collapsible: false, collapsed: false },
+  { eyebrow: 'Control panel', menuName: 'admin', railLabels: false, collapsible: false, collapsed: false },
 );
 
 const emit = defineEmits<{ 'toggle-collapse': [] }>();
@@ -109,7 +111,11 @@ watch(
 </script>
 
 <template>
-  <nav class="side-nav" :class="{ 'is-collapsed': collapsed }" :aria-label="title ?? 'Section navigation'">
+  <nav
+    class="side-nav"
+    :class="{ 'is-collapsed': collapsed, 'has-rail-labels': railLabels }"
+    :aria-label="title ?? 'Section navigation'"
+  >
     <div class="side-head">
       <div v-if="!collapsed" class="side-head-copy">
         <span class="side-eyebrow">{{ eyebrow }}</span>
@@ -493,8 +499,8 @@ watch(
 }
 
 /* The collapsed rail relies on a hover/focus label so an icon is never the only explanation. */
-.side-rail-link::after,
-.side-rail-group::after {
+.has-rail-labels .side-rail-link::after,
+.has-rail-labels .side-rail-group::after {
   position: absolute;
   z-index: 60;
   top: 50%;
@@ -516,10 +522,10 @@ watch(
   white-space: nowrap;
 }
 
-.side-rail-link:hover::after,
-.side-rail-link:focus-visible::after,
-.side-rail-group:hover::after,
-.side-rail-group:focus-visible::after {
+.has-rail-labels .side-rail-link:hover::after,
+.has-rail-labels .side-rail-link:focus-visible::after,
+.has-rail-labels .side-rail-group:hover::after,
+.has-rail-labels .side-rail-group:focus-visible::after {
   opacity: 1;
   visibility: visible;
 }

@@ -13,6 +13,7 @@ import {
 } from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { getMasterReference, listAdjusters } from '../api/reference';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import CasefileSearchDialog from '../components/CasefileSearchDialog.vue';
 import NewCasefileDialog from '../components/NewCasefileDialog.vue';
@@ -415,10 +416,9 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
-      <span class="sep">/</span><span>{{ advanced ? 'Search' : 'Working queue' }}</span>
-    </nav>
+    <AppBreadcrumb
+      :items="[{ label: 'Casefiles', to: { name: 'casefiles' } }, { label: advanced ? 'Search' : 'Working queue' }]"
+    />
 
     <header class="list-head">
       <div>
@@ -1038,27 +1038,6 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.breadcrumb .sep {
-  color: var(--color-fog-gray);
-}
-
-.breadcrumb a {
-  color: var(--color-graphite);
-  text-decoration: none;
-}
-
-.breadcrumb a:hover {
-  color: var(--color-ink);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

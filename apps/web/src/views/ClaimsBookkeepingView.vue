@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router';
 
 import { downloadBookkeepingExport, listBookkeeping, listClaimAdjusters, type BookkeepingFilters } from '../api/claims';
 import { listBranches } from '../api/reference';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimMonthLabel } from '../lib/claims';
@@ -117,10 +118,7 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'claims' }">Monthly claims</RouterLink>
-      <span class="sep">/</span><span>Bookkeeping</span>
-    </nav>
+    <AppBreadcrumb :items="[{ label: 'Monthly claims', to: { name: 'claims' } }, { label: 'Bookkeeping' }]" />
 
     <header class="list-head">
       <div>
@@ -296,24 +294,6 @@ async function exportRegister(format: 'csv' | 'pdf'): Promise<void> {
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--color-ash-gray);
-  font-size: var(--text-nav);
-}
-
-.breadcrumb a {
-  color: var(--color-graphite);
-  text-decoration: none;
-}
-
-.sep {
-  color: var(--color-fog-gray);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

@@ -21,6 +21,7 @@ import {
   uploadClaimAttachment,
 } from '../api/claims';
 import AppDialog from '../components/AppDialog.vue';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import ClaimSectionAEditor from '../components/ClaimSectionAEditor.vue';
 import ClaimSectionBEditor from '../components/ClaimSectionBEditor.vue';
@@ -651,11 +652,12 @@ async function submitCancelReceipt(): Promise<void> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'claims' }">Monthly claims</RouterLink>
-      <span class="sep">/</span
-      ><span>{{ group ? `${claimMonthLabel(group.month)} · ${group.adjuster_name}` : id }}</span>
-    </nav>
+    <AppBreadcrumb
+      :items="[
+        { label: 'Monthly claims', to: { name: 'claims' } },
+        { label: group ? `${claimMonthLabel(group.month)} · ${group.adjuster_name}` : String(id) },
+      ]"
+    />
 
     <div v-if="isPending" class="state">Loading the claim group…</div>
     <div v-else-if="isError" class="state state-error" role="alert">
@@ -1272,24 +1274,6 @@ async function submitCancelReceipt(): Promise<void> {
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--color-ash-gray);
-  font-size: var(--text-nav);
-}
-
-.breadcrumb a {
-  color: var(--color-graphite);
-  text-decoration: none;
-}
-
-.sep {
-  color: var(--color-fog-gray);
-}
-
 .claim-head {
   display: flex;
   align-items: flex-end;

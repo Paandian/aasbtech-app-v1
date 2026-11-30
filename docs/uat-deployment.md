@@ -31,11 +31,11 @@ UAT runs on the same host as V3. Keep the two systems separate:
 
 | Item              | Value                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Code commit       | `dfc3666` (includes the stage table and nav-collapse persistence; the UAT calendar switch is in `c427da1`)       |
+| Code commit       | latest green `main`; the runtime changes in this batch are the shell/breadcrumb fixes                            |
 | Gates             | 499 API + 58 web + 4 Playwright; typecheck, lint, Prettier, both builds                                          |
 | Latest migrations | `20261130120000_casefile_fraud_status`, `20261130130000_user_tat_alerts_toggle` (plus pending claims migrations) |
 | Seed after deploy | **41 permissions / 177 role_permissions**                                                                        |
-| Artifact          | the green CI `build` artifact from the same commit                                                               |
+| Artifact          | the green CI `build` artifact from the same `origin/main` commit                                                 |
 | Public URL        | `https://v4.aasbtech.com` (apex stays on V3)                                                                     |
 
 Take the artifact from the green `CI` run for the release commit. Do not mix an artifact with a different `REF`.
@@ -143,7 +143,7 @@ If certbot cannot find a matching server block yet, use a temporary HTTP-01 webr
 ```bash
 cd /var/www/aasbtech-app-v1
 sudo -u aasb git fetch --prune origin
-sudo -u aasb git checkout --force dfc3666
+sudo -u aasb git checkout --force origin/main
 ```
 
 If the directory does not exist yet, clone the repository there first and copy `.env` from
@@ -152,7 +152,7 @@ If the directory does not exist yet, clone the repository there first and copy `
 ### 6.4 Put the CI artifact in place
 
 ```bash
-# laptop, with the artefact from the green CI run for dfc3666
+# laptop, with the artefact from the green CI run for the same origin/main commit
 gh run download <run-id> -n build -D build-artifact
 scp -r build-artifact aasb@<host>:/tmp/aasb-build
 ```
@@ -230,7 +230,7 @@ curl -fsS https://v4.aasbtech.com/readyz
 Use the automated release path for subsequent releases:
 
 ```bash
-ARTIFACT_DIR=/tmp/aasb-build REF=dfc3666 bash scripts/deploy/release.sh
+ARTIFACT_DIR=/tmp/aasb-build REF=origin/main bash scripts/deploy/release.sh
 ```
 
 The script keeps the same safety order, backs up `dist`, runs `db:deploy` / `db:seed` / `db:check`, reloads PM2 and

@@ -5,11 +5,13 @@ import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { getCasefileListing, getCasefileStats } from '../api/casefiles';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import { formatQuantity, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
 
 import type { CasefileListingDimension, CasefileListingGroup } from '@aasb/contracts';
+import type { RouteLocationRaw } from 'vue-router';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -50,6 +52,16 @@ const groups = computed(() => listingQuery.data.value?.groups ?? []);
 const selectedGroup = computed<CasefileListingGroup | null>(
   () => groups.value.find((group) => group.id === groupId.value) ?? null,
 );
+const breadcrumbs = computed(() => {
+  const items: Array<{ label: string; to?: RouteLocationRaw }> = selectedGroup.value
+    ? [{ label: 'Listing', to: { name: 'listing' } }]
+    : [{ label: 'Listing' }];
+  if (selectedGroup.value) {
+    items.push({ label: dimension.value === 'branch' ? 'Branch' : 'Department' });
+    items.push({ label: selectedGroup.value.name });
+  }
+  return items;
+});
 const scopeTotals = computed(() => {
   const stats = statsQuery.data.value;
   if (stats) {
@@ -111,13 +123,7 @@ function queueQuery(): Record<string, string | number> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'listing' }">Listing</RouterLink>
-      <template v-if="selectedGroup">
-        <span class="sep">/</span><span>{{ dimension === 'branch' ? 'Branch' : 'Department' }}</span>
-        <span class="sep">/</span><span>{{ selectedGroup.code }}</span>
-      </template>
-    </nav>
+    <AppBreadcrumb :items="breadcrumbs" />
 
     <header class="list-head">
       <div>
@@ -252,24 +258,6 @@ function queueQuery(): Record<string, string | number> {
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.breadcrumb a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-
-.sep {
-  color: var(--color-fog-gray);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

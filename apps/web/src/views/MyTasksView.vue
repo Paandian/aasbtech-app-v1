@@ -6,6 +6,7 @@ import { RouterLink } from 'vue-router';
 
 import { bulkAcceptCasefiles, listMyTasks, type CasefileFilters } from '../api/casefiles';
 import { getMasterReference } from '../api/reference';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import StagePill from '../components/StagePill.vue';
 import { formatBusinessDate, formatQuantity, stageLabel } from '../lib/format';
@@ -163,7 +164,7 @@ function goToPage(target: number): void {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb"><span>My Tasks</span></nav>
+    <AppBreadcrumb :items="[{ label: 'My Tasks' }]" />
 
     <header class="list-head">
       <div>
@@ -352,12 +353,6 @@ function goToPage(target: number): void {
 </template>
 
 <style scoped>
-.breadcrumb {
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

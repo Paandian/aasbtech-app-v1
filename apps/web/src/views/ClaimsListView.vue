@@ -7,6 +7,7 @@ import { ApiError } from '../api/client';
 import { createClaim, listClaimAdjusters, listClaims, type ClaimFilters } from '../api/claims';
 import { listBranches } from '../api/reference';
 import AppDialog from '../components/AppDialog.vue';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import ClaimStatusPill from '../components/ClaimStatusPill.vue';
 import { claimMonthLabel, currentClaimMonth } from '../lib/claims';
@@ -178,10 +179,7 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
-      <span class="sep">/</span><span>Monthly claims</span>
-    </nav>
+    <AppBreadcrumb :items="[{ label: 'Casefiles', to: { name: 'casefiles' } }, { label: 'Monthly claims' }]" />
 
     <header class="list-head">
       <div>
@@ -445,24 +443,6 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: ClaimGroupStatus; label: string }> 
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  color: var(--color-ash-gray);
-  font-size: var(--text-nav);
-}
-
-.breadcrumb a {
-  color: var(--color-graphite);
-  text-decoration: none;
-}
-
-.sep {
-  color: var(--color-fog-gray);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

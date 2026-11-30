@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { downloadReport, listReportPeople, listReports, runReport } from '../api/reports';
 import { getMasterReference } from '../api/reference';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import { currentClaimMonth } from '../lib/claims';
 import { formatTimestamp } from '../lib/format';
@@ -223,10 +224,7 @@ async function exportWorkbook(): Promise<void> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'casefiles' }">Casefiles</RouterLink>
-      <span class="sep">/</span><span>Compliance reports</span>
-    </nav>
+    <AppBreadcrumb :items="[{ label: 'Casefiles', to: { name: 'casefiles' } }, { label: 'Compliance reports' }]" />
 
     <header class="report-head">
       <div>
@@ -452,24 +450,6 @@ async function exportWorkbook(): Promise<void> {
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.breadcrumb a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-
-.sep {
-  opacity: 0.55;
-}
-
 .report-head {
   margin-bottom: var(--space-24);
 }

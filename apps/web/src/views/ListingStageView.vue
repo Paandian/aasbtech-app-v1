@@ -5,11 +5,13 @@ import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
 import { getCasefileListing, listCasefiles } from '../api/casefiles';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import { formatBusinessDate, formatQuantity, stageLabel } from '../lib/format';
 
 import type { CasefileFilters } from '../api/casefiles';
 import type { CasefileListingDimension, LegacyStageCode } from '@aasb/contracts';
+import type { RouteLocationRaw } from 'vue-router';
 
 const PAGE_SIZE = 50;
 
@@ -60,6 +62,23 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)
 const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * PAGE_SIZE + 1));
 const showingTo = computed(() => Math.min(page.value * PAGE_SIZE, total.value));
 const groupStageCount = computed(() => (stage.value ? (group.value?.stages[stage.value] ?? 0) : 0));
+const breadcrumbs = computed(() => {
+  const items: Array<{ label: string; to?: RouteLocationRaw }> = [{ label: 'Listing', to: { name: 'listing' } }];
+  if (dimension.value && groupId.value !== null) {
+    items.push({
+      label: dimension.value === 'branch' ? 'Branch' : 'Department',
+      to: { name: 'listing-group', params: { dimension: dimension.value, id: String(groupId.value) } },
+    });
+  }
+  if (group.value) {
+    items.push({
+      label: group.value.name,
+      to: { name: 'listing-group', params: { dimension: dimension.value, id: String(group.value.id) } },
+    });
+  }
+  if (stage.value) items.push({ label: stageLabel(stage.value) });
+  return items;
+});
 
 watch(
   () => [dimension.value, groupId.value, stage.value],
@@ -75,26 +94,7 @@ function goToPage(value: number): void {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <RouterLink :to="{ name: 'listing' }">Listing</RouterLink>
-      <span class="sep">/</span>
-      <RouterLink
-        v-if="dimension && groupId"
-        :to="{ name: 'listing-group', params: { dimension, id: String(groupId) } }"
-      >
-        {{ dimension === 'branch' ? 'Branch' : 'Department' }}
-      </RouterLink>
-      <template v-if="group">
-        <span class="sep">/</span>
-        <RouterLink :to="{ name: 'listing-group', params: { dimension, id: String(group.id) } }">
-          {{ group.name }}
-        </RouterLink>
-      </template>
-      <template v-if="stage">
-        <span class="sep">/</span>
-        <span>{{ stageLabel(stage) }}</span>
-      </template>
-    </nav>
+    <AppBreadcrumb :items="breadcrumbs" />
 
     <header class="list-head">
       <div>
@@ -222,25 +222,6 @@ function goToPage(value: number): void {
 </template>
 
 <style scoped>
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
-.breadcrumb a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-
-.sep {
-  color: var(--color-fog-gray);
-}
-
 .list-head {
   display: flex;
   align-items: flex-end;

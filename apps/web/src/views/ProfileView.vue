@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue';
 
 import { changePassword, startMfaEnrolment, verifyMfaEnrolment } from '../api/auth';
 import { deleteAccountPhoto, getAccountProfile, updateAccountProfile, uploadAccountPhoto } from '../api/account';
+import AppBreadcrumb from '../components/AppBreadcrumb.vue';
 import AppShell from '../components/AppShell.vue';
 import AppDialog from '../components/AppDialog.vue';
 import UserAvatar from '../components/UserAvatar.vue';
@@ -238,7 +239,7 @@ async function confirmMfa(): Promise<void> {
 
 <template>
   <AppShell>
-    <nav class="breadcrumb" aria-label="Breadcrumb"><span>Profile</span></nav>
+    <AppBreadcrumb :items="[{ label: 'Profile' }]" />
 
     <header class="page-head">
       <div>
@@ -494,12 +495,6 @@ async function confirmMfa(): Promise<void> {
 </template>
 
 <style scoped>
-.breadcrumb {
-  margin-bottom: var(--space-12);
-  color: var(--color-ash-gray);
-  font-size: var(--text-date);
-}
-
 .page-head {
   margin-bottom: var(--space-24);
 }

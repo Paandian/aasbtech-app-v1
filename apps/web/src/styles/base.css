@@ -12,6 +12,8 @@ body,
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Reserve the vertical scrollbar so a short page (for example an empty My Tasks) does not shift the shell sideways. */
+  scrollbar-gutter: stable;
 }
 
 body {

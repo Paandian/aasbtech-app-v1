@@ -110,7 +110,25 @@ const groups = computed<SideNavGroup[]>(() =>
  * Collapsing is a choice the user makes; clicking a group in the icon rail unfolds it. A deep link opens only the group
  * that owns the current page.
  */
-const railCollapsed = ref(false);
+const ADMIN_NAV_COLLAPSED_KEY = 'aasb.admin.nav.collapsed';
+
+function initialRailCollapsed(): boolean {
+  try {
+    return localStorage.getItem(ADMIN_NAV_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+const railCollapsed = ref(initialRailCollapsed());
+
+watch(railCollapsed, (value) => {
+  try {
+    localStorage.setItem(ADMIN_NAV_COLLAPSED_KEY, String(value));
+  } catch {
+    // Ignore storage failures; the rail still works for this visit.
+  }
+});
 
 /**
  * Twenty-four links are too much to sit above the page on a phone. Below 900px the same nav is a disclosure that starts

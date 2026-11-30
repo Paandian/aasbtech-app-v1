@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
-import { getCasefileListing } from '../api/casefiles';
+import { getCasefileListing, getCasefileStats } from '../api/casefiles';
 import AppShell from '../components/AppShell.vue';
 import { formatQuantity, stageLabel } from '../lib/format';
 import { useAuthStore } from '../stores/auth';
@@ -44,11 +44,26 @@ const listingQuery = useQuery({
   queryKey: computed(() => ['casefiles', 'listing', dimension.value]),
   queryFn: () => getCasefileListing(dimension.value),
 });
+const statsQuery = useQuery({ queryKey: ['casefiles', 'stats'], queryFn: getCasefileStats });
 
 const groups = computed(() => listingQuery.data.value?.groups ?? []);
 const selectedGroup = computed<CasefileListingGroup | null>(
   () => groups.value.find((group) => group.id === groupId.value) ?? null,
 );
+const scopeTotals = computed(() => {
+  const stats = statsQuery.data.value;
+  if (stats) {
+    return { files: stats.active + stats.archived, active: stats.active, archived: stats.archived };
+  }
+  return groups.value.reduce(
+    (total, group) => ({
+      files: total.files + group.total,
+      active: total.active + group.active,
+      archived: total.archived + group.archived,
+    }),
+    { files: 0, active: 0, archived: 0 },
+  );
+});
 const stageRows = computed(() => {
   const stages = selectedGroup.value?.stages ?? {};
   return LEGACY_STAGES.filter((code) => (stages[code] ?? 0) > 0).map((code) => ({
@@ -86,11 +101,11 @@ function openGroup(group: CasefileListingGroup): void {
   });
 }
 
-function queueQuery(stage?: string): Record<string, string | number> {
+function queueQuery(): Record<string, string | number> {
   const group = selectedGroup.value;
   if (!group) return {};
   const key = dimension.value === 'branch' ? 'branch_id' : 'department_id';
-  return { [key]: group.id, ...(stage ? { stage } : {}) };
+  return { [key]: group.id };
 }
 </script>
 
@@ -180,7 +195,10 @@ function queueQuery(stage?: string): Record<string, string | number> {
           v-for="stage in stageRows"
           :key="stage.code"
           class="stage-card"
-          :to="{ name: 'casefiles', query: queueQuery(stage.code) }"
+          :to="{
+            name: 'listing-stage',
+            params: { dimension, id: String(selectedGroup.id), stage: stage.code },
+          }"
         >
           <span class="stage-code">{{ stage.code }}</span>
           <span class="stage-name">{{ stage.label }}</span>
@@ -190,23 +208,46 @@ function queueQuery(stage?: string): Record<string, string | number> {
       </section>
     </template>
 
-    <section v-else class="group-grid">
-      <button v-for="group in groups" :key="group.id" class="group-card" type="button" @click="openGroup(group)">
-        <span class="group-key">{{ group.code }}</span>
-        <span class="group-name">{{ group.name }}</span>
-        <span class="group-counts">
-          <span>{{ formatQuantity(group.total) }} total</span>
-          <span>{{ formatQuantity(group.active) }} active</span>
-          <span>{{ formatQuantity(group.archived) }} archived</span>
-        </span>
-        <span class="stage-mini">
-          <span v-for="(count, code) in group.stages" :key="code" :title="stageLabel(String(code))">
-            {{ String(code) }} {{ count }}
+    <template v-else>
+      <section class="scope-band" aria-label="Files in scope">
+        <div class="scope-main">
+          <span>Files in scope</span>
+          <strong>{{ formatQuantity(scopeTotals.files) }}</strong>
+        </div>
+        <div class="scope-split">
+          <div>
+            <span>Active</span>
+            <strong>{{ formatQuantity(scopeTotals.active) }}</strong>
+          </div>
+          <div>
+            <span>Archived</span>
+            <strong>{{ formatQuantity(scopeTotals.archived) }}</strong>
+          </div>
+        </div>
+        <p>
+          Across {{ formatQuantity(groups.length) }} {{ dimension === 'branch' ? 'branches' : 'departments' }} in your
+          access scope.
+        </p>
+      </section>
+
+      <section class="group-grid">
+        <button v-for="group in groups" :key="group.id" class="group-card" type="button" @click="openGroup(group)">
+          <span class="group-key">{{ group.code }}</span>
+          <span class="group-name">{{ group.name }}</span>
+          <span class="group-counts">
+            <span>{{ formatQuantity(group.total) }} total</span>
+            <span>{{ formatQuantity(group.active) }} active</span>
+            <span>{{ formatQuantity(group.archived) }} archived</span>
           </span>
-        </span>
-      </button>
-      <p v-if="groups.length === 0" class="state">No groups in scope.</p>
-    </section>
+          <span class="stage-mini">
+            <span v-for="(count, code) in group.stages" :key="code" :title="stageLabel(String(code))">
+              {{ String(code) }} {{ count }}
+            </span>
+          </span>
+        </button>
+        <p v-if="groups.length === 0" class="state">No groups in scope.</p>
+      </section>
+    </template>
   </AppShell>
 </template>
 
@@ -283,6 +324,68 @@ h1 {
   color: var(--color-primary);
   font-weight: var(--weight-medium);
   box-shadow: var(--shadow-hairline-lift);
+}
+
+.scope-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-20, 20px);
+  margin-bottom: var(--space-16);
+  padding: 18px var(--space-20, 20px);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: linear-gradient(120deg, var(--color-info-wash), var(--color-paper) 62%);
+  box-shadow: var(--shadow-hairline-lift);
+}
+
+.scope-main {
+  display: grid;
+  gap: 2px;
+}
+
+.scope-main span,
+.scope-split span {
+  color: var(--color-ash-gray);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.scope-main strong {
+  color: var(--color-ink);
+  font-size: 38px;
+  font-weight: var(--weight-w450);
+  letter-spacing: -1.2px;
+  line-height: 1;
+}
+
+.scope-split {
+  display: flex;
+  gap: var(--space-24);
+}
+
+.scope-split div {
+  display: grid;
+  gap: 2px;
+  min-width: 92px;
+  padding-left: var(--space-16);
+  border-left: 1px solid var(--color-hairline);
+}
+
+.scope-split strong {
+  color: var(--color-ink);
+  font-size: 20px;
+  font-weight: var(--weight-w450);
+  line-height: 1.1;
+}
+
+.scope-band p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-graphite);
+  font-size: var(--text-date);
 }
 
 .group-grid {
@@ -433,6 +536,14 @@ h1 {
 
   .summary-cards {
     grid-template-columns: 1fr;
+  }
+
+  .scope-band {
+    grid-template-columns: 1fr;
+  }
+
+  .scope-split {
+    gap: var(--space-16);
   }
 }
 </style>

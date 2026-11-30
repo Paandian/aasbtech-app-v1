@@ -10,8 +10,26 @@ import SideNav, { type SideNavItem } from './SideNav.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
-const collapsed = ref(false);
+const NAV_COLLAPSED_KEY = 'aasb.workspace.nav.collapsed';
+
+function initialCollapsed(): boolean {
+  try {
+    return localStorage.getItem(NAV_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+const collapsed = ref(initialCollapsed());
 const mobileNav = ref<HTMLDetailsElement | null>(null);
+
+watch(collapsed, (value) => {
+  try {
+    localStorage.setItem(NAV_COLLAPSED_KEY, String(value));
+  } catch {
+    // Ignore storage failures; the rail still works for this visit.
+  }
+});
 
 const canReadCasefiles = computed(
   () =>

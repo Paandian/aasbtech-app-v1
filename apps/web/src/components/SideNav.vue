@@ -138,6 +138,7 @@ watch(
         active-class="is-current"
         :title="item.label"
         :aria-label="item.label"
+        :data-label="item.label"
       >
         <AdminNavIcon :name="item.icon ?? 'overview'" />
       </RouterLink>
@@ -150,6 +151,7 @@ watch(
           type="button"
           :title="group.locked ? `${group.title} (super administrator)` : group.title"
           :aria-label="`${group.title}${group.locked ? ' — super administrator' : ''}`"
+          :data-label="group.locked ? `${group.title} (super)` : group.title"
           @click="openFromRail(group, index)"
         >
           <AdminNavIcon :name="group.icon ?? 'overview'" />
@@ -473,6 +475,7 @@ watch(
 
 .side-rail-link,
 .side-rail-group {
+  position: relative;
   display: grid;
   width: 42px;
   height: 42px;
@@ -487,6 +490,38 @@ watch(
     background 140ms var(--ease-out),
     border-color 140ms var(--ease-out),
     color 140ms var(--ease-out);
+}
+
+/* The collapsed rail relies on a hover/focus label so an icon is never the only explanation. */
+.side-rail-link::after,
+.side-rail-group::after {
+  position: absolute;
+  z-index: 60;
+  top: 50%;
+  left: calc(100% + 10px);
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--color-ink);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+  color: var(--color-paper);
+  content: attr(data-label);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 120ms var(--ease-out);
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.side-rail-link:hover::after,
+.side-rail-link:focus-visible::after,
+.side-rail-group:hover::after,
+.side-rail-group:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
 }
 
 .side-rail-link:hover {

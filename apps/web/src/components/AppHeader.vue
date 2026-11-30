@@ -69,7 +69,7 @@ const navItems = computed<NavItem[]>(() => {
           {
             label: 'Listing',
             to: { name: 'listing' },
-            matches: ['listing', 'listing-group'],
+            matches: ['listing', 'listing-group', 'listing-stage'],
             prefix: '/listing',
             icon: 'map' as const,
           },

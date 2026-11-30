@@ -76,6 +76,11 @@ withDefaults(defineProps<{ navCollapsed?: boolean }>(), { navCollapsed: false })
   overscroll-behavior: contain;
 }
 
+/* The workspace nav is short and its collapsed rail needs room for hover labels. */
+.shell-body.has-global-nav .shell-nav {
+  overflow: visible;
+}
+
 .page {
   min-width: 0;
 }

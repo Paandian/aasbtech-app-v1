@@ -17,8 +17,9 @@ JavaScript that passed CI is what runs. Migrations are forward-only.
 **Coexisting with V3.** On this host V3 runs from `/var/www/application/aasbtech-20260808` (PM2 app
 `aasbtech-20260808`; the parent holds date-stamped releases) on `aasbtech.com`, with its own PM2 processes and MySQL
 schema `aasbtech`. V4 runs from `/var/www/aasbtech-app-v1`, uses the `v4` schema, API port 8080 (V3 production is
-expected on 8090), and is exposed as `v4.aasbtech.com` until the cutover. Do not enable V4 email, Merimen or claim jobs
-during UAT. The full stages, safety switches and cutover timeline are in **`docs/migration-plan.md`**.
+expected on 8090), and is exposed as `v4.aasbtech.com` until the cutover. Do not enable V4 email or claim jobs during
+UAT. Do not point V4 Merimen at the live V3 incoming folder; UAT uses the shadow folder and permission plan in
+**`docs/merimen-v4.md`**. The full stages, safety switches and cutover timeline are in **`docs/migration-plan.md`**.
 
 ## 1. Prerequisites
 

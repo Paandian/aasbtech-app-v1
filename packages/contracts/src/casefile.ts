@@ -7,6 +7,17 @@ import { CaseActionCodeSchema, LegacyStageCodeSchema, PhaseCodeSchema, WorkState
 /** Query-string ids arrive as text; coerce them here rather than loosening the shared body `IdSchema`. */
 const QueryIdSchema = z.coerce.number().int().positive();
 
+/** V3's tri-state case flag. Every file starts Genuine; only the audited action changes it. */
+export const FRAUD_STATUSES = ['GENUINE', 'SUSPECTED_FRAUD', 'FRAUD'] as const;
+export const FraudStatusSchema = z.enum(FRAUD_STATUSES);
+export type FraudStatus = z.infer<typeof FraudStatusSchema>;
+
+export const FRAUD_STATUS_LABELS: Record<FraudStatus, string> = {
+  GENUINE: 'Genuine',
+  SUSPECTED_FRAUD: 'Suspected Fraud',
+  FRAUD: 'Fraud',
+};
+
 /** Offset filters for `GET /casefiles`. Strict, so an unknown filter is a 400 rather than a silent full scan. */
 export const CasefileListQuerySchema = z.strictObject({
   ...PageQuerySchema.shape,
@@ -42,6 +53,7 @@ export const CasefileListQuerySchema = z.strictObject({
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .optional(),
+  fraud_status: FraudStatusSchema.optional(),
 });
 export type CasefileListQuery = z.infer<typeof CasefileListQuerySchema>;
 
@@ -78,6 +90,7 @@ export const CasefileSummarySchema = z.object({
   tat_max_days: z.number().int().min(0).nullable(),
   tat_state: z.enum(['none', 'ok', 'alert', 'overdue']),
   is_flagged: z.boolean(),
+  fraud_status: FraudStatusSchema,
   row_version: z.number().int().positive(),
   updated_at: IsoDateTimeSchema,
 });
@@ -196,6 +209,7 @@ export const CasefileDetailSchema = CasefileSummarySchema.extend({
 
   insurer_comment: z.string().nullable(),
   flag_reason: z.string().nullable(),
+  fraud_status_label: z.string(),
 
   insurer_assigned_at: BusinessDateSchema.nullable(),
   invoice_no: z.string().nullable(),
@@ -212,6 +226,22 @@ export const CasefileDetailSchema = CasefileSummarySchema.extend({
   document_counts: z.record(z.string(), z.number().int().min(0)),
 });
 export type CasefileDetail = z.infer<typeof CasefileDetailSchema>;
+
+/** `PATCH /casefiles/:id/fraud-status` - an audited status change with a mandatory remark. */
+export const CasefileFraudStatusUpdateSchema = z.strictObject({
+  status: FraudStatusSchema,
+  remark: z.string().trim().min(1).max(2000),
+  expected_version: z.number().int().positive(),
+});
+export type CasefileFraudStatusUpdate = z.infer<typeof CasefileFraudStatusUpdateSchema>;
+
+export const CasefileFraudStatusResultSchema = z.object({
+  id: IdSchema,
+  fraud_status: FraudStatusSchema,
+  fraud_status_label: z.string(),
+  row_version: z.number().int().positive(),
+});
+export type CasefileFraudStatusResult = z.infer<typeof CasefileFraudStatusResultSchema>;
 
 /**
  * NRIC decryption is a separate permission and a separate request per field, so every disclosure carries its own audit

@@ -26,6 +26,7 @@ const LABELS: Record<string, string> = {
   CLOSED: 'File closed',
   CANCELLED: 'File cancelled',
   CASE_EDITED: 'Casefile edited',
+  CASEFILE_FRAUD_STATUS_CHANGED: 'Case status changed',
   NRIC_REVEALED: 'NRIC revealed',
   DOCUMENT_UPLOADED: 'Document uploaded',
   DOCUMENT_DELETED: 'Document deleted',
@@ -53,6 +54,23 @@ export function activityDetail(event: CasefileActivity): string | null {
   if (event.event_code === 'NRIC_REVEALED' && payload && typeof payload.field === 'string') {
     const fields: Record<string, string> = { insured: 'Insured', driver: 'Driver', third_party: 'Third party' };
     return fields[payload.field] ?? payload.field;
+  }
+
+  if (event.event_code === 'CASEFILE_FRAUD_STATUS_CHANGED' && payload) {
+    const from = typeof (payload as { from?: unknown }).from === 'string' ? (payload as { from: string }).from : null;
+    const to = typeof (payload as { to?: unknown }).to === 'string' ? (payload as { to: string }).to : null;
+    const remark =
+      typeof (payload as { remark?: unknown }).remark === 'string' ? (payload as { remark: string }).remark : null;
+    const labels: Record<string, string> = {
+      GENUINE: 'Genuine',
+      SUSPECTED_FRAUD: 'Suspected Fraud',
+      FRAUD: 'Fraud',
+    };
+    const change = [from, to]
+      .filter((value): value is string => value !== null)
+      .map((value) => labels[value] ?? value)
+      .join(' → ');
+    return remark ? `${change} — ${remark}` : change || null;
   }
 
   return null;

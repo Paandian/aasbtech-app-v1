@@ -1,4 +1,4 @@
-import { LEGACY_STAGES, LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
+import { FRAUD_STATUS_LABELS, LEGACY_STAGES, LEGACY_STAGE_MAP, legacyStageFor, PHASES } from '@aasb/contracts';
 
 import { documentSelect, toDocument } from '../documents/store.js';
 import { AppError } from '../http/errors.js';
@@ -66,6 +66,7 @@ const SUMMARY_SELECT = {
   closed_at: true,
   cancelled_at: true,
   is_flagged: true,
+  fraud_status: true,
   row_version: true,
   updated_at: true,
   branch: { select: { name: true, code: true } },
@@ -181,6 +182,7 @@ export function buildCasefileWhere(
   if (query.department_id) where.department_id = BigInt(query.department_id);
   if (query.file_classification_id) where.file_classification_id = BigInt(query.file_classification_id);
   if (query.insurer_id) where.insurer_id = BigInt(query.insurer_id);
+  if (query.fraud_status) where.fraud_status = query.fraud_status;
 
   if (query.received_from || query.received_to) {
     const range: { gte?: Date; lte?: Date } = {};
@@ -432,6 +434,7 @@ function toSummary(
     closed_at: dateOnly(row.closed_at),
     ...tat,
     is_flagged: row.is_flagged,
+    fraud_status: row.fraud_status as CasefileSummary['fraud_status'],
     row_version: row.row_version,
     updated_at: row.updated_at.toISOString(),
   };
@@ -996,6 +999,7 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
           third_party_solicitor_email: true,
           insurer_comment: true,
           is_flagged: true,
+          fraud_status: true,
           flag_reason: true,
           received_at: true,
           insurer_assigned_at: true,
@@ -1170,7 +1174,9 @@ export function createCasefileStore(prisma: PrismaClient): CasefileStore {
 
         insurer_comment: row.insurer_comment,
         is_flagged: row.is_flagged,
+        fraud_status: row.fraud_status as CasefileDetail['fraud_status'],
         flag_reason: row.flag_reason,
+        fraud_status_label: FRAUD_STATUS_LABELS[row.fraud_status as keyof typeof FRAUD_STATUS_LABELS],
 
         received_at: dateOnly(row.received_at),
         insurer_assigned_at: dateOnly(row.insurer_assigned_at),

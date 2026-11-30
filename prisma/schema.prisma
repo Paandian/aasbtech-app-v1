@@ -539,6 +539,8 @@ model Casefile {
 
   is_flagged             Boolean  @default(false)
   flag_reason            String?  @db.VarChar(255)
+  /// GENUINE | SUSPECTED_FRAUD | FRAUD. Every file starts Genuine; the audited status action moves it.
+  fraud_status           String   @default("GENUINE") @db.VarChar(24)
 
   /// Audit and migration facts. legacy_file_status is the V3 code, kept so the mapping is reversible and verifiable.
   legacy_file_status     String?  @db.VarChar(8)
@@ -575,6 +577,7 @@ model Casefile {
   @@index([tenant_id, invoiced_at])
   @@index([tenant_id, received_at])
   @@index([tenant_id, closed_at])
+  @@index([tenant_id, fraud_status])
   @@map("casefile")
 }
 

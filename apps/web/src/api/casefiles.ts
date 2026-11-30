@@ -4,6 +4,8 @@ import type {
   CasefileCreate,
   CasefileCreateResult,
   CasefileDetail,
+  CasefileFraudStatusResult,
+  CasefileFraudStatusUpdate,
   CasefileNric,
   CasefileNricField,
   CasefilePatch,
@@ -12,6 +14,7 @@ import type {
   CasefileSummary,
   CasefileTransfer,
   CasefileTransferResult,
+  FraudStatus,
   LegacyStageCode,
   PhaseCode,
 } from '@aasb/contracts';
@@ -36,6 +39,7 @@ export type CasefileFilters = {
   vehicle_no?: string;
   reference?: string;
   archived?: boolean;
+  fraud_status?: FraudStatus;
   page?: number;
   page_size?: number;
   sort?: string;
@@ -66,6 +70,7 @@ function filterParams(filters: CasefileFilters, paging: boolean): URLSearchParam
   if (filters.vehicle_no) params.set('vehicle_no', filters.vehicle_no);
   if (filters.reference) params.set('reference', filters.reference);
   if (filters.archived !== undefined) params.set('archived', String(filters.archived));
+  if (filters.fraud_status) params.set('fraud_status', filters.fraud_status);
   if (paging && filters.page) params.set('page', String(filters.page));
   if (paging && filters.page_size) params.set('page_size', String(filters.page_size));
   if (filters.sort) params.set('sort', filters.sort);
@@ -113,6 +118,18 @@ export async function createCasefile(input: CasefileCreate): Promise<CasefileCre
 export async function transferCasefile(id: number, input: CasefileTransfer): Promise<CasefileTransferResult> {
   const body = await apiFetch<{ data: CasefileTransferResult }>(`/casefiles/${String(id)}/transfers`, {
     method: 'POST',
+    body: input,
+  });
+  return body.data;
+}
+
+/** Audited Genuine / Suspected Fraud / Fraud change with a mandatory remark. */
+export async function changeCasefileFraudStatus(
+  id: number,
+  input: CasefileFraudStatusUpdate,
+): Promise<CasefileFraudStatusResult> {
+  const body = await apiFetch<{ data: CasefileFraudStatusResult }>(`/casefiles/${String(id)}/fraud-status`, {
+    method: 'PATCH',
     body: input,
   });
   return body.data;

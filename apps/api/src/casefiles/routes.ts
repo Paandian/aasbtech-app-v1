@@ -2,6 +2,7 @@ import {
   CasefileActivityQuerySchema,
   CasefileCommentCreateSchema,
   CasefileCreateSchema,
+  CasefileFraudStatusUpdateSchema,
   CasefileListQuerySchema,
   CasefileNricRevealSchema,
   CasefilePatchSchema,
@@ -17,6 +18,7 @@ import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
+import type { CasefileFraudService } from './fraud.js';
 import type { CasefileNricService } from './nric.js';
 import type { CasefileStore } from './store.js';
 import type { CasefileTransferService } from './transfers.js';
@@ -45,6 +47,7 @@ export function casefileRouter(
   transfers: CasefileTransferService,
   nric: CasefileNricService,
   acknowledgement: AcknowledgementService,
+  fraud: CasefileFraudService,
 ): Router {
   const router = Router();
 
@@ -213,6 +216,15 @@ export function casefileRouter(
   });
 
   /** Fields only. The workflow position changes exclusively through `/transitions`. */
+  router.patch('/:id/fraud-status', requirePermission('casefile.fraud.flag'), async (req, res) => {
+    const auth = req.auth;
+    if (!auth) throw AppError.unauthenticated();
+
+    const id = parseCasefileId(req.params['id']);
+    const input = CasefileFraudStatusUpdateSchema.parse(req.body);
+    res.json({ data: await fraud.change(auth, id, input, req.requestId) });
+  });
+
   router.patch('/:id', async (req, res) => {
     const auth = req.auth;
     if (!auth) throw AppError.unauthenticated();

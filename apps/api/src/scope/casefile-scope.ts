@@ -35,6 +35,7 @@ export type CasefileWhere = {
   id?: { in: bigint[] };
   branch_id?: { in: bigint[] };
   assignments?: { some: { user_id: bigint; ended_at: null } };
+  fraud_status?: string;
 };
 
 /** Assignments are the source of "my files": an adjuster keeps sight of a file after a transfer only if still assigned. */

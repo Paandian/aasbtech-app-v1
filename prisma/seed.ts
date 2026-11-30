@@ -50,6 +50,7 @@ const clerkBundle = [
   'casefile.assign.editor',
   'casefile.assign.clerk',
   'casefile.transfer',
+  'casefile.fraud.flag',
   'casefile.transition.format',
   'casefile.transition.invoice',
   'casefile.transition.dispatch',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PHASES } from '@aasb/contracts';
+import { FRAUD_STATUS_LABELS, PHASES } from '@aasb/contracts';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
@@ -10,12 +10,18 @@ import type {
   CasefileComment,
   Document,
   DocumentSectionCode,
+  FraudStatus,
   TransitionClaim,
   TransitionRequest,
 } from '@aasb/contracts';
 
 import { listActivity } from '../api/activity';
-import { downloadCasefileAcknowledgement, getCasefile, transferCasefile } from '../api/casefiles';
+import {
+  changeCasefileFraudStatus,
+  downloadCasefileAcknowledgement,
+  getCasefile,
+  transferCasefile,
+} from '../api/casefiles';
 import { ApiError } from '../api/client';
 import { createComment, deleteComment, listComments } from '../api/comments';
 import { deleteDocument, downloadDocument, listDocuments, uploadDocument } from '../api/documents';
@@ -141,6 +147,28 @@ const hasEditedReport = computed(() => (files.value ?? []).some((file) => file.s
 const downloading = ref<number | null>(null);
 const downloadingAcknowledgement = ref(false);
 const fileError = ref<{ id: number; message: string } | null>(null);
+
+const canChangeFraud = computed(() => auth.hasPermission('casefile.fraud.flag'));
+const fraudDialog = ref(false);
+const fraudStatus = ref<FraudStatus>('GENUINE');
+const fraudRemark = ref('');
+const fraudSaving = ref(false);
+const fraudError = ref<string | null>(null);
+const fraudOptions = (Object.keys(FRAUD_STATUS_LABELS) as FraudStatus[]).map((value) => ({
+  value,
+  label: FRAUD_STATUS_LABELS[value],
+}));
+
+const fraudChipClass = computed(() => {
+  switch (detail.value?.fraud_status) {
+    case 'FRAUD':
+      return 'is-fraud';
+    case 'SUSPECTED_FRAUD':
+      return 'is-suspected';
+    default:
+      return 'is-genuine';
+  }
+});
 
 const MANAGEMENT_ROLES = new Set(['admin', 'super_admin', 'manager', 'branchmanager', 'branchclerk', 'clerk']);
 
@@ -297,6 +325,50 @@ async function downloadAcknowledgement(): Promise<void> {
     toast.push(error instanceof Error ? error.message : 'Could not generate the acknowledgement letter.', 'error');
   } finally {
     downloadingAcknowledgement.value = false;
+  }
+}
+
+function openFraudDialog(): void {
+  if (!detail.value) return;
+  if (headMenu.value) headMenu.value.open = false;
+  fraudStatus.value = detail.value.fraud_status;
+  fraudRemark.value = '';
+  fraudError.value = null;
+  fraudDialog.value = true;
+}
+
+function closeFraudDialog(): void {
+  if (fraudSaving.value) return;
+  fraudDialog.value = false;
+}
+
+async function saveFraudStatus(): Promise<void> {
+  const record = detail.value;
+  if (!record || fraudSaving.value) return;
+  if (fraudRemark.value.trim().length === 0) {
+    fraudError.value = 'A remark is required for a case-status change.';
+    return;
+  }
+
+  fraudSaving.value = true;
+  fraudError.value = null;
+  try {
+    await changeCasefileFraudStatus(record.id, {
+      status: fraudStatus.value,
+      remark: fraudRemark.value.trim(),
+      expected_version: record.row_version,
+    });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['casefile', record.id] }),
+      queryClient.invalidateQueries({ queryKey: ['casefiles'] }),
+    ]);
+    await refreshCommentsAndActivity();
+    fraudDialog.value = false;
+    toast.push(`Case status changed to ${FRAUD_STATUS_LABELS[fraudStatus.value]}.`, 'success');
+  } catch (error) {
+    fraudError.value = error instanceof Error ? error.message : 'Could not change the case status.';
+  } finally {
+    fraudSaving.value = false;
   }
 }
 
@@ -838,9 +910,18 @@ async function submitAction(): Promise<void> {
         <div>
           <div class="stage-line">
             <StagePill :code="detail.legacy_stage" />
-            <span v-if="detail.is_flagged" class="pill pill-warning" :title="detail.flag_reason ?? undefined"
-              >Flagged</span
+            <span
+              class="pill fraud-pill"
+              :class="fraudChipClass"
+              :title="
+                detail.flag_reason ? `${detail.fraud_status_label}: ${detail.flag_reason}` : detail.fraud_status_label
+              "
             >
+              <svg class="fraud-shield" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z" />
+              </svg>
+              {{ detail.fraud_status_label }}
+            </span>
           </div>
           <p class="case-reference">{{ detail.reference }}</p>
           <h1 class="page-title">
@@ -872,6 +953,9 @@ async function submitAction(): Promise<void> {
               {{ downloadingAcknowledgement ? 'Preparing letter…' : 'Acknowledgement letter' }}
             </button>
             <button v-if="canEdit" class="menu-item" type="button" @click="editing = true">Edit details</button>
+            <button v-if="canChangeFraud" class="menu-item" type="button" @click="openFraudDialog">
+              Change case status
+            </button>
             <button
               v-if="cancelTransition"
               class="menu-item danger"
@@ -1079,7 +1163,7 @@ async function submitAction(): Promise<void> {
                   <dd class="mono">{{ detail.reference_no }}</dd>
                 </div>
                 <div v-if="detail.is_flagged && detail.flag_reason" class="fact fact--wide">
-                  <dt>Flag reason</dt>
+                  <dt>Status remark</dt>
                   <dd>{{ detail.flag_reason }}</dd>
                 </div>
               </div>
@@ -1731,6 +1815,43 @@ async function submitAction(): Promise<void> {
         </template>
       </AppDialog>
 
+      <AppDialog
+        v-if="fraudDialog"
+        title="Change case status"
+        :tone="fraudStatus === 'FRAUD' ? 'danger' : 'info'"
+        @close="closeFraudDialog"
+      >
+        <p class="dialog-note">
+          This changes the casefile's Genuine / Suspected Fraud / Fraud status. The remark is recorded in the audit
+          feed.
+        </p>
+
+        <label class="field">
+          <span class="field-label">Case status</span>
+          <select v-model="fraudStatus" class="input">
+            <option v-for="option in fraudOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Remark (required)</span>
+          <textarea v-model="fraudRemark" class="input input-area" rows="3" required></textarea>
+        </label>
+
+        <p v-if="fraudError" class="dialog-error" role="alert">{{ fraudError }}</p>
+
+        <template #footer>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="fraudSaving" @click="closeFraudDialog">
+            Cancel
+          </button>
+          <button class="btn btn-danger btn-sm" type="button" :disabled="fraudSaving" @click="saveFraudStatus">
+            {{ fraudSaving ? 'Saving.' : 'Save status' }}
+          </button>
+        </template>
+      </AppDialog>
+
       <AppDialog v-if="uploadSection" title="Upload document" tone="success" @close="closeUpload">
         <p class="dialog-note">Section: {{ uploadSection ? sectionTitle(uploadSection) : '' }}</p>
 
@@ -1887,6 +2008,37 @@ async function submitAction(): Promise<void> {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-8);
+}
+
+.fraud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fraud-shield {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.fraud-pill.is-genuine {
+  background: var(--color-success-wash);
+  color: var(--color-success);
+}
+
+.fraud-pill.is-suspected {
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+}
+
+.fraud-pill.is-fraud {
+  background: var(--color-danger-wash);
+  color: var(--color-danger-strong);
 }
 
 .case-reference {

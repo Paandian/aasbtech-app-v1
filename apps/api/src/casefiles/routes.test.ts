@@ -1,3 +1,4 @@
+import { FRAUD_STATUS_LABELS } from '@aasb/contracts';
 import express, { type Express } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +13,7 @@ import type { AcknowledgementService } from './acknowledgement.js';
 import type { CasefileActivityService } from './activity.js';
 import type { CasefileCommentService } from './comments.js';
 import type { CasefileCreateService } from './create.js';
+import type { CasefileFraudService } from './fraud.js';
 import type { CasefileNricService } from './nric.js';
 import type { CasefileStore } from './store.js';
 import type { CasefileTransferService } from './transfers.js';
@@ -50,6 +52,7 @@ const summary: CasefileSummary = {
   tat_max_days: 45,
   tat_state: 'ok',
   is_flagged: false,
+  fraud_status: 'GENUINE',
   row_version: 1,
   updated_at: '2026-01-02T03:04:05.000Z',
 };
@@ -141,6 +144,14 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       disposition: 'attachment; filename="ABC123.pdf"',
     }),
   };
+  const fraud: CasefileFraudService = {
+    change: async (_auth, id, input) => ({
+      id: Number(id),
+      fraud_status: input.status,
+      fraud_status_label: FRAUD_STATUS_LABELS[input.status],
+      row_version: 2,
+    }),
+  };
 
   app.use(
     '/casefiles',
@@ -154,6 +165,7 @@ function appWith(deps: CasefileStore, context: AuthContext | null = auth): Expre
       transfers,
       nric,
       acknowledgement,
+      fraud,
     ),
   );
   app.use(errorHandler);
@@ -459,5 +471,42 @@ describe('acknowledgement letter', () => {
     expect(response.headers['content-type']).toContain('application/pdf');
     expect(response.headers['content-disposition']).toContain('ABC123.pdf');
     expect(response.headers['cache-control']).toBe('no-store');
+  });
+});
+
+describe('case status', () => {
+  const fraudAuth: AuthContext = {
+    ...auth,
+    permissions: ['casefile.read.all', 'casefile.fraud.flag'],
+  };
+
+  it('changes the tri-state with a remark', async () => {
+    const response = await request(appWith(store(), fraudAuth))
+      .patch('/casefiles/12345/fraud-status')
+      .send({ status: 'SUSPECTED_FRAUD', remark: 'Invoice looks altered', expected_version: 1 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+      id: 12345,
+      fraud_status: 'SUSPECTED_FRAUD',
+      fraud_status_label: 'Suspected Fraud',
+      row_version: 2,
+    });
+  });
+
+  it('requires a non-empty remark', async () => {
+    const response = await request(appWith(store(), fraudAuth))
+      .patch('/casefiles/12345/fraud-status')
+      .send({ status: 'FRAUD', remark: '   ', expected_version: 1 });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('refuses a caller without casefile.fraud.flag', async () => {
+    const response = await request(appWith(store()))
+      .patch('/casefiles/12345/fraud-status')
+      .send({ status: 'FRAUD', remark: 'Confirmed fraud', expected_version: 1 });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
   });
 });

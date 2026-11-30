@@ -23,6 +23,7 @@ import { createAcknowledgementService } from './casefiles/acknowledgement.js';
 import { createCasefileActivityService } from './casefiles/activity.js';
 import { createCasefileCommentService } from './casefiles/comments.js';
 import { createCasefileCreateService } from './casefiles/create.js';
+import { createCasefileFraudService } from './casefiles/fraud.js';
 import { createCasefileNricService } from './casefiles/nric.js';
 import { casefileRouter } from './casefiles/routes.js';
 import { createCasefileStore } from './casefiles/store.js';
@@ -132,6 +133,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileTransferService(prisma),
       createCasefileNricService(prisma, auth.settings.appEncryptionKey),
       createAcknowledgementService(prisma),
+      createCasefileFraudService(prisma),
     ),
   );
 

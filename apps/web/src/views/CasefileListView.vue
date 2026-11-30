@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
+import { FRAUD_STATUS_LABELS, LEGACY_STAGES, type LegacyStageCode } from '@aasb/contracts';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
@@ -917,6 +917,14 @@ const updatedDate = (value: string): string => formatTimestamp(value).slice(0, 1
                     {{ row.reference }}
                   </RouterLink>
                   <span v-if="row.is_flagged" class="flag" title="Flagged">●</span>
+                  <span
+                    v-if="row.fraud_status !== 'GENUINE'"
+                    class="fraud-row"
+                    :class="row.fraud_status === 'FRAUD' ? 'is-fraud' : 'is-suspected'"
+                    :title="FRAUD_STATUS_LABELS[row.fraud_status]"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z" /></svg
+                  ></span>
                 </td>
                 <td>
                   <div class="case-name" :title="row.insured_name ?? ''">{{ row.insured_name ?? '—' }}</div>
@@ -1716,6 +1724,32 @@ label.menu-item {
   margin-left: 5px;
   color: var(--color-danger);
   font-size: 10px;
+}
+
+.fraud-row {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  margin-left: 5px;
+  vertical-align: -2px;
+}
+
+.fraud-row svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.fraud-row.is-suspected {
+  color: var(--color-warning);
+}
+
+.fraud-row.is-fraud {
+  color: var(--color-danger);
 }
 
 .table-foot {

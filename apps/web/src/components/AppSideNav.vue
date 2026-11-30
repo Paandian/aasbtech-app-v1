@@ -63,10 +63,15 @@ watch(
     if (mobileNav.value) mobileNav.value.open = false;
   },
 );
+
+/** The native details element does not close on Escape, so the drawer listens for it explicitly. */
+function closeMobile(): void {
+  if (mobileNav.value) mobileNav.value.open = false;
+}
 </script>
 
 <template>
-  <details ref="mobileNav" class="workspace-nav-mobile">
+  <details ref="mobileNav" class="workspace-nav-mobile" @keydown.esc="closeMobile">
     <summary>
       <span>Workspace menu</span>
       <span class="summary-hint">Casefiles, tasks and reports</span>

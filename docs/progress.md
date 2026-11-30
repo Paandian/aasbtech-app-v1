@@ -559,6 +559,9 @@ creates that development account once, with the `super_admin` role. Leave them u
 - The `/profile` page covers personal/emergency/work details, avatar, password change and first-time MFA enrolment.
   Admin-side MFA reset exists (ADM-1); self-service MFA disable/re-enrol remains open.
 - P5-07 reports compute on demand from the filtered casefile rows. The SRS `casefile_daily_stats` summary table, the 24-month range cap and a `REPORT_RUN` audit row are not built; the target V3 workbooks and data semantics are in place first. The acknowledgement letter likewise has no template-version row or `DOCUMENT_GENERATED` audit yet.
+- The Director dashboard computes its snapshot from one tenant-wide casefile scan per request. That is acceptable at the
+  current ~45k rows but should become aggregates or a short-lived cache before heavy use; it is read-only and exposes no
+  personal data.
 - The admin dashboard is complete; there is no pending admin feature. The committed Playwright flow covers the write
   path, notice board, audit and permission boundaries, not every screen.
 - Sign-in accepts an optional workspace slug (`?tenant=` or, with `VITE_TENANT_BASE_DOMAIN`, a tenant subdomain) and

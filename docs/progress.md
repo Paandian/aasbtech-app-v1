@@ -531,8 +531,8 @@ creates that development account once, with the `super_admin` role. Leave them u
 ## 8. Known gaps
 
 - The staging scripts and **`docs/uat-deployment.md`** are written but have not run on a host; SMTP has not been
-  exercised against a real provider. UAT is waiting on the host/SSH access, DNS, the signed-off V4 dump and document
-  copy, the test mail sink and the deployment window.
+  exercised against a real provider. The first UAT run is deliberately manual on the shared V3 host; the remaining
+  inputs are the agreed window and confirmation of the V4 dump, document copy and SMTP test sink.
 - The UAT job switches are partly real: `jobs.tat_alerts.enabled` gates the TAT digest, `jobs.merimen.enabled` is
   exposed for the Merimen SFTP connector when P5-09 lands, and `jobs.claims.enabled` freezes the claims calendar in the
   worker and the claims-list catch-up. The TAT/Merimen switches default off; the claims switch defaults on and must be

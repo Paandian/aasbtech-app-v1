@@ -1,11 +1,31 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** prepared 2026-11-30, not yet executed. Waiting for the host/SSH access, DNS confirmation, the signed-off V4
-dump and document copy, the SMTP test sink, and the deployment window.
+**Status:** prepared 2026-11-30; the **first run is manual**, with the owner operating SSH on the shared V3 host. The
+agent does not connect to the server for this run. Waiting for the agreed window and confirmation of the dump, document
+copy and SMTP test sink on the host.
 
 This runbook is the short, release-specific companion to **`docs/deployment.md`** (host setup and every-release steps)
 and **`docs/migration-plan.md`** §6 (UAT safety rules). Follow those documents for the underlying commands; this page
 records what is specific to the current release and what must be true before UAT starts.
+
+## 0. Shared-host safety
+
+UAT runs on the same host as V3. Keep the two systems separate:
+
+|              | V3 (live)                                | V4 UAT                     |
+| ------------ | ---------------------------------------- | -------------------------- |
+| Directory    | `/var/www/application/aasbtech-20260808` | `/var/www/aasbtech-app-v1` |
+| PM2          | `aasbtech-20260808`                      | `aasb-api`, `aasb-worker`  |
+| MySQL schema | `aasbtech`                               | `v4`                       |
+| Port         | 8090                                     | 8080                       |
+| Public host  | `aasbtech.com`                           | `v4.aasbtech.com`          |
+| Documents    | production volume                        | **UAT copy**               |
+
+- Never run `db:reset`, `migrate-v3:reset`, `migrate-v3`, or the authoring `db:migration` commands on this host.
+- Do not change the global MySQL time zone; V4 pins `+00:00` on its own connections.
+- Do not stop Nginx or MySQL to issue the certificate; use the Nginx certbot plugin in §6.2.
+- `DOCS_ROOT` is writable by V4. Point it at the UAT copy, never the production volume.
+- Keep the PM2 names distinct; `pm2 save` will retain both V3 and V4.
 
 ## 1. Release to deploy
 
@@ -22,7 +42,7 @@ Take the artifact from the green `CI` run for the release commit. Do not mix an 
 
 ## 2. Inputs still needed
 
-1. **Host** — IP/DNS, SSH user and key, sudo access for Nginx/PM2/MySQL.
+1. **Host** — the existing V3 host, already accessible to the owner; confirm DNS and sudo access for Nginx/PM2/MySQL.
 2. **DNS** — `v4.aasbtech.com` `A` record pointing at the host before certbot runs.
 3. **Data** — the signed-off **V4** dump for `v4` (not the raw V3 `aasbtech` schema) and the matching document tree.
 4. **Documents** — a UAT copy/reflink of the V4 document volume. V4 writes avatars, claim attachments and new uploads
@@ -91,21 +111,131 @@ sudo -u aasb pnpm exec prisma migrate status
 Expected: every migration applied, `parity check passed`, **41 permissions / 177 role_permissions**, 12 roles, 9 phases.
 Create the first UAT sign-in account with `SEED_ADMIN_*` only for the seed run, then remove those lines.
 
-## 6. Deploy the release
+## 6. Manual first run (recommended for UAT)
+
+Do the first UAT release by hand so every step is visible. Use `scripts/deploy/release.sh` only after this run is
+comfortable; it performs the same overlay, migrations, seed and health check.
+
+### 6.1 Prove V3 is healthy first
 
 ```bash
-# laptop
+pm2 ls
+curl -fsS https://aasbtech.com/ >/dev/null && echo "V3 is up"
+```
+
+V3 stays on `/var/www/application/aasbtech-20260808`, PM2 `aasbtech-20260808`, port 8090 and schema `aasbtech`. Do not
+stop Nginx or MySQL for this release. Do not touch the `aasbtech` schema.
+
+### 6.2 Certificate without stopping Nginx
+
+`deploy`'s standalone certbot example stops Nginx, which would take V3 down. On this shared host use the Nginx plugin:
+
+```bash
+sudo apt install -y python3-certbot-nginx
+sudo certbot certonly --nginx -d v4.aasbtech.com
+```
+
+If certbot cannot find a matching server block yet, use a temporary HTTP-01 webroot on port 80 instead of
+`--standalone`; do not stop Nginx. Install the final site block after the certificate exists.
+
+### 6.3 Check out the release
+
+```bash
+cd /var/www/aasbtech-app-v1
+sudo -u aasb git fetch --prune origin
+sudo -u aasb git checkout --force dfc3666
+```
+
+If the directory does not exist yet, clone the repository there first and copy `.env` from
+`deploy/staging.env.example`, then complete §4.
+
+### 6.4 Put the CI artifact in place
+
+```bash
+# laptop, with the artefact from the green CI run for dfc3666
 gh run download <run-id> -n build -D build-artifact
 scp -r build-artifact aasb@<host>:/tmp/aasb-build
+```
 
-# server
+Back up the previous build, then overlay the three `dist` folders:
+
+```bash
 cd /var/www/aasbtech-app-v1
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+sudo -u aasb mkdir -p "/var/backups/aasb/$STAMP"
+for dir in apps/api/dist apps/web/dist packages/contracts/dist; do
+  if [ -d "$dir" ]; then
+    sudo -u aasb mkdir -p "/var/backups/aasb/$STAMP/$(dirname "$dir")"
+    sudo -u aasb cp -R "$dir" "/var/backups/aasb/$STAMP/$dir"
+  fi
+done
+
+for dir in apps/api/dist apps/web/dist packages/contracts/dist; do
+  sudo -u aasb rm -rf "$dir"
+  sudo -u aasb mkdir -p "$(dirname "$dir")"
+  sudo -u aasb cp -R "/tmp/aasb-build/$dir" "$dir"
+done
+echo "backup: /var/backups/aasb/$STAMP"
+```
+
+### 6.5 Install and migrate
+
+```bash
+sudo -u aasb pnpm install --frozen-lockfile
+sudo -u aasb pnpm db:generate
+```
+
+Restore the signed-off V4 dump **before** `db:deploy` if it contains the schema; if it is data-only, run `db:deploy`
+first and then load it. Then:
+
+```bash
+sudo -u aasb pnpm db:deploy
+sudo -u aasb pnpm db:seed
+sudo -u aasb pnpm db:check
+sudo -u aasb pnpm exec prisma migrate status
+```
+
+**Stop and check:** every migration applied, `parity check passed`, **41 permissions / 177 role_permissions**, and the
+tenant/branch/phase counts match the dump. Do not continue on a failed migration.
+
+### 6.6 Document root and Nginx
+
+Point `DOCS_ROOT` and the Nginx `alias` at the UAT copy, never the production volume. Edit the copied site:
+
+```bash
+sudo cp deploy/nginx/aasb-staging.conf /etc/nginx/sites-available/aasb-v4
+sudo sed -i 's/staging\.example\.com/v4.aasbtech.com/g' /etc/nginx/sites-available/aasb-v4
+sudo sed -i 's#alias /mnt/volume_sgp1_01/aasb/docs/#alias /var/www/aasb-uat-docs/#' /etc/nginx/sites-available/aasb-v4
+sudo ln -s /etc/nginx/sites-available/aasb-v4 /etc/nginx/sites-enabled/aasb-v4
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`nginx -t` must pass before the reload. This does not restart V3.
+
+### 6.7 Start V4 and smoke-test
+
+```bash
+cd /var/www/aasbtech-app-v1
+sudo -u aasb pm2 start deploy/ecosystem.config.cjs
+sudo -u aasb pm2 save
+curl -fsS https://v4.aasbtech.com/healthz
+curl -fsS https://v4.aasbtech.com/readyz
+```
+
+`pm2 ls` should now show V3's process plus `aasb-api` and `aasb-worker`. If `readyz` fails, stop here and check
+`pm2 logs aasb-api --lines 100` and `.env` before changing anything.
+
+### 6.8 After the manual run is comfortable
+
+Use the automated release path for subsequent releases:
+
+```bash
 ARTIFACT_DIR=/tmp/aasb-build REF=dfc3666 bash scripts/deploy/release.sh
 ```
 
-The script fetches the commit, backs up the current `dist`, overlays the CI bytes, runs `db:deploy` / `db:seed` /
-`db:check`, reloads PM2 and polls `/readyz`. Keep the printed backup path. `REF` must be the same commit as the artifact;
-later docs-only commits are not part of the runtime release.
+The script keeps the same safety order, backs up `dist`, runs `db:deploy` / `db:seed` / `db:check`, reloads PM2 and
+polls `/readyz`. The `REF` must be the same commit as the artifact; later docs-only commits are not part of the runtime
+release.
 
 ## 7. UAT safety settings (immediately after the release)
 

@@ -81,6 +81,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       },
       { path: '/casefiles/:id(\\d+)', name: 'casefile', component: CasefileDetailView, meta: { requiresAuth: true } },
       {
+        path: '/director',
+        name: 'director-dashboard',
+        component: () => import('../views/DirectorDashboardView.vue'),
+        meta: { requiresAuth: true, permission: 'dashboard.director.view' },
+      },
+      {
         path: '/profile',
         name: 'profile',
         component: () => import('../views/ProfileView.vue'),

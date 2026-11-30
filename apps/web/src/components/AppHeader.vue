@@ -66,6 +66,15 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ label: 'Reports', to: { name: 'reports' }, matches: ['reports'], prefix: '/reports' });
   }
 
+  if (auth.hasPermission('dashboard.director.view')) {
+    items.push({
+      label: 'Director',
+      to: { name: 'director-dashboard' },
+      matches: ['director-dashboard'],
+      prefix: '/director',
+    });
+  }
+
   if (ADMIN_AREA_PERMISSIONS.some((permission) => auth.hasPermission(permission))) {
     items.push({ label: 'Admin', to: { name: 'admin' }, prefix: '/admin' });
   }

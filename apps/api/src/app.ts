@@ -37,6 +37,8 @@ import { createClaimCommandService } from './claims/commands.js';
 import { claimRouter } from './claims/routes.js';
 import { createClaimStore } from './claims/store.js';
 import { env } from './config.js';
+import { createDirectorDashboardService } from './dashboard/director.js';
+import { dashboardRouter } from './dashboard/routes.js';
 import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
@@ -149,6 +151,9 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
 
   // V3 compliance reports: the JSON table and the exact Excel template per report.
   app.use('/api/v1/reports', reportRouter(createReportService(prisma), prisma));
+
+  // Firm-wide, read-only Director scorecard.
+  app.use('/api/v1/dashboard', dashboardRouter(createDirectorDashboardService(prisma)));
 
   // Monthly claims: groups, Sections A/B/C, notes, receipts and the approval chain.
   app.use('/api/v1/claims', claimRouter(createClaimStore(prisma), createClaimCommandService(prisma), documentStorage));

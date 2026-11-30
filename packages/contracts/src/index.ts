@@ -15,6 +15,7 @@ export * from './auth.js';
 export * from './casefile.js';
 export * from './claims.js';
 export * from './common.js';
+export * from './dashboard.js';
 export * from './documents.js';
 export * from './errors.js';
 export * from './notifications.js';

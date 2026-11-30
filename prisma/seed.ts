@@ -119,7 +119,11 @@ const ROLES: ReadonlyArray<{ code: string; name_en: string; permissions: Readonl
     // the deferred delete-request flow, but cannot delete directly.
     permissions: branchRoleBundle(managerBundle).filter((code) => code !== 'document.delete'),
   },
-  { code: 'director', name_en: 'Director', permissions: ['casefile.read.all', 'report.view'] },
+  {
+    code: 'director',
+    name_en: 'Director',
+    permissions: ['casefile.read.all', 'report.view', 'dashboard.director.view'],
+  },
   { code: 'account', name_en: 'Account', permissions: ['report.view'] },
   {
     code: 'admin',

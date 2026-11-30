@@ -30,6 +30,10 @@ const SECURITY_LABELS: Record<string, string> = {
   ADMIN_SESSION_REVOKED: 'Session revoked',
   INTEGRATION_ROW_APPROVED: 'Integration row approved',
   INTEGRATION_ROW_REJECTED: 'Integration row rejected',
+  INTEGRATION_ROW_BULK_REJECTED: 'Integration rows rejected in bulk',
+  INTEGRATION_ROW_BULK_DELETED: 'Duplicate integration rows deleted',
+  INTEGRATION_HOUSEKEEPING_PREVIEWED: 'Integration housekeeping previewed',
+  INTEGRATION_HOUSEKEEPING_RUN: 'Integration housekeeping run',
 };
 
 function humanise(code: string): string {

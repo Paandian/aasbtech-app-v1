@@ -93,6 +93,10 @@ export const AdminSettingsUpdateSchema = z
     'claims.correction_hours': z.number().int().min(1).max(720).optional(),
     'notifications.enabled': z.boolean().optional(),
     'jobs.merimen.enabled': z.boolean().optional(),
+    'jobs.merimen.processed_days': z.number().int().min(0).max(3_650).optional(),
+    'jobs.merimen.error_days': z.number().int().min(0).max(3_650).optional(),
+    'jobs.merimen.raw_days': z.number().int().min(0).max(3_650).optional(),
+    'jobs.merimen.row_days': z.number().int().min(0).max(3_650).optional(),
     'jobs.tat_alerts.enabled': z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one setting is required')

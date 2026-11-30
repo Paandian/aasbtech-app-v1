@@ -7,6 +7,9 @@ import {
   AdminEmailTestSchema,
   AdminIntegrationApproveSchema,
   AdminIntegrationBatchListQuerySchema,
+  AdminIntegrationBulkIdsSchema,
+  AdminIntegrationBulkRejectSchema,
+  AdminIntegrationHousekeepingRunSchema,
   AdminIntegrationRejectSchema,
   AdminIntegrationRowListQuerySchema,
   AdminJobListQuerySchema,
@@ -201,6 +204,35 @@ export function adminRouter({
     const input = AdminIntegrationRejectSchema.parse(req.body);
     res.json({ data: await integrations.reject(auth, parseId(req.params['id']), input, requestContext(req)) });
   });
+
+  // Bulk decisions are deliberately limited to pending rows; a decided row is history.
+  router.post('/integration/rows/bulk-reject', requirePermission('integration.approve'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminIntegrationBulkRejectSchema.parse(req.body);
+    res.json({ data: await integrations.bulkReject(auth, input, requestContext(req)) });
+  });
+
+  router.post('/integration/rows/bulk-delete', requirePermission('integration.approve'), async (req, res) => {
+    const auth = requireAuth(req);
+    const input = AdminIntegrationBulkIdsSchema.parse(req.body);
+    res.json({ data: await integrations.bulkDelete(auth, input, requestContext(req)) });
+  });
+
+  router.get('/integration/housekeeping', requirePermission('integration.view'), async (req, res) => {
+    const auth = requireAuth(req);
+    res.json({ data: await integrations.housekeeping(auth) });
+  });
+
+  router.post(
+    '/integration/housekeeping/run',
+    requirePermission('integration.approve'),
+    requireSuperAdmin,
+    async (req, res) => {
+      const auth = requireAuth(req);
+      const input = AdminIntegrationHousekeepingRunSchema.parse(req.body ?? {});
+      res.json({ data: await integrations.runHousekeeping(auth, input, requestContext(req)) });
+    },
+  );
 
   // System & operations. Every route is super-administrator only, independent of the permission rows.
   router.get('/settings', requirePermission('admin.settings'), requireSuperAdmin, async (req, res) => {

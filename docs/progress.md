@@ -489,22 +489,31 @@ primary navigation.
 `temp` â†’ `processed/cases` or `error/cases`, `.csv` only, V3 date/time validation, staged `merimen_data` rows, and
 browser-side approve-to-casefile. The `merimen/` folder is unused.
 
+**Implemented 2026-12-01 (local, no live host touched):** parser, local/SFTP source with temp move and collision
+suffixes, raw copy + batch/row ingest with the `case_id + claim_no + claim_action` idempotency key, existing-casefile
+match warning, hourly worker job (15-minute timeout, `job_run`), one-shot `pnpm merimen:once`, admin review that creates
+the casefile through the Add Case service when no match exists, duplicate summary/filter, bulk reject and bulk delete of
+duplicate pending rows, reviewer permissions, and a preview/run housekeeping job with 90/180/365/365-day defaults.
+Migration `20261201120000_merimen_ingest` adds `skipped_count`, `claim_action`, `dedupe_key` and
+`matched_casefile_id`. Local sample: 28 rows + 1 in-file duplicate, processed file created.
+
 The V4 plan keeps Merimen's existing folder and credentials at cutover, but uses a **shadow folder**
 (`/var/www/application/csv_inbound_v4`) during UAT so V3 continues processing live files untouched. V4 runs as `aasb`;
-`paandian` is the administrative operator. The work is a worker job + raw archive + batch/row ingest + server-side
-review/create casefile, not the full Merimen SRS.
+`paandian` is the administrative operator.
 
 Confirmed 2026-12-01: reviewers are `admin`, `super_admin`, `manager` and `clerk` only (no branch roles); the SRS
 idempotency key is added so re-sends update/skip instead of duplicating; existing email-created casefiles are detected
 and the reviewer can reject/delete the redundant staged row (bulk select-all included); a housekeeping panel/job handles
-retention and disk usage; modern SFTP KEX is tried first and Merimen is contacted only if their server refuses it. Open:
-confirm the shadow path and retention values before the first housekeeping run.
+retention and disk usage; modern SFTP KEX is tried first and Merimen is contacted only if their server refuses it.
+
+Remaining before UAT: owner deploys to the shadow folder, runs the SFTP smoke test with the UAT credential, confirms
+retention values, and performs the manual first run. Do not point V4 at the live V3 folder while the V3 scheduler runs.
 
 ---
 
 ## 7. How to resume
 
-**Current state (2026-11-30):** ADM-0 through ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal, P5-07 reports/acknowledgement, the fraud tri-state, profile/avatar, Welcome/TAT summary, My Tasks, Listing, the Director dashboard, the navigation shell and the P5-08 claims module are live. The 2026-11-30 UI/feature pass is complete. **Next: the Merimen integration patch in `docs/merimen-v4-plan.md`, then the UAT deployment.** The migrations not yet on an older database include `20261128120000_claim_event`, `20261128130000_claims_v4_foundation`, `20261130120000_casefile_fraud_status` and `20261130130000_user_tat_alerts_toggle`; the seed reports **41 permissions / 177 role_permissions**. `db:deploy` and `db:seed` are safe to rerun.
+**Current state (2026-12-01):** ADM-0 through ADM-8, P5-05 Detail-Search/TAT, P5-02 NRIC reveal, P5-07 reports/acknowledgement, the fraud tri-state, profile/avatar, Welcome/TAT summary, My Tasks, Listing, the Director dashboard, the navigation shell, the P5-08 claims module and the Merimen V4 parity slice are live. **Next: the owner's UAT shadow-folder deployment and SFTP smoke test in `docs/merimen-v4.md`, then the UAT deployment.** The migrations not yet on an older database include `20261128120000_claim_event`, `20261128130000_claims_v4_foundation`, `20261130120000_casefile_fraud_status`, `20261130130000_user_tat_alerts_toggle` and `20261201120000_merimen_ingest`; the seed reports **41 permissions / 181 role_permissions**. `db:deploy` and `db:seed` are safe to rerun.
 
 From a fresh pull on an existing development machine:
 
@@ -512,8 +521,8 @@ From a fresh pull on an existing development machine:
 git pull
 pnpm install --frozen-lockfile
 pnpm db:generate
-pnpm db:deploy                          # claim_event + claims_v4_foundation (and any earlier pending migration)
-pnpm db:seed                            # 39 permissions / 168 role_permissions; claim settings use code defaults
+pnpm db:deploy                          # claim_event, claims_v4_foundation, fraud, TAT and Merimen ingest
+pnpm db:seed                            # 41 permissions / 181 role_permissions; claim settings use code defaults
 pnpm exec prisma migrate status         # must say "Database schema is up to date"
 pnpm exec playwright install chromium   # once per machine, needed for `pnpm test:e2e`
 

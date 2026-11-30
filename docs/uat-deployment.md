@@ -1,6 +1,6 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** blocked on the Merimen integration patch. The first run is manual, with the owner operating SSH on the
+**Status:** Merimen V4 parity is implemented locally; the first run is manual, with the owner operating SSH on the
 shared V3 host; the agent does not connect to the server. After Merimen is signed off and CI is green, confirm the agreed
 window, the V4 dump, the document copy and the SMTP test sink, then follow §5-11.
 
@@ -302,7 +302,7 @@ Record total mismatches, console errors and any missing data against the dump ti
 - [ ] CI green on the release commit; artifact downloaded from that run.
 - [ ] Host, DNS and certificate ready; `v4.aasbtech.com` resolves to the host.
 - [ ] V4 dump and matching document copy loaded; timestamps recorded.
-- [ ] `db:deploy`, `db:seed`, `db:check` clean; 41 / 177.
+- [ ] `db:deploy`, `db:seed`, `db:check` clean; 41 / 181.
 - [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` false.
 - [ ] SMTP redirect verified; no real recipients.
 - [ ] `/healthz`, `/readyz`, sign-in, reload and sign-out pass.

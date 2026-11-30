@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
-import { IdSchema, IsoDateTimeSchema, PageMetaSchema } from './common.js';
+import { BusinessDateSchema, IdSchema, IsoDateTimeSchema, PageMetaSchema } from './common.js';
 
 /**
- * ADM-5 integrations. The read side is `integration.view`; approve/reject needs `integration.approve`. Only admin and
- * super administrator retain those permissions after D7; the V3 Merimen access for clerks/managers is closed.
+ * ADM-5 integrations. The read side is `integration.view`; approve/reject needs `integration.approve`. The reviewer
+ * decision of 2026-12-01 grants both to admin, super administrator, manager and clerk; branch roles stay out so a
+ * branch cannot review the feed.
  *
  * The row payload is returned only in the detail call and is redacted before it leaves the server. `review_comment` is
  * the reviewer's note; `error` remains the parser/technical failure.
@@ -19,6 +20,7 @@ export const AdminIntegrationBatchSchema = z.object({
   file_name: z.string(),
   received_at: IsoDateTimeSchema,
   row_count: z.number().int().min(0),
+  skipped_count: z.number().int().min(0),
   status: AdminIntegrationBatchStatusSchema,
   error: z.string().nullable(),
 });
@@ -47,6 +49,7 @@ export const AdminIntegrationSummarySchema = z.object({
   approved: z.number().int().min(0),
   rejected: z.number().int().min(0),
   error: z.number().int().min(0),
+  duplicate: z.number().int().min(0),
 });
 
 export type AdminIntegrationSummary = z.infer<typeof AdminIntegrationSummarySchema>;
@@ -58,6 +61,7 @@ const RowBase = {
   batch_source: z.string(),
   external_case_id: z.string(),
   claim_no: z.string(),
+  claim_action: z.string(),
   status: AdminIntegrationRowStatusSchema,
   error: z.string().nullable(),
   review_comment: z.string().nullable(),
@@ -66,6 +70,9 @@ const RowBase = {
   processed_at: IsoDateTimeSchema.nullable(),
   casefile_id: IdSchema.nullable(),
   casefile_reference: z.string().nullable(),
+  matched_casefile_id: IdSchema.nullable(),
+  /** True when an existing casefile already carries this claim number; the row is a candidate duplicate. */
+  duplicate: z.boolean(),
   batch_received_at: IsoDateTimeSchema,
 };
 
@@ -86,6 +93,11 @@ export const AdminIntegrationRowListQuerySchema = z.strictObject({
   batch_id: z.coerce.number().int().positive().optional(),
   status: AdminIntegrationRowStatusSchema.optional(),
   q: z.string().trim().min(1).max(120).optional(),
+  /** Only rows whose claim number already matches a casefile. */
+  duplicates_only: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type AdminIntegrationRowListQuery = z.infer<typeof AdminIntegrationRowListQuerySchema>;
@@ -100,6 +112,15 @@ export type AdminIntegrationRowPage = z.infer<typeof AdminIntegrationRowPageSche
 
 export const AdminIntegrationApproveSchema = z.strictObject({
   comment: z.string().trim().max(500).optional(),
+  /** Required when the row does not already match an existing casefile. */
+  department_id: IdSchema.optional(),
+  insurer_id: IdSchema.optional(),
+  file_classification_id: IdSchema.nullable().optional(),
+  branch_id: IdSchema.nullable().optional(),
+  handler_id: IdSchema.nullable().optional(),
+  state_id: IdSchema.nullable().optional(),
+  place_of_loss: z.string().trim().max(255).optional(),
+  assignment_date: BusinessDateSchema.optional(),
 });
 
 export type AdminIntegrationApprove = z.infer<typeof AdminIntegrationApproveSchema>;
@@ -109,3 +130,73 @@ export const AdminIntegrationRejectSchema = z.strictObject({
 });
 
 export type AdminIntegrationReject = z.infer<typeof AdminIntegrationRejectSchema>;
+
+/** Bulk decisions for the review queue; re-sent Merimen files often leave several redundant rows. */
+export const AdminIntegrationBulkIdsSchema = z.strictObject({
+  ids: z.array(IdSchema).min(1).max(200),
+});
+
+export const AdminIntegrationBulkRejectSchema = AdminIntegrationBulkIdsSchema.extend({
+  comment: z.string().trim().min(1).max(500),
+});
+
+export type AdminIntegrationBulkReject = z.infer<typeof AdminIntegrationBulkRejectSchema>;
+
+export type AdminIntegrationBulkDelete = z.infer<typeof AdminIntegrationBulkIdsSchema>;
+
+export const AdminIntegrationBulkResultSchema = z.object({
+  updated: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+});
+
+export type AdminIntegrationBulkResult = z.infer<typeof AdminIntegrationBulkResultSchema>;
+
+/* Housekeeping ------------------------------------------------------------------------------------------------ */
+
+export const AdminIntegrationRetentionSchema = z.object({
+  processed_days: z.number().int().min(0),
+  error_days: z.number().int().min(0),
+  raw_days: z.number().int().min(0),
+  row_days: z.number().int().min(0),
+});
+
+export type AdminIntegrationRetention = z.infer<typeof AdminIntegrationRetentionSchema>;
+
+export const AdminIntegrationHousekeepingSchema = z.object({
+  retention: AdminIntegrationRetentionSchema,
+  folder_files: z.object({
+    processed: z.number().int().min(0),
+    error: z.number().int().min(0),
+    temp: z.number().int().min(0),
+  }),
+  raw_files: z.number().int().min(0),
+  raw_bytes: z.number().int().min(0),
+  terminal_rows: z.number().int().min(0),
+  eligible: z.object({
+    processed: z.number().int().min(0),
+    error: z.number().int().min(0),
+    temp: z.number().int().min(0),
+    raw: z.number().int().min(0),
+    rows: z.number().int().min(0),
+  }),
+  last_run_at: IsoDateTimeSchema.nullable(),
+});
+
+export type AdminIntegrationHousekeeping = z.infer<typeof AdminIntegrationHousekeepingSchema>;
+
+export const AdminIntegrationHousekeepingRunSchema = z.strictObject({
+  dry_run: z.boolean().default(false),
+});
+
+export type AdminIntegrationHousekeepingRun = z.infer<typeof AdminIntegrationHousekeepingRunSchema>;
+
+export const AdminIntegrationHousekeepingRunResultSchema = z.object({
+  dry_run: z.boolean(),
+  processed: z.number().int().min(0),
+  error: z.number().int().min(0),
+  temp: z.number().int().min(0),
+  raw: z.number().int().min(0),
+  rows: z.number().int().min(0),
+});
+
+export type AdminIntegrationHousekeepingRunResult = z.infer<typeof AdminIntegrationHousekeepingRunResultSchema>;

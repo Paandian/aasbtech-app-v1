@@ -92,7 +92,28 @@ Edit `.env`:
 - `APP_ENCRYPTION_KEY` from `openssl rand -base64 32` (exactly 32 bytes after decoding);
 - `APP_WEB_URL=https://<your-domain>`;
 - the SMTP block for the provider (UAT: SMTP pointed at a test inbox or a redirect/allowlist; `log` is rejected when
-  `NODE_ENV=production`).
+  `NODE_ENV=production`);
+- the Merimen block for UAT (keep `MERIMEN_ENABLED=false` until the shadow run is ready):
+
+  ```dotenv
+  MERIMEN_ENABLED="false"
+  MERIMEN_SOURCE="local"                 # switch to sftp for the UAT smoke test
+  MERIMEN_LOCAL_ROOT="/var/www/application/csv_inbound_v4"
+  MERIMEN_SFTP_HOST=""
+  MERIMEN_SFTP_PORT="22"
+  MERIMEN_SFTP_USERNAME=""
+  MERIMEN_SFTP_PASSWORD=""
+  MERIMEN_SFTP_INCOMING_DIR="incoming/cases"
+  MERIMEN_SFTP_TEMP_DIR="temp"
+  MERIMEN_SFTP_PROCESSED_DIR="processed/cases"
+  MERIMEN_SFTP_ERROR_DIR="error/cases"
+  MERIMEN_INTERVAL_MS="3600000"
+  MERIMEN_MAX_FILE_BYTES="26214400"
+  ```
+
+  `MERIMEN_SOURCE=local` keeps the first shadow run entirely on the host folder and never opens an SFTP connection. The
+  one-shot checks are `sudo -u aasb pnpm merimen:once` and the non-destructive
+  `sudo -u aasb pnpm merimen:housekeeping` (add `-- --apply` only when the preview is correct).
 
 Install, migrate, seed and prove the server shape:
 

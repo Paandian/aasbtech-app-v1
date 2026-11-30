@@ -59,6 +59,29 @@ const EnvSchema = z
     DOCS_ROOT: z.string().min(1).default('data/docs'),
     /** When set, downloads are served by Nginx through X-Accel-Redirect instead of streamed by Node. */
     DOCS_ACCEL_PREFIX: z.string().optional(),
+
+    /** Merimen CSV feed. Local mode is for development/UAT; SFTP is the V3-compatible production source. */
+    MERIMEN_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    MERIMEN_SOURCE: z.enum(['local', 'sftp']).default('local'),
+    MERIMEN_LOCAL_ROOT: z.string().min(1).default('data/integration'),
+    MERIMEN_SFTP_HOST: z.string().min(1).optional(),
+    MERIMEN_SFTP_PORT: z.coerce.number().int().min(1).max(65_535).default(22),
+    MERIMEN_SFTP_USERNAME: z.string().min(1).optional(),
+    MERIMEN_SFTP_PASSWORD: z.string().optional(),
+    MERIMEN_SFTP_INCOMING_DIR: z.string().min(1).default('incoming/cases'),
+    MERIMEN_SFTP_TEMP_DIR: z.string().min(1).default('temp'),
+    MERIMEN_SFTP_PROCESSED_DIR: z.string().min(1).default('processed/cases'),
+    MERIMEN_SFTP_ERROR_DIR: z.string().min(1).default('error/cases'),
+    MERIMEN_INTERVAL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(3_600_000),
+    MERIMEN_MAX_FILE_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1_024)
+      .max(50 * 1024 * 1024)
+      .default(25 * 1024 * 1024),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === 'production' && value.MAIL_TRANSPORT !== 'smtp') {

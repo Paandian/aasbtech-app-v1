@@ -15,6 +15,9 @@ import type {
   AdminIntegrationApprove,
   AdminIntegrationBatchListQuery,
   AdminIntegrationBatchPage,
+  AdminIntegrationBulkResult,
+  AdminIntegrationHousekeeping,
+  AdminIntegrationHousekeepingRunResult,
   AdminIntegrationReject,
   AdminIntegrationRowDetail,
   AdminIntegrationRowListQuery,
@@ -280,6 +283,7 @@ export async function getAdminIntegrationRows(query: AdminIntegrationRowListQuer
   if (query.batch_id !== undefined) params.set('batch_id', String(query.batch_id));
   if (query.status) params.set('status', query.status);
   if (query.q) params.set('q', query.q);
+  if (query.duplicates_only) params.set('duplicates_only', 'true');
   return apiFetch<AdminIntegrationRowPage>(`/admin/integration/rows?${params.toString()}`);
 }
 
@@ -307,6 +311,40 @@ export async function rejectAdminIntegrationRow(
     await apiFetch<Envelope<AdminIntegrationRowDetail>>(`/admin/integration/rows/${String(id)}/reject`, {
       method: 'POST',
       body: input,
+    })
+  ).data;
+}
+
+export async function bulkRejectAdminIntegrationRows(
+  ids: number[],
+  comment: string,
+): Promise<AdminIntegrationBulkResult> {
+  return (
+    await apiFetch<Envelope<AdminIntegrationBulkResult>>('/admin/integration/rows/bulk-reject', {
+      method: 'POST',
+      body: { ids, comment },
+    })
+  ).data;
+}
+
+export async function bulkDeleteAdminIntegrationRows(ids: number[]): Promise<AdminIntegrationBulkResult> {
+  return (
+    await apiFetch<Envelope<AdminIntegrationBulkResult>>('/admin/integration/rows/bulk-delete', {
+      method: 'POST',
+      body: { ids },
+    })
+  ).data;
+}
+
+export async function getAdminIntegrationHousekeeping(): Promise<AdminIntegrationHousekeeping> {
+  return (await apiFetch<Envelope<AdminIntegrationHousekeeping>>('/admin/integration/housekeeping')).data;
+}
+
+export async function runAdminIntegrationHousekeeping(dryRun: boolean): Promise<AdminIntegrationHousekeepingRunResult> {
+  return (
+    await apiFetch<Envelope<AdminIntegrationHousekeepingRunResult>>('/admin/integration/housekeeping/run', {
+      method: 'POST',
+      body: { dry_run: dryRun },
     })
   ).data;
 }

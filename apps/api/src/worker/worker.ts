@@ -1,22 +1,40 @@
 import '../env-file.js';
 
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { runClaimCalendar } from '../claims/calendar.js';
 import { env } from '../config.js';
 import { createPrismaClient } from '../db/prisma.js';
+import { runMerimenHousekeepingJobOnce, runMerimenJobOnce } from '../integrations/merimen-job.js';
 import { logger } from '../logger.js';
 import { mailSettingsFromEnv } from '../mail/settings.js';
 import { runTatDigestOnce, TAT_DIGEST_JOB } from '../notifications/tat-digest.js';
+import { createDocumentStorage } from '../storage/storage.js';
 
 import { claimOutboxBatch, requeueStaleSending, runOutboxOnce } from './outbox.js';
 import { createNotificationSender } from './sender.js';
 
 const prisma = createPrismaClient();
 const sender = createNotificationSender(mailSettingsFromEnv(env), logger);
+const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const documentStorage = createDocumentStorage({
+  root: resolve(repositoryRoot, env.DOCS_ROOT),
+  ...(env.DOCS_ACCEL_PREFIX ? { accelPrefix: env.DOCS_ACCEL_PREFIX } : {}),
+});
 
 const CALENDAR_INTERVAL_MS = 60_000;
 let lastCalendarAt = 0;
 const TAT_DIGEST_INTERVAL_MS = 60_000;
 let lastTatDigestAt = 0;
+const MERIMEN_INTERVAL_MS = env.MERIMEN_INTERVAL_MS;
+/** V3 started 60 seconds after boot; keep that grace period, then run hourly. */
+let lastMerimenAt = Date.now() - MERIMEN_INTERVAL_MS + 60_000;
+let merimenRunning = false;
+const MERIMEN_HOUSEKEEPING_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** Start the first automatic run a day after boot; the admin can preview/run it immediately. */
+let lastHousekeepingAt = Date.now();
+let housekeepingRunning = false;
 
 /** The calendar is minute-granular; most calls do no writes, so a job run is recorded only when something moved. */
 async function runCalendarOnce(): Promise<void> {
@@ -52,6 +70,47 @@ async function runTatDigestJobOnce(): Promise<void> {
     data: { status: 'OK', finished_at: new Date(), stats: result },
   });
   logger.info(result, 'TAT digest queued');
+}
+
+/** The Merimen switch is off by default. A local/UAT run can use the dedicated one-shot command. */
+async function runMerimenJob(): Promise<void> {
+  const now = new Date();
+  if (merimenRunning || now.getTime() - lastMerimenAt < MERIMEN_INTERVAL_MS) return;
+  lastMerimenAt = now.getTime();
+  merimenRunning = true;
+  try {
+    await runMerimenJobOnce({
+      prisma,
+      storage: documentStorage,
+      env,
+      logger,
+      repositoryRoot,
+      now,
+    });
+  } finally {
+    merimenRunning = false;
+  }
+}
+
+/** Runs at most once a day; the same manual action is available on the Integrations page. */
+async function runMerimenHousekeepingJob(): Promise<void> {
+  const now = new Date();
+  if (housekeepingRunning || now.getTime() - lastHousekeepingAt < MERIMEN_HOUSEKEEPING_INTERVAL_MS) return;
+  lastHousekeepingAt = now.getTime();
+  housekeepingRunning = true;
+  try {
+    await runMerimenHousekeepingJobOnce({
+      prisma,
+      storage: documentStorage,
+      env,
+      logger,
+      repositoryRoot,
+      dryRun: false,
+      now,
+    });
+  } finally {
+    housekeepingRunning = false;
+  }
 }
 
 // A previous process may have died between claim and delivery. Single worker, so these are ours to finish.
@@ -125,6 +184,18 @@ async function runForever(): Promise<void> {
       logger.error({ err: error }, 'TAT digest failed');
     }
 
+    try {
+      await runMerimenJob();
+    } catch (error) {
+      logger.error({ err: error }, 'Merimen ingest failed');
+    }
+
+    try {
+      await runMerimenHousekeepingJob();
+    } catch (error) {
+      logger.error({ err: error }, 'Merimen housekeeping failed');
+    }
+
     if (controller.signal.aborted) break;
     await sleep(env.OUTBOX_POLL_INTERVAL_MS, controller.signal);
   }
@@ -149,6 +220,23 @@ if (process.argv.includes('--once')) {
     logger.info(calendar, 'claim calendar run complete');
     const digest = await runTatDigestOnce(prisma);
     logger.info(digest, 'TAT digest run complete');
+    const merimen = await runMerimenJobOnce({
+      prisma,
+      storage: documentStorage,
+      env,
+      logger,
+      repositoryRoot,
+    });
+    logger.info(merimen, 'Merimen ingest run complete');
+    const housekeeping = await runMerimenHousekeepingJobOnce({
+      prisma,
+      storage: documentStorage,
+      env,
+      logger,
+      repositoryRoot,
+      dryRun: true,
+    });
+    logger.info(housekeeping, 'Merimen housekeeping preview complete');
   } catch (error) {
     logger.error({ err: error }, 'outbox run failed');
     process.exitCode = 1;

@@ -60,6 +60,8 @@ const clerkBundle = [
   'document.upload',
   'report.view',
   'report.export',
+  'integration.view',
+  'integration.approve',
 ];
 
 const managerBundle = [
@@ -86,6 +88,8 @@ const BRANCH_ROLE_EXCLUDED = [
   'casefile.assign.branch',
   'casefile.update',
   'casefile.cancel',
+  'integration.view',
+  'integration.approve',
 ] as const;
 const branchRoleBundle = (codes: ReadonlyArray<string>): string[] =>
   branchScoped(codes).filter((code) => !(BRANCH_ROLE_EXCLUDED as readonly string[]).includes(code));

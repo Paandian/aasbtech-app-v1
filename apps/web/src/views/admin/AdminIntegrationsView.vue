@@ -5,24 +5,35 @@ import { RouterLink } from 'vue-router';
 
 import {
   approveAdminIntegrationRow,
+  bulkDeleteAdminIntegrationRows,
+  bulkRejectAdminIntegrationRows,
   getAdminIntegrationBatches,
+  getAdminIntegrationHousekeeping,
   getAdminIntegrationRow,
   getAdminIntegrationRows,
   rejectAdminIntegrationRow,
+  runAdminIntegrationHousekeeping,
 } from '../../api/admin';
+import { getMasterReference } from '../../api/reference';
 import AdminPageHeader from '../../components/AdminPageHeader.vue';
 import AdminPanel from '../../components/AdminPanel.vue';
 import AppDialog from '../../components/AppDialog.vue';
 import { formatQuantity, formatTimestamp } from '../../lib/format';
 import { useAuthStore } from '../../stores/auth';
 
-import type { AdminIntegrationRow, AdminIntegrationRowDetail, AdminIntegrationRowStatus } from '@aasb/contracts';
+import type {
+  AdminIntegrationHousekeeping,
+  AdminIntegrationRow,
+  AdminIntegrationRowDetail,
+  AdminIntegrationRowStatus,
+} from '@aasb/contracts';
 
 const auth = useAuthStore();
 const queryClient = useQueryClient();
 
 const canApprove = computed(() => auth.hasPermission('integration.approve'));
 const canOpenCasefile = computed(() => auth.hasPermission('casefile.read.all'));
+const canHousekeep = computed(() => auth.user?.roles.includes('super_admin') ?? false);
 
 /* Batches ------------------------------------------------------------------------------------------------------ */
 
@@ -41,11 +52,13 @@ const batchPages = computed(() => Math.max(1, Math.ceil(batchTotal.value / batch
 const selectedBatch = ref<number | null>(null);
 const search = ref('');
 const status = ref<'all' | AdminIntegrationRowStatus>('all');
+const duplicatesOnly = ref(false);
 const page = ref(1);
 const pageSize = ref(25);
 const banner = ref('');
+const selected = ref<number[]>([]);
 
-watch([search, status, selectedBatch], () => {
+watch([search, status, selectedBatch, duplicatesOnly], () => {
   page.value = 1;
 });
 watch(pageSize, () => {
@@ -57,6 +70,7 @@ const filters = computed(() => ({
   page_size: pageSize.value,
   ...(selectedBatch.value === null ? {} : { batch_id: selectedBatch.value }),
   ...(status.value === 'all' ? {} : { status: status.value }),
+  duplicates_only: duplicatesOnly.value,
   ...(search.value.trim() ? { q: search.value.trim() } : {}),
 }));
 
@@ -68,17 +82,42 @@ const rowsQuery = useQuery({
 const rows = computed(() => rowsQuery.data.value?.data ?? []);
 const total = computed(() => rowsQuery.data.value?.meta.total ?? 0);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
-const summary = computed(() => rowsQuery.data.value?.summary ?? { pending: 0, approved: 0, rejected: 0, error: 0 });
+const summary = computed(
+  () => rowsQuery.data.value?.summary ?? { pending: 0, approved: 0, rejected: 0, error: 0, duplicate: 0 },
+);
 const showingFrom = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1));
 const showingTo = computed(() => Math.min(page.value * pageSize.value, total.value));
 const isBusy = computed(() => batchesQuery.isFetching.value || rowsQuery.isFetching.value);
+const canBulkDelete = computed(() => rows.value.some((row) => selected.value.includes(row.id) && row.duplicate));
 
 const metrics = computed(() => [
-  { label: 'Pending', value: summary.value.pending, hint: 'Awaiting a decision', tone: 'amber' },
+  {
+    label: 'Pending',
+    value: summary.value.pending,
+    hint: `${formatQuantity(summary.value.duplicate)} duplicate candidate${summary.value.duplicate === 1 ? '' : 's'}`,
+    tone: 'amber',
+  },
   { label: 'Approved', value: summary.value.approved, hint: 'Accepted into the casefile flow', tone: 'green' },
   { label: 'Rejected', value: summary.value.rejected, hint: 'Rejected with a reason', tone: 'rose' },
   { label: 'Errors', value: summary.value.error, hint: 'Parser or import failures', tone: 'slate' },
 ]);
+
+watch(rows, () => {
+  // A new page or filter leaves no selection behind; a decided row cannot be bulk-acted on.
+  selected.value = selected.value.filter((id) => rows.value.some((row) => row.id === id && row.status === 'PENDING'));
+});
+
+const allSelected = computed(() => rows.value.length > 0 && rows.value.every((row) => selected.value.includes(row.id)));
+
+function toggleRow(id: number): void {
+  selected.value = selected.value.includes(id)
+    ? selected.value.filter((value) => value !== id)
+    : [...selected.value, id];
+}
+
+function toggleAll(): void {
+  selected.value = allSelected.value ? [] : rows.value.map((row) => row.id);
+}
 
 function goToPage(target: number): void {
   page.value = Math.min(Math.max(1, target), totalPages.value);
@@ -143,11 +182,44 @@ const action = ref<'approve' | 'reject'>('approve');
 const comment = ref('');
 const actionBusy = ref(false);
 const actionError = ref('');
+const departmentId = ref<number | ''>('');
+const insurerId = ref<number | ''>('');
+const assignmentDate = ref('');
+const placeOfLoss = ref('');
+
+const masterQuery = useQuery({
+  queryKey: ['reference', 'master'],
+  queryFn: getMasterReference,
+  staleTime: 5 * 60 * 1000,
+});
+const departments = computed(() => masterQuery.data.value?.departments ?? []);
+const insurers = computed(() => masterQuery.data.value?.insurers ?? []);
+const needsCasefile = computed(
+  () => detail.value !== null && detail.value.casefile_id === null && detail.value.matched_casefile_id === null,
+);
 
 function openAction(kind: 'approve' | 'reject'): void {
   action.value = kind;
   comment.value = '';
   actionError.value = '';
+  departmentId.value = '';
+  insurerId.value = '';
+  assignmentDate.value = '';
+  placeOfLoss.value = '';
+  if (kind === 'approve' && detail.value) {
+    const payload =
+      detail.value.payload !== null && typeof detail.value.payload === 'object'
+        ? (detail.value.payload as Record<string, unknown>)
+        : {};
+    placeOfLoss.value = typeof payload['place_of_loss'] === 'string' ? payload['place_of_loss'] : '';
+    const assigned = typeof payload['assignment_date'] === 'string' ? payload['assignment_date'] : '';
+    assignmentDate.value = assigned;
+    const names = [payload['handling_insurer'], payload['claimant_insurer']]
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      .map((value) => value.trim().toLowerCase());
+    const matches = insurers.value.filter((insurer) => names.includes(insurer.name.trim().toLowerCase()));
+    if (matches.length === 1 && matches[0]) insurerId.value = matches[0].id;
+  }
   actionOpen.value = true;
 }
 
@@ -163,14 +235,26 @@ async function confirmAction(): Promise<void> {
     actionError.value = 'A reason is required to reject a row.';
     return;
   }
+  if (action.value === 'approve' && needsCasefile.value && departmentId.value === '') {
+    actionError.value = 'Choose a department before creating the casefile.';
+    return;
+  }
 
   actionBusy.value = true;
   actionError.value = '';
   try {
-    const updated =
-      action.value === 'approve'
-        ? await approveAdminIntegrationRow(row.id, comment.value.trim() ? { comment: comment.value.trim() } : {})
-        : await rejectAdminIntegrationRow(row.id, { comment: comment.value.trim() });
+    let updated: AdminIntegrationRowDetail;
+    if (action.value === 'approve') {
+      updated = await approveAdminIntegrationRow(row.id, {
+        ...(comment.value.trim() ? { comment: comment.value.trim() } : {}),
+        ...(needsCasefile.value && departmentId.value !== '' ? { department_id: departmentId.value } : {}),
+        ...(needsCasefile.value && insurerId.value !== '' ? { insurer_id: insurerId.value } : {}),
+        ...(needsCasefile.value && assignmentDate.value ? { assignment_date: assignmentDate.value } : {}),
+        ...(needsCasefile.value && placeOfLoss.value.trim() ? { place_of_loss: placeOfLoss.value.trim() } : {}),
+      });
+    } else {
+      updated = await rejectAdminIntegrationRow(row.id, { comment: comment.value.trim() });
+    }
     detail.value = updated;
     actionOpen.value = false;
     banner.value =
@@ -188,12 +272,95 @@ async function confirmAction(): Promise<void> {
     actionBusy.value = false;
   }
 }
+
+/* Bulk decisions ---------------------------------------------------------------------------------------------- */
+
+const bulkOpen = ref(false);
+const bulkKind = ref<'reject' | 'delete'>('reject');
+const bulkComment = ref('');
+const bulkBusy = ref(false);
+const bulkError = ref('');
+
+function openBulk(kind: 'reject' | 'delete'): void {
+  if (selected.value.length === 0) return;
+  bulkKind.value = kind;
+  bulkComment.value = '';
+  bulkError.value = '';
+  bulkOpen.value = true;
+}
+
+function closeBulk(): void {
+  if (bulkBusy.value) return;
+  bulkOpen.value = false;
+}
+
+async function confirmBulk(): Promise<void> {
+  if (bulkBusy.value || selected.value.length === 0) return;
+  if (bulkKind.value === 'reject' && !bulkComment.value.trim()) {
+    bulkError.value = 'A reason is required to reject rows.';
+    return;
+  }
+  bulkBusy.value = true;
+  bulkError.value = '';
+  try {
+    const result =
+      bulkKind.value === 'reject'
+        ? await bulkRejectAdminIntegrationRows(selected.value, bulkComment.value.trim())
+        : await bulkDeleteAdminIntegrationRows(selected.value);
+    banner.value =
+      bulkKind.value === 'reject'
+        ? `${formatQuantity(result.updated)} row(s) rejected.`
+        : `${formatQuantity(result.updated)} duplicate row(s) deleted.`;
+    if (result.skipped > 0) banner.value += ` ${formatQuantity(result.skipped)} skipped.`;
+    selected.value = [];
+    bulkOpen.value = false;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin', 'integrations'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] }),
+    ]);
+  } catch (value) {
+    bulkError.value = value instanceof Error ? value.message : 'Could not update the rows.';
+  } finally {
+    bulkBusy.value = false;
+  }
+}
+
+/* Housekeeping ------------------------------------------------------------------------------------------------ */
+
+const housekeepingQuery = useQuery({
+  queryKey: ['admin', 'integrations', 'housekeeping'],
+  queryFn: getAdminIntegrationHousekeeping,
+});
+const housekeeping = computed<AdminIntegrationHousekeeping | null>(() => housekeepingQuery.data.value ?? null);
+const housekeepingBusy = ref(false);
+const housekeepingError = ref('');
+
+async function runHousekeeping(dryRun: boolean): Promise<void> {
+  if (housekeepingBusy.value) return;
+  housekeepingBusy.value = true;
+  housekeepingError.value = '';
+  try {
+    const result = await runAdminIntegrationHousekeeping(dryRun);
+    banner.value = dryRun
+      ? `Preview: ${formatQuantity(result.processed + result.error + result.temp)} folder file(s), ${formatQuantity(result.raw)} raw copy(ies) and ${formatQuantity(result.rows)} row(s) are past retention.`
+      : `Housekeeping removed ${formatQuantity(result.processed + result.error + result.temp)} folder file(s), ${formatQuantity(result.raw)} raw copy(ies) and ${formatQuantity(result.rows)} row(s).`;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin', 'integrations'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin', 'jobs'] }),
+    ]);
+  } catch (value) {
+    housekeepingError.value = value instanceof Error ? value.message : 'Could not run housekeeping.';
+  } finally {
+    housekeepingBusy.value = false;
+  }
+}
 </script>
 
 <template>
   <AdminPageHeader
     title="Integrations"
-    lede="Merimen batches and the pending-row review queue. Approving links a matching casefile by claim number; it does not create one. The SFTP scheduler stays off until a super administrator enables it under Settings → Scheduled jobs."
+    lede="Merimen batches and the review queue. Approval links the claim's casefile when one exists and creates the casefile when it does not. The SFTP scheduler stays off until a super administrator enables it under Settings → Scheduled jobs."
   />
 
   <div class="admin-stack">
@@ -372,14 +539,36 @@ async function confirmAction(): Promise<void> {
             <option value="">All batches</option>
             <option v-for="batch in batches" :key="batch.id" :value="batch.id">{{ batch.file_name }}</option>
           </select>
+          <label class="integration-toggle">
+            <input v-model="duplicatesOnly" type="checkbox" />
+            <span>Duplicates only</span>
+          </label>
+          <template v-if="canApprove && selected.length > 0">
+            <span class="admin-chip">{{ formatQuantity(selected.length) }} selected</span>
+            <button class="btn btn-danger btn-sm" type="button" @click="openBulk('reject')">Reject selected</button>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              :disabled="!canBulkDelete"
+              :title="
+                canBulkDelete
+                  ? 'Delete rows that duplicate an existing casefile'
+                  : 'Only duplicate pending rows can be deleted'
+              "
+              @click="openBulk('delete')"
+            >
+              Delete duplicates
+            </button>
+          </template>
           <button
-            v-if="selectedBatch !== null || search || status !== 'all'"
+            v-if="selectedBatch !== null || search || status !== 'all' || duplicatesOnly"
             class="btn btn-secondary btn-sm"
             type="button"
             @click="
               selectedBatch = null;
               search = '';
               status = 'all';
+              duplicatesOnly = false;
             "
           >
             Clear filters
@@ -389,14 +578,23 @@ async function confirmAction(): Promise<void> {
         <div class="admin-table-wrap" :class="{ 'is-busy': isBusy }">
           <table class="admin-table integration-rows">
             <colgroup>
-              <col style="width: 22%" />
-              <col style="width: 16%" />
+              <col style="width: 4%" />
+              <col style="width: 21%" />
+              <col style="width: 15%" />
               <col style="width: 10%" />
-              <col style="width: 26%" />
+              <col style="width: 24%" />
               <col style="width: 26%" />
             </colgroup>
             <thead>
               <tr>
+                <th scope="col">
+                  <input
+                    type="checkbox"
+                    aria-label="Select every pending row on this page"
+                    :checked="allSelected"
+                    @change="toggleAll"
+                  />
+                </th>
                 <th scope="col">External case</th>
                 <th scope="col">Claim no</th>
                 <th scope="col">Status</th>
@@ -406,12 +604,12 @@ async function confirmAction(): Promise<void> {
             </thead>
             <tbody v-if="rowsQuery.isPending.value">
               <tr v-for="index in 6" :key="index" aria-hidden="true">
-                <td colspan="5"><span class="admin-skeleton" style="width: 70%"></span></td>
+                <td colspan="6"><span class="admin-skeleton" style="width: 70%"></span></td>
               </tr>
             </tbody>
             <tbody v-else-if="rows.length === 0">
               <tr>
-                <td colspan="5" class="admin-empty">No integration rows match these filters.</td>
+                <td colspan="6" class="admin-empty">No integration rows match these filters.</td>
               </tr>
             </tbody>
             <tbody v-else>
@@ -422,12 +620,23 @@ async function confirmAction(): Promise<void> {
                 @click="openDetail(row)"
                 @keydown.enter="openDetail(row)"
               >
+                <td data-label="Select" class="integration-select" @click.stop>
+                  <input
+                    v-if="row.status === 'PENDING'"
+                    type="checkbox"
+                    :aria-label="`Select ${row.external_case_id}`"
+                    :checked="selected.includes(row.id)"
+                    @change="toggleRow(row.id)"
+                  />
+                </td>
                 <td data-label="External case">
                   <div class="cell-strong mono">{{ row.external_case_id }}</div>
                   <div class="cell-sub">{{ row.batch_source }} · {{ row.batch_file_name }}</div>
                 </td>
                 <td data-label="Claim no">
                   <span class="mono">{{ row.claim_no }}</span>
+                  <span v-if="row.duplicate" class="duplicate-chip">Duplicate</span>
+                  <div v-if="row.claim_action" class="cell-sub">{{ row.claim_action }}</div>
                 </td>
                 <td data-label="Status">
                   <span class="row-status" :class="rowStatusTone(row.status)">{{ row.status }}</span>
@@ -496,6 +705,73 @@ async function confirmAction(): Promise<void> {
           </div>
         </template>
       </AdminPanel>
+
+      <AdminPanel
+        title="Housekeeping"
+        subtitle="Retention for processed CSVs, error CSVs, raw copies and decided rows. Preview before the first real run."
+        icon="clock"
+        tone="slate"
+      >
+        <template #badge>
+          <span class="admin-chip">{{ housekeepingQuery.isPending.value ? 'Loading…' : 'Daily job' }}</span>
+        </template>
+
+        <div v-if="housekeepingQuery.isError.value" class="admin-state is-error" role="alert">
+          {{ housekeepingQuery.error.value?.message ?? 'Could not load housekeeping.' }}
+        </div>
+        <div v-else-if="housekeeping" class="integration-housekeeping">
+          <dl class="admin-kv">
+            <dt>Processed CSVs</dt>
+            <dd>
+              Keep {{ housekeeping.retention.processed_days }} days ·
+              {{ formatQuantity(housekeeping.folder_files.processed) }} on disk ·
+              {{ formatQuantity(housekeeping.eligible.processed) }} past retention
+            </dd>
+            <dt>Error CSVs</dt>
+            <dd>
+              Keep {{ housekeeping.retention.error_days }} days ·
+              {{ formatQuantity(housekeeping.folder_files.error) }} on disk ·
+              {{ formatQuantity(housekeeping.eligible.error) }} past retention
+            </dd>
+            <dt>Temp CSVs</dt>
+            <dd>
+              {{ formatQuantity(housekeeping.folder_files.temp) }} on disk ·
+              {{ formatQuantity(housekeeping.eligible.temp) }} past retention
+            </dd>
+            <dt>Raw copies</dt>
+            <dd>
+              Keep {{ housekeeping.retention.raw_days }} days · {{ formatQuantity(housekeeping.raw_files) }} files ·
+              {{ formatQuantity(housekeeping.raw_bytes) }} bytes · {{ formatQuantity(housekeeping.eligible.raw) }} past
+              retention
+            </dd>
+            <dt>Decided rows</dt>
+            <dd>
+              Keep {{ housekeeping.retention.row_days }} days · {{ formatQuantity(housekeeping.terminal_rows) }} decided
+              · {{ formatQuantity(housekeeping.eligible.rows) }} past retention
+            </dd>
+            <dt>Last run</dt>
+            <dd>{{ housekeeping.last_run_at ? formatTimestamp(housekeeping.last_run_at) : 'Never' }}</dd>
+          </dl>
+          <div class="integration-housekeeping-actions">
+            <button class="btn btn-secondary" type="button" :disabled="housekeepingBusy" @click="runHousekeeping(true)">
+              {{ housekeepingBusy ? 'Working…' : 'Preview' }}
+            </button>
+            <button
+              v-if="canHousekeep"
+              class="btn btn-danger"
+              type="button"
+              :disabled="housekeepingBusy"
+              @click="runHousekeeping(false)"
+            >
+              Run now
+            </button>
+            <span class="form-note">
+              Retention is changed under Settings → Scheduled jobs. Pending rows are never removed.
+            </span>
+          </div>
+          <p v-if="housekeepingError" class="form-error" role="alert">{{ housekeepingError }}</p>
+        </div>
+      </AdminPanel>
     </template>
   </div>
 
@@ -540,6 +816,13 @@ async function confirmAction(): Promise<void> {
               </RouterLink>
               <span v-else>{{ detail.casefile_reference ?? 'Not linked' }}</span>
             </dd>
+            <dt>Duplicate check</dt>
+            <dd>
+              <template v-if="detail.matched_casefile_id !== null">
+                This claim number already has a casefile (#{{ detail.matched_casefile_id }}); approval links it.
+              </template>
+              <template v-else>No existing casefile; approval creates one.</template>
+            </dd>
             <dt>Reviewed by</dt>
             <dd>
               {{ detail.reviewer_name ?? '—' }}
@@ -581,9 +864,42 @@ async function confirmAction(): Promise<void> {
     @close="closeAction"
   >
     <p v-if="action === 'approve'">
-      Approve this row? It will be marked approved and linked to a casefile when exactly one claim-number match exists.
+      <template v-if="needsCasefile">
+        No casefile carries this claim number yet, so approval creates one from the Merimen row. Choose its department;
+        the insurer is matched from the payload when possible.
+      </template>
+      <template v-else>
+        Approve this row? It will be marked approved and linked to the existing casefile for this claim number.
+      </template>
     </p>
     <p v-else>Reject this row and keep the reason with it for support. A reason is required.</p>
+
+    <div v-if="action === 'approve' && needsCasefile" class="integration-form-grid">
+      <label class="field">
+        <span class="field-label">Department</span>
+        <select v-model="departmentId" class="input">
+          <option value="">Choose a department</option>
+          <option v-for="department in departments" :key="department.id" :value="department.id">
+            {{ department.name }}
+          </option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Insurer</span>
+        <select v-model="insurerId" class="input">
+          <option value="">Match from the payload</option>
+          <option v-for="insurer in insurers" :key="insurer.id" :value="insurer.id">{{ insurer.name }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Date of assignment</span>
+        <input v-model="assignmentDate" class="input" type="date" />
+      </label>
+      <label class="field">
+        <span class="field-label">Place of loss</span>
+        <input v-model="placeOfLoss" class="input" type="text" maxlength="255" />
+      </label>
+    </div>
 
     <label class="field">
       <span class="field-label">{{ action === 'approve' ? 'Comment (optional)' : 'Reason' }}</span>
@@ -607,6 +923,45 @@ async function confirmAction(): Promise<void> {
         @click="confirmAction"
       >
         {{ actionBusy ? 'Saving…' : action === 'approve' ? 'Approve row' : 'Reject row' }}
+      </button>
+    </template>
+  </AppDialog>
+
+  <AppDialog
+    v-if="bulkOpen"
+    :title="bulkKind === 'reject' ? 'Reject selected rows' : 'Delete duplicate rows'"
+    :subtitle="`${formatQuantity(selected.length)} row(s) selected`"
+    :tone="bulkKind === 'reject' ? 'danger' : 'info'"
+    @close="closeBulk"
+  >
+    <p v-if="bulkKind === 'reject'">Reject every pending selected row with one reason. Decided rows are skipped.</p>
+    <p v-else>
+      Delete the selected pending rows that duplicate an existing casefile. Rows without a casefile match are skipped;
+      an approved row is never deleted here.
+    </p>
+
+    <label v-if="bulkKind === 'reject'" class="field">
+      <span class="field-label">Reason</span>
+      <textarea
+        v-model="bulkComment"
+        class="input integration-comment-input"
+        maxlength="500"
+        placeholder="Why are these rows rejected?"
+      ></textarea>
+    </label>
+
+    <p v-if="bulkError" class="form-error" role="alert">{{ bulkError }}</p>
+
+    <template #footer>
+      <button class="btn btn-secondary" type="button" :disabled="bulkBusy" @click="closeBulk">Cancel</button>
+      <button
+        class="btn"
+        :class="bulkKind === 'reject' ? 'btn-danger' : 'btn-secondary'"
+        type="button"
+        :disabled="bulkBusy"
+        @click="confirmBulk"
+      >
+        {{ bulkBusy ? 'Saving…' : bulkKind === 'reject' ? 'Reject rows' : 'Delete duplicates' }}
       </button>
     </template>
   </AppDialog>
@@ -672,7 +1027,6 @@ async function confirmAction(): Promise<void> {
   color: var(--color-primary);
   text-decoration: none;
 }
-
 .integration-link:hover {
   text-decoration: underline;
 }
@@ -697,6 +1051,60 @@ async function confirmAction(): Promise<void> {
   min-height: 90px;
   padding: 10px var(--space-12);
   resize: vertical;
+}
+
+.integration-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.integration-select {
+  width: 34px;
+  text-align: center;
+}
+
+.integration-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+
+.duplicate-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning-wash);
+  color: var(--color-warning-strong);
+  font-size: 9px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.integration-housekeeping {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.integration-housekeeping-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 820px) {
+  .integration-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .input-size {

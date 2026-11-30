@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
 
 import type { Readable } from 'node:stream';
 
@@ -15,10 +15,14 @@ import type { Readable } from 'node:stream';
 export type StorageRead =
   { kind: 'stream'; stream: Readable; size: number | null } | { kind: 'redirect'; header: string };
 
+export type StorageEntry = { key: string; size: number; modifiedAt: Date };
+
 export type DocumentStorage = {
   read(storageKey: string): Promise<StorageRead | null>;
   write(storageKey: string, data: Buffer): Promise<void>;
   delete(storageKey: string): Promise<void>;
+  /** Optional recursive listing, used by the integration housekeeping job. */
+  list?(prefix: string): Promise<StorageEntry[]>;
   describe(): string;
 };
 
@@ -75,6 +79,38 @@ export class LocalDocumentStorage implements DocumentStorage {
 
     await rm(full, { force: true });
   }
+
+  async list(prefix: string): Promise<StorageEntry[]> {
+    if (!isSafeKey(prefix)) return [];
+    const base = resolve(this.root, prefix);
+    if (base !== this.root && !base.startsWith(this.root + sep)) return [];
+
+    const entries: StorageEntry[] = [];
+    const walk = async (directory: string): Promise<void> => {
+      let children;
+      try {
+        children = await readdir(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const child of children) {
+        const full = join(directory, child.name);
+        if (child.isDirectory()) {
+          await walk(full);
+          continue;
+        }
+        if (!child.isFile()) continue;
+        const info = await stat(full);
+        entries.push({
+          key: full.slice(this.root.length + 1).replaceAll('\\', '/'),
+          size: info.size,
+          modifiedAt: info.mtime,
+        });
+      }
+    };
+    await walk(base);
+    return entries;
+  }
 }
 
 export class AccelDocumentStorage implements DocumentStorage {
@@ -108,6 +144,11 @@ export class AccelDocumentStorage implements DocumentStorage {
   async delete(storageKey: string): Promise<void> {
     if (this.root === null) throw new Error('writable storage root is not configured');
     await new LocalDocumentStorage(this.root).delete(storageKey);
+  }
+
+  async list(prefix: string): Promise<StorageEntry[]> {
+    if (this.root === null) return [];
+    return new LocalDocumentStorage(this.root).list(prefix);
   }
 }
 

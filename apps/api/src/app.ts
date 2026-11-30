@@ -43,6 +43,7 @@ import { documentRouter } from './documents/routes.js';
 import { createDocumentStore } from './documents/store.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
 import { requestId } from './http/request-id.js';
+import { merimenSourceFromEnv } from './integrations/merimen-ingest.js';
 import { mailSettingsFromEnv } from './mail/settings.js';
 import { notificationRouter } from './notifications/routes.js';
 import { createNotificationService } from './notifications/service.js';
@@ -87,6 +88,23 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
   const maintenance = createMaintenanceService(prisma);
   const tenant = createAdminTenantService(prisma, logger);
   const bulletins = createBulletinService(prisma, logger);
+  const casefileCreate = createCasefileCreateService(prisma);
+  const openMerimenSource = (): ReturnType<typeof merimenSourceFromEnv> =>
+    merimenSourceFromEnv({
+      source: env.MERIMEN_SOURCE,
+      localRoot: env.MERIMEN_LOCAL_ROOT,
+      repositoryRoot,
+      sftp: {
+        host: env.MERIMEN_SFTP_HOST,
+        port: env.MERIMEN_SFTP_PORT,
+        username: env.MERIMEN_SFTP_USERNAME,
+        password: env.MERIMEN_SFTP_PASSWORD,
+        incoming: env.MERIMEN_SFTP_INCOMING_DIR,
+        temp: env.MERIMEN_SFTP_TEMP_DIR,
+        processed: env.MERIMEN_SFTP_PROCESSED_DIR,
+        error: env.MERIMEN_SFTP_ERROR_DIR,
+      },
+    });
 
   app.disable('x-powered-by');
   /** Behind Nginx; the client IP in the audit log comes from X-Forwarded-For. */
@@ -137,7 +155,7 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
       createCasefileUpdateService(prisma),
       createCasefileCommentService(prisma),
       createCasefileActivityService(prisma),
-      createCasefileCreateService(prisma),
+      casefileCreate,
       createCasefileTransferService(prisma),
       createCasefileNricService(prisma, auth.settings.appEncryptionKey),
       createAcknowledgementService(prisma),
@@ -189,7 +207,10 @@ export function createApp({ prisma, logger, auth, storage }: AppDeps): Express {
           release: env.APP_RELEASE,
         }),
       },
-      integrations: createAdminIntegrationsService(prisma, logger),
+      integrations: createAdminIntegrationsService(prisma, logger, casefileCreate, {
+        storage: documentStorage,
+        openSource: openMerimenSource,
+      }),
       tenant,
       bulletins,
     }),

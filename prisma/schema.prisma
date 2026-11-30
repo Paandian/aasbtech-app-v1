@@ -999,6 +999,8 @@ model IntegrationBatch {
   sha256      String    @db.VarChar(64)
   received_at DateTime  @default(now()) @db.DateTime(3)
   row_count   Int       @default(0)
+  /// Rows parsed but skipped because the same Merimen case/claim/action was already staged.
+  skipped_count Int     @default(0)
   /// RECEIVED | PARSED | PARTIAL | FAILED
   status      String    @default("RECEIVED") @db.VarChar(16)
   error       String?   @db.Text
@@ -1015,6 +1017,12 @@ model IntegrationRow {
   batch_id         BigInt    @db.UnsignedBigInt
   external_case_id String    @db.VarChar(80)
   claim_no         String    @db.VarChar(60)
+  /// Merimen Claim Action (Assigned, Edited, ...), used with the case and claim for idempotency.
+  claim_action     String    @default("") @db.VarChar(32)
+  /// Stable idempotency key: tenant + Merimen case + claim + action.
+  dedupe_key       String?   @unique @db.VarChar(255)
+  /// Existing casefile found by claim number during ingest; a warning for the reviewer, not an approval.
+  matched_casefile_id BigInt? @db.UnsignedBigInt
   payload          Json
   /// PENDING | APPROVED | REJECTED | ERROR
   status           String    @default("PENDING") @db.VarChar(16)
@@ -1030,6 +1038,7 @@ model IntegrationRow {
 
   @@unique([batch_id, external_case_id, claim_no])
   @@index([status])
+  @@index([matched_casefile_id])
   @@map("integration_row")
 }
 

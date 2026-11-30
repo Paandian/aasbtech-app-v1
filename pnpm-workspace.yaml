@@ -9,3 +9,12 @@ allowBuilds:
   esbuild: true
   prisma: true
   vue-demi: true
+  # Optional native speed-ups for the SSH client. The pure-JavaScript path is used; false keeps the build blocked
+  # without pnpm treating it as an unapproved script.
+  cpu-features: false
+  ssh2: false
+
+# Kept for pnpm versions that still read the ignored list.
+ignoredBuiltDependencies:
+  - cpu-features
+  - ssh2

@@ -1,9 +1,29 @@
 ﻿# Merimen V4 parity plan — 2026-11-30
 
-**Status:** plan only; no live SFTP or V3 host has been touched.
+**Status (2026-12-01):** ingest, review, duplicate handling and housekeeping are implemented locally. No live SFTP,
+V3 host or shadow folder has been touched; the owner performs the first UAT deployment manually.
 
 The goal is to make V4 behave like V3 for the existing Merimen feed before UAT, not to implement the full Merimen SRS.
 V3 remains the production source of truth until the owner performs the manual UAT/cutover run.
+
+## Implementation status — 2026-12-01
+
+| Slice                                                     | State                  | Where                                                                                              |
+| --------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------- |
+| CSV parser with V3 headers and date/time rules            | done                   | `apps/api/src/integrations/merimen-parser.ts`                                                      |
+| Local/SFTP source, temp move, collision suffixes          | done                   | `apps/api/src/integrations/merimen-source.ts`                                                      |
+| Batch/raw copy, idempotency key, existing-casefile match  | done                   | `apps/api/src/integrations/merimen-ingest.ts`                                                      |
+| Hourly worker job with 15-minute timeout and `job_run`    | done                   | `apps/api/src/integrations/merimen-job.ts`, `worker.ts`                                            |
+| One-shot ingest for local/UAT                             | done                   | `scripts/merimen-once.ts` (`pnpm merimen:once`)                                                    |
+| Approval creates or links the casefile                    | done                   | `apps/api/src/admin/integrations.ts`                                                               |
+| Duplicate summary, bulk reject, bulk delete of duplicates | done                   | integrations service + view                                                                        |
+| Housekeeping preview/run and daily job                    | done                   | `merimen-housekeeping.ts`, `scripts/merimen-housekeeping.ts`                                       |
+| Reviewer permissions                                      | done (seed)            | `integration.view`/`integration.approve` on clerk and manager bundles; removed from branch bundles |
+| SFTP smoke against Merimen                                | pending owner/UAT host | no live connection made                                                                            |
+
+Local verification: the 8,397-byte `PROCESSED_20260424_1607.csv` sample produced 28 rows and 1 in-file duplicate.
+The first attempt failed on the sample's unbalanced quote in `Adj Asg. Remarks`; the parser now uses `relax_quotes`,
+which is the V3-tolerant behaviour, and the file moved to `processed/cases`.
 
 ## 1. V3 behaviour — verified
 
@@ -39,7 +59,8 @@ Your description is correct, with a few details worth recording:
 - Admin â†’ Integrations: batches, rows, redacted payload detail, approve/reject, audit.
 - `jobs.merimen.enabled` switch, default off.
 - Approval currently **links an existing casefile by claim number** when exactly one match exists. It does **not**
-  create a casefile and it has no review-field editor.
+  create a casefile and it has no review-field editor. _(Updated 2026-12-01: approval now creates through the Add Case
+  service when there is no match; the review dialog collects department, insurer, assignment date and place of loss.)_
 
 ## 3. Target parity for UAT
 

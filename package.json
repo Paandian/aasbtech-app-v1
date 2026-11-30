@@ -31,6 +31,8 @@
     "test:e2e": "pnpm --filter @aasb/contracts build && playwright test",
     "report:orphans": "tsx scripts/migrate-v3/report-orphans.ts",
     "decide:orphans": "tsx scripts/migrate-v3/decide-orphans.ts",
+    "merimen:once": "tsx scripts/merimen-once.ts",
+    "merimen:housekeeping": "tsx scripts/merimen-housekeeping.ts",
     "dev": "pnpm -r --parallel dev"
   },
   "devDependencies": {

@@ -100,11 +100,12 @@ scp -r build-artifact aasb@<host>:/tmp/aasb-build
 
 # server
 cd /var/www/aasbtech-app-v1
-ARTIFACT_DIR=/tmp/aasb-build REF=origin/main bash scripts/deploy/release.sh
+ARTIFACT_DIR=/tmp/aasb-build REF=7e2a72d bash scripts/deploy/release.sh
 ```
 
 The script fetches the commit, backs up the current `dist`, overlays the CI bytes, runs `db:deploy` / `db:seed` /
-`db:check`, reloads PM2 and polls `/readyz`. Keep the printed backup path.
+`db:check`, reloads PM2 and polls `/readyz`. Keep the printed backup path. `REF` must be the same commit as the artifact;
+later docs-only commits are not part of the runtime release.
 
 ## 7. UAT safety settings (immediately after the release)
 

@@ -653,8 +653,8 @@ sudo install -d -o aasb -g aasb \
   /var/www/application/csv_inbound_v4/processed/cases \
   /var/www/application/csv_inbound_v4/error/cases
 
-# from the laptop
-scp D:\GitHub\aasbtech-app-v1\docs\fixtures\merimen-uat-sample.csv \
+# from the laptop, in the repository root
+scp docs/fixtures/merimen-uat-sample.csv \
   paandian@152.42.220.232:/tmp/merimen-uat-sample.csv
 
 # on the host

@@ -42,13 +42,41 @@ V3 and V4 use separate Node and PM2 installations on the same host:
   `pm2 restart all`, `pm2 delete all` or `pm2 kill` across accounts.
 - **Reboot:** the UAT documents overlay is persisted in `/etc/fstab` with
   `x-systemd.requires-mounts-for=/mnt/volume_sgp1_01` so it cannot mount before the volume. V4 is only reboot-safe after
-  its PM2 apps are started, `pm2 save` is run as `aasb`, and the `pm2-aasb` systemd unit is installed with:
-  `sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 startup systemd -u aasb --hp /home/aasb'`, followed by the
-  printed `sudo ...` command. V3 keeps its own existing PM2 startup. A real reboot test still needs a maintenance window
-  because it interrupts V3.
+  its PM2 apps are started, `pm2 save` is run as `aasb`, and the `pm2-aasb` systemd unit is installed. The generated
+  unit must point at `aasb`'s nvm PM2 and PATH, not `/usr/lib/node_modules/pm2` or `paandian`'s nvm; otherwise the
+  service starts under the wrong Node or remains inactive. The known-good unit is:
+  `ExecStart=/home/aasb/.nvm/versions/node/v22.23.4/bin/pm2 resurrect` with
+  `Environment=PATH=/home/aasb/.nvm/versions/node/v22.23.4/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`
+  and `Environment=PM2_HOME=/home/aasb/.pm2`. Verify `systemctl is-enabled pm2-aasb`, `systemctl status pm2-aasb`,
+  `systemctl cat pm2-aasb`, and the V4 health endpoints. V3 keeps its own existing PM2 startup. A real reboot test still
+  needs a maintenance window because it interrupts V3.
 - After a reboot verify, in this order:
   `findmnt /srv/aasb-uat-docs/merged`, `sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'`, the V3 owner's
   `pm2 ls`, `curl -fsS https://v4.aasbtech.com/readyz`, `curl -fsSI https://aasbtech.com/`.
+
+## 0.1 Who runs what
+
+- **SSH only as `paandian`.** `aasb` is a service account with no password and no SSH login. Do not enable SSH or set a
+  password for it. From `paandian`, use `sudo -u aasb ...` for V4 commands.
+- **V3** runs under `paandian`: `pm2 ls`, `pm2 logs ...` as `paandian`.
+- **V4** runs under `aasb` in a separate PM2 daemon. Use:
+  `sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'`.
+- **System services** (`nginx`, `mysql`, `mailpit`, `pm2-aasb`) are managed with `sudo systemctl ...` as `paandian`.
+- **V4 files** are owned by `aasb`; edit them with `sudo -u aasb nano ...`, never by changing ownership to `paandian`.
+- `pm2 ls` as `paandian` never shows V4, and `pm2 ls` as `aasb` never shows V3. This is intentional.
+
+Optional convenience wrapper for V4 PM2 (create once):
+
+```bash
+sudo tee /usr/local/bin/v4pm2 >/dev/null <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+exec sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && exec pm2 "$@"' bash "$@"
+EOF
+sudo chmod 755 /usr/local/bin/v4pm2
+```
+
+Then `v4pm2 ls`, `v4pm2 logs aasb-api`, `v4pm2 restart aasb-api aasb-worker`.
 
 ## 1. Prerequisites
 

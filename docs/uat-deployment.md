@@ -19,6 +19,22 @@ documents view, Merimen shadow folder and mail sink.
 | Public URL          | `https://v4.aasbtech.com`                                           |
 | V3 public URL       | `https://aasbtech.com` (unchanged)                                  |
 
+## Live deployment log - 2026-12-01
+
+Completed on the host:
+
+- `v4` A record resolves to `152.42.220.232`.
+- `aasb` service user created; no SSH/login; separate nvm Node `v22.23.4`, pnpm `12.23.0`, PM2 `6.0.14`.
+- V4 checkout at `/var/www/aasbtech-app-v1`; CI artifact overlaid.
+- `v4` schema restored from the 26 MB V4 dump: 45,630 casefiles, 191 users, 1 Merimen batch, 171 pending rows.
+- Seed reports **41 / 181**; `db:check` passed; 17 migrations current.
+- Overlay documents at `/srv/aasb-uat-docs/merged`, upper/work on `/mnt/volume_sgp1_01/aasb/uat-overlay`.
+- Mailpit installed as `mailpit.service` on `127.0.0.1:1025/8025`; `paandian.uat@aasbtech.com` created.
+- New Nginx site `aasb-v4`; webroot certificate; ACME renewal dry-run passed; V3 still HTTP 200.
+- V4 API/worker online; `pm2-aasb` unit corrected to the `aasb` nvm paths; `pm2 save` done.
+
+Still pending: Merimen shadow run, manager/clerk UAT users, full smoke matrix, and a controlled reboot test.
+
 **Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
 `/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
 every V4 command must start with `source ~/.nvm/nvm.sh`. PM2 daemons are per user; V3's `paandian` list and V4's `aasb`
@@ -350,21 +366,100 @@ sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 logs aasb-worker --lines 1
 
 ### 9.1 Reboot registration
 
-After V4 is healthy, save its process list and install the `aasb` PM2 systemd unit:
+After V4 is healthy, save its process list:
 
 ```bash
 sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 save'
-sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 startup systemd -u aasb --hp /home/aasb'
 ```
 
-Run the exact `sudo ...` command printed by `pm2 startup`. Then verify:
+The `pm2 startup` generator on this host used the system `/usr/lib/node_modules/pm2` and `paandian`'s nvm in PATH.
+That is not correct for `aasb`. Write the known-good unit instead:
 
 ```bash
-systemctl is-enabled pm2-aasb
-systemctl status pm2-aasb --no-pager
+sudo tee /etc/systemd/system/pm2-aasb.service >/dev/null <<'EOF'
+[Unit]
+Description=PM2 process manager for AASB V4 UAT
+Documentation=https://pm2.keymetrics.io/
+After=network.target
+
+[Service]
+Type=forking
+User=aasb
+LimitNOFILE=infinity
+LimitNPROC=infinity
+LimitCORE=infinity
+Environment=HOME=/home/aasb
+Environment=PATH=/home/aasb/.nvm/versions/node/v22.23.4/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PM2_HOME=/home/aasb/.pm2
+PIDFile=/home/aasb/.pm2/pm2.pid
+Restart=on-failure
+
+ExecStart=/home/aasb/.nvm/versions/node/v22.23.4/bin/pm2 resurrect
+ExecReload=/home/aasb/.nvm/versions/node/v22.23.4/bin/pm2 reload all
+ExecStop=/home/aasb/.nvm/versions/node/v22.23.4/bin/pm2 kill
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable pm2-aasb
 ```
 
-The overlay is already persisted in `/etc/fstab`. Do not reboot until `pm2-aasb` is enabled and `pm2 save` has run.
+To prove it resurrects cleanly, stop the current V4 daemon (this briefly takes V4 down), then start the unit:
+
+```bash
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 kill'
+sudo systemctl start pm2-aasb
+systemctl status pm2-aasb --no-pager
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'
+```
+
+Verify the unit and V4:
+
+```bash
+systemctl cat pm2-aasb | grep -E 'ExecStart|Environment=PATH'
+curl -fsS https://v4.aasbtech.com/healthz
+curl -fsS https://v4.aasbtech.com/readyz
+```
+
+The overlay is already persisted in `/etc/fstab`. Do not reboot until the service is enabled, active, and resurrects
+both V4 apps.
+
+## UAT mail sink and tester access
+
+Mailpit is installed on the host as a systemd service. It listens only on loopback:
+
+- SMTP: `127.0.0.1:1025`
+- Web inbox: `127.0.0.1:8025`
+- Service: `mailpit.service` (enabled, survives reboot)
+- State: `/home/aasb/mailpit.db`
+
+There is **no Mailpit login**. It is safe only because it is bound to loopback; never expose 8025 through Nginx, UFW or
+the firewall. Tester access is an SSH tunnel:
+
+```bash
+ssh -N -L 8025:127.0.0.1:8025 paandian@152.42.220.232
+```
+
+Then open `http://localhost:8025`. If local port 8025 is busy, use `-L 18025:127.0.0.1:8025` and open
+`http://localhost:18025`.
+
+Tester machines, whether the laptop or the office PC, do not run the V4 app locally. They use
+`https://v4.aasbtech.com` and the SSH tunnel only for the Mailpit inbox. The laptop is used for the repository and the
+CI artifact, not as a second deployment host.
+
+Useful laptop checks once the site is live:
+
+```powershell
+nslookup v4.aasbtech.com
+curl.exe -I https://v4.aasbtech.com
+curl.exe -I https://aasbtech.com
+```
+
+The UAT super-admin is `paandian.uat@aasbtech.com`. Its generated password is stored on the host at
+`/home/aasb/.uat_admin_pass`; retrieve it with `sudo -u aasb cat /home/aasb/.uat_admin_pass` and change it after the
+first sign-in. Create the manager/clerk UAT users from Admin → Users once the app is running.
 
 ## 10. UAT safety settings
 

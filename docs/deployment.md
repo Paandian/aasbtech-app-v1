@@ -14,12 +14,13 @@ worker (PM2, one instance) --> MySQL outbox --> SMTP
 The repository is checked out at `/var/www/aasbtech-app-v1`; releases overlay the CI-built `dist` folders, so the
 JavaScript that passed CI is what runs. Migrations are forward-only.
 
-**Coexisting with V3.** On this host V3 runs from `/var/www/application/aasbtech-20260808` (PM2 app
-`aasbtech-20260808`; the parent holds date-stamped releases) on `aasbtech.com`, with its own PM2 processes and MySQL
-schema `aasbtech`. V4 runs from `/var/www/aasbtech-app-v1`, uses the `v4` schema, API port 8080 (V3 production is
-expected on 8090), and is exposed as `v4.aasbtech.com` until the cutover. Do not enable V4 email or claim jobs during
-UAT. Do not point V4 Merimen at the live V3 incoming folder; UAT uses the shadow folder and permission plan in
-**`docs/merimen-v4.md`**. The full stages, safety switches and cutover timeline are in **`docs/migration-plan.md`**.
+**Coexisting with V3.** On this host V3 currently serves from `/var/www/application/aasbtech/app/views` on
+`aasbtech.com`, with its backend `do_app` on `127.0.0.1:8090`, its own PM2 process and MySQL schema `aasbtech`. Confirm
+the actual release/PM2 name with `pm2 ls`; do not move or restart it. V4 runs from `/var/www/aasbtech-app-v1`, uses the
+`v4` schema, API port 8080, and is exposed as `v4.aasbtech.com` until the cutover. Do not send V4 email to real
+recipients or enable claim jobs during UAT; use a test SMTP sink and keep the claims job off. Do not point V4 Merimen at
+the live V3 incoming folder; UAT uses the shadow folder and permission plan in **`docs/merimen-v4.md`**. The full stages,
+safety switches and cutover timeline are in **`docs/migration-plan.md`**.
 
 ## 1. Prerequisites
 
@@ -137,17 +138,19 @@ sudo -u aasb pm2 save
 sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u aasb --hp /home/aasb
 ```
 
-Nginx and TLS:
+Nginx and TLS on the shared V3 host: **do not stop Nginx and do not use `--standalone`.** Add a temporary HTTP vhost
+for `v4.aasbtech.com`, issue the certificate with the webroot method, then install the final site. The complete
+copy-paste sequence, including the UAT document overlay, is in **`docs/uat-deployment.md` §8**. Create a new
+`/etc/nginx/sites-available/aasb-v4`; never edit the live `aasbtech` site.
 
 ```bash
-# DNS must already point at this host.
-sudo systemctl stop nginx
-sudo certbot certonly --standalone -d v4.aasbtech.com
-sudo systemctl start nginx
+# After DNS points v4 at this host and the temporary HTTP vhost is live:
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d v4.aasbtech.com
 
 sudo cp deploy/nginx/aasb-staging.conf /etc/nginx/sites-available/aasb-v4
 sudo sed -i 's/staging\.example\.com/v4.aasbtech.com/g' /etc/nginx/sites-available/aasb-v4
-sudo ln -s /etc/nginx/sites-available/aasb-v4 /etc/nginx/sites-enabled/aasb-v4
+sudo sed -i 's#alias /mnt/volume_sgp1_01/aasb/docs/#alias /srv/aasb-uat-docs/merged/#' /etc/nginx/sites-available/aasb-v4
+sudo ln -sfn /etc/nginx/sites-available/aasb-v4 /etc/nginx/sites-enabled/aasb-v4
 sudo nginx -t && sudo systemctl reload nginx
 ```
 

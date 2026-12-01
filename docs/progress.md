@@ -42,13 +42,19 @@ admin-only. E2E now proves a manager can open Integrations and still cannot open
 
 ## 3. Owner next steps (UAT)
 
-1. Deploy to the shadow folder `/var/www/application/csv_inbound_v4`; keep V3 processing the live folder.
-2. Keep `MERIMEN_ENABLED=false` and `MERIMEN_SOURCE=local` for the first shadow run.
-3. `sudo -u aasb pnpm merimen:once`; verify batch/rows and the processed file name.
-4. Run `sudo -u aasb pnpm merimen:housekeeping` (dry run) before any real retention run.
-5. Sign in as a manager and a clerk, confirm the **Integrations** menu and the review page.
-6. Run the SFTP smoke test only after the owner provides the UAT credential and approves the connection.
-7. Follow the rest of **`docs/uat-deployment.md`**.
+1. Add the DNS `A` record `v4` -> `152.42.220.232` (TTL 300); do not change the apex, `www`, NS or MX records.
+2. Deploy V4 on `127.0.0.1:8080` under a **new** Nginx server block `aasb-v4`; never edit the live `aasbtech` file.
+   Issue the `v4` certificate with the webroot method, not `--standalone`.
+3. Point `DOCS_ROOT`/the Nginx alias at the overlay `/srv/aasb-uat-docs/merged` (lower = production docs, upper = UAT);
+   do not copy 149 GB and do not write to the production volume.
+4. Restore the signed-off V4 dump into `v4`; run `db:deploy`, `db:seed` (**41 / 181**) and `db:check`.
+5. Deploy to the shadow Merimen folder `/var/www/application/csv_inbound_v4`; keep V3 processing the live folder.
+6. Keep `MERIMEN_ENABLED=false` and `MERIMEN_SOURCE=local` for the first shadow run.
+7. `sudo -u aasb pnpm merimen:once`; verify batch/rows and the processed file name.
+8. Run `sudo -u aasb pnpm merimen:housekeeping` (dry run) before any real retention run.
+9. Sign in as a manager and a clerk, confirm the **Integrations** menu and the review page.
+10. Run the SFTP smoke test only after the owner provides the UAT credential and approves the connection.
+11. Follow the rest of **`docs/uat-deployment.md`**.
 
 ## 4. Confirmed decisions
 

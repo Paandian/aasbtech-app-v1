@@ -1,165 +1,96 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** Merimen V4 parity is implemented locally; the first run is manual, with the owner operating SSH on the
-shared V3 host; the agent does not connect to the server. After Merimen is signed off and CI is green, confirm the agreed
-window, the V4 dump, the document copy and the SMTP test sink, then follow §5-11.
+**Status:** ready to execute today, owner-driven. Merimen V4 parity is implemented and the latest `main` is green.
+The first run is manual with the owner operating SSH; the agent does not connect to the shared V3 host.
 
-This runbook is the short, release-specific companion to **`docs/deployment.md`** (host setup and every-release steps)
-and **`docs/migration-plan.md`** §6 (UAT safety rules). Follow those documents for the underlying commands; this page
-records what is specific to the current release and what must be true before UAT starts.
+This is the release-specific companion to **`docs/deployment.md`** and **`docs/migration-plan.md`**. The production V3
+site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
+documents view, Merimen shadow folder and mail sink.
 
-## 0. Shared-host safety
+## 0. Release and safety
 
-UAT runs on the same host as V3. Keep the two systems separate:
+| Item                | Value                                                               |
+| ------------------- | ------------------------------------------------------------------- |
+| Latest code         | `22752eb` (Merimen V4 parity and integration reviewer module)       |
+| Green deploy commit | `a71e284` (CI run `46481026352`, green)                             |
+| Gates               | 509 API + 58 web + 4 Playwright; typecheck, lint, build             |
+| Latest migrations   | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations |
+| Seed after deploy   | **41 permissions / 181 role_permissions**                           |
+| Public URL          | `https://v4.aasbtech.com`                                           |
+| V3 public URL       | `https://aasbtech.com` (unchanged)                                  |
 
-|              | V3 (live)                                | V4 UAT                     |
-| ------------ | ---------------------------------------- | -------------------------- |
-| Directory    | `/var/www/application/aasbtech-20260808` | `/var/www/aasbtech-app-v1` |
-| PM2          | `aasbtech-20260808`                      | `aasb-api`, `aasb-worker`  |
-| MySQL schema | `aasbtech`                               | `v4`                       |
-| Port         | 8090                                     | 8080                       |
-| Public host  | `aasbtech.com`                           | `v4.aasbtech.com`          |
-| Documents    | production volume                        | **UAT copy**               |
+**Do not:**
 
-- Never run `db:reset`, `migrate-v3:reset`, `migrate-v3`, or the authoring `db:migration` commands on this host.
-- Do not change the global MySQL time zone; V4 pins `+00:00` on its own connections.
-- Do not stop Nginx or MySQL to issue the certificate; use the Nginx certbot plugin in §6.2.
-- `DOCS_ROOT` is writable by V4. Point it at the UAT copy, never the production volume.
-- Keep the PM2 names distinct; `pm2 save` will retain both V3 and V4.
+- edit or replace `/etc/nginx/sites-available/aasbtech`;
+- run `db:reset`, `migrate-v3*`, `db:migration` or an ETL against the host;
+- point V4 at `/var/www/application/csv_inbound` (V3's live Merimen folder);
+- point `DOCS_ROOT` or the Nginx docs alias at `/mnt/volume_sgp1_01/aasb/docs`;
+- stop Nginx or MySQL for the certificate.
 
-## 1. Release to deploy
+V3 currently serves from `/var/www/application/aasbtech/app/views` on `aasbtech.com`; V3's backend is `do_app` on
+`127.0.0.1:8090`. Confirm the PM2 name and process user with `pm2 ls` before starting; do not change them.
 
-| Item              | Value                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Code commit       | latest green `main`; the runtime changes in this batch are the shell/breadcrumb fixes                            |
-| Gates             | 499 API + 58 web + 4 Playwright; typecheck, lint, Prettier, both builds                                          |
-| Latest migrations | `20261130120000_casefile_fraud_status`, `20261130130000_user_tat_alerts_toggle` (plus pending claims migrations) |
-| Seed after deploy | **41 permissions / 177 role_permissions**                                                                        |
-| Artifact          | the green CI `build` artifact from the same `origin/main` commit                                                 |
-| Public URL        | `https://v4.aasbtech.com` (apex stays on V3)                                                                     |
-
-Take the artifact from the green `CI` run for the release commit. Do not mix an artifact with a different `REF`.
-
-## 2. Inputs still needed
-
-1. **Host** — the existing V3 host, already accessible to the owner; confirm DNS and sudo access for Nginx/PM2/MySQL.
-2. **DNS** — `v4.aasbtech.com` `A` record pointing at the host before certbot runs.
-3. **Data** — the signed-off **V4** dump for `v4` (not the raw V3 `aasbtech` schema) and the matching document tree.
-4. **Documents** — a UAT copy/reflink of the V4 document volume. V4 writes avatars, claim attachments and new uploads
-   under `DOCS_ROOT`, so it must **never** point at the production documents volume.
-5. **Email** — SMTP credentials to a **test inbox or redirect/allowlist**. `NODE_ENV=production` requires
-   `MAIL_TRANSPORT=smtp`; `log` is rejected at boot.
-6. **Window** — a quiet period for the load and smoke test, plus the UAT users/roles who will sign off.
-
-## 3. Pre-flight (laptop)
+## 1. Prove V3 is healthy first
 
 ```bash
-git fetch origin
-git checkout <release-commit>
-pnpm install --frozen-lockfile
-pnpm db:generate
-pnpm typecheck
-pnpm lint
-pnpm format:check
-pnpm --filter @aasb/api test
-pnpm --filter @aasb/web test
-pnpm build
+sudo -u paandian pm2 ls
+curl -fsSI https://aasbtech.com/ | head -n 1
+sudo nginx -t
 ```
 
-- Confirm the CI run for the commit is green and download its `build` artifact.
-- Confirm `prisma/migrations` contains both migrations in §1.
-- Run `pnpm db:seed` locally once and confirm **41 / 177**.
-- Take a fresh `v4` dump and manifest if the UAT restore source is older than the release.
-- If the UAT database uses a production-derived dump, record its timestamp and row counts next to the UAT sign-off.
+Save the `pm2 ls` output. If V3 is not healthy, stop here.
 
-## 4. Server pre-flight
+## 2. DNS: add only the `v4` record
 
-Use `docs/deployment.md` §1-2 for packages, MySQL settings, the `aasb` user and the checkout. Release-specific checks:
+In DigitalOcean DNS for `aasbtech.com`:
+
+| Type | Hostname | Value            | TTL |
+| ---- | -------- | ---------------- | --- |
+| A    | `v4`     | `152.42.220.232` | 300 |
+
+Leave these exactly as they are: the `@` and `www` A records, the three DigitalOcean NS records, and any MX records.
+Do not change nameservers or the apex.
+
+Verify from the laptop and from the host:
 
 ```bash
-# .env copied from deploy/staging.env.example, chmod 600
-grep -E '^(NODE_ENV|API_HOST|APP_WEB_URL|MAIL_TRANSPORT|DOCS_ROOT|DOCS_ACCEL_PREFIX)=' .env
-# expect NODE_ENV=production, API_HOST=127.0.0.1, APP_WEB_URL=https://v4.aasbtech.com,
-# MAIL_TRANSPORT=smtp, and DOCS_ROOT/DOCS_ACCEL_PREFIX pointing at the UAT document copy.
+dig +short v4.aasbtech.com @ns1.digitalocean.com
+dig +short v4.aasbtech.com
 ```
 
-- `DOCS_ROOT` is the writable root; `DOCS_ACCEL_PREFIX` is the Nginx internal location. Update the
-  `alias` in `deploy/nginx/aasb-staging.conf` to the **UAT** document copy, not the production volume.
-- `DATABASE_URL` points at the `v4` schema and the dedicated `aasb_app` user.
-- Generate `JWT_SECRET` and `APP_ENCRYPTION_KEY` **on the server**; never copy them from a laptop.
-- Do not leave `SEED_ADMIN_*` in `.env` after the first seed.
-- `ufw` allows only 22/80/443; MySQL listens on `127.0.0.1`.
-- Confirm free disk for the document copy, the dump and the build backups. The production volume is 149 GB; a reflink
-  copy on the same filesystem is the cheap option, a full copy needs that much free space.
+Wait until both return `152.42.220.232` before running Certbot.
 
-## 5. Load the database
-
-Choose one source and record it in the UAT log:
-
-- **Restored V4 dump (preferred):** create `v4`, restore the signed-off dump, then run the forward migrations.
-- **Fresh ETL:** run the Stage 1/2 migration scripts against `v3_raw` into `v4` (only if the dump is unavailable).
+## 3. Create the `aasb` runtime user and V4 directory
 
 ```bash
-sudo -u aasb pnpm install --frozen-lockfile
-sudo -u aasb pnpm db:generate
-sudo -u aasb pnpm db:deploy
-sudo -u aasb pnpm db:seed
-sudo -u aasb pnpm db:check
-sudo -u aasb pnpm exec prisma migrate status
-```
+getent passwd aasb || sudo adduser --system --group --home /home/aasb --shell /bin/bash aasb
 
-Expected: every migration applied, `parity check passed`, **41 permissions / 177 role_permissions**, 12 roles, 9 phases.
-Create the first UAT sign-in account with `SEED_ADMIN_*` only for the seed run, then remove those lines.
+sudo mkdir -p /var/www/aasbtech-app-v1 /var/backups/aasb
+sudo chown -R aasb:aasb /var/www/aasbtech-app-v1 /var/backups/aasb
 
-## 6. Manual first run (recommended for UAT)
-
-Do the first UAT release by hand so every step is visible. Use `scripts/deploy/release.sh` only after this run is
-comfortable; it performs the same overlay, migrations, seed and health check.
-
-### 6.1 Prove V3 is healthy first
-
-```bash
-pm2 ls
-curl -fsS https://aasbtech.com/ >/dev/null && echo "V3 is up"
-```
-
-V3 stays on `/var/www/application/aasbtech-20260808`, PM2 `aasbtech-20260808`, port 8090 and schema `aasbtech`. Do not
-stop Nginx or MySQL for this release. Do not touch the `aasbtech` schema.
-
-### 6.2 Certificate without stopping Nginx
-
-`deploy`'s standalone certbot example stops Nginx, which would take V3 down. On this shared host use the Nginx plugin:
-
-```bash
-sudo apt install -y python3-certbot-nginx
-sudo certbot certonly --nginx -d v4.aasbtech.com
-```
-
-If certbot cannot find a matching server block yet, use a temporary HTTP-01 webroot on port 80 instead of
-`--standalone`; do not stop Nginx. Install the final site block after the certificate exists.
-
-### 6.3 Check out the release
-
-```bash
+sudo -u aasb git clone https://github.com/Paandian/aasbtech-app-v1.git /var/www/aasbtech-app-v1
 cd /var/www/aasbtech-app-v1
 sudo -u aasb git fetch --prune origin
-sudo -u aasb git checkout --force origin/main
+sudo -u aasb git checkout --force a71e284
 ```
 
-If the directory does not exist yet, clone the repository there first and copy `.env` from
-`deploy/staging.env.example`, then complete §4.
+If the directory already exists, use the last three commands only. `pnpm` must be on `aasb`'s path; if not, prefix the
+commands with `sudo -u aasb -H bash -lc '...'` or add corepack to that user's PATH.
 
-### 6.4 Put the CI artifact in place
+## 4. Get the tested build artifact
+
+On the laptop, download the green CI artifact:
 
 ```bash
-# laptop, with the artefact from the green CI run for the same origin/main commit
-gh run download <run-id> -n build -D build-artifact
-scp -r build-artifact aasb@<host>:/tmp/aasb-build
+gh run download 46481026352 -n build -D build-artifact
+scp -r build-artifact paandian@152.42.220.232:/tmp/aasb-build
 ```
 
-Back up the previous build, then overlay the three `dist` folders:
+On the host:
 
 ```bash
+sudo chown -R aasb:aasb /tmp/aasb-build
+
 cd /var/www/aasbtech-app-v1
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 sudo -u aasb mkdir -p "/var/backups/aasb/$STAMP"
@@ -178,135 +109,328 @@ done
 echo "backup: /var/backups/aasb/$STAMP"
 ```
 
-### 6.5 Install and migrate
+The git checkout supplies `package.json`, the lockfile, the Prisma migrations and `deploy/`; the artifact supplies the
+tested JavaScript.
+
+## 5. Configure `.env`
 
 ```bash
-sudo -u aasb pnpm install --frozen-lockfile
-sudo -u aasb pnpm db:generate
+sudo -u aasb cp deploy/staging.env.example .env
+sudo -u aasb chmod 600 .env
+sudo -u aasb nano .env
 ```
 
-Restore the signed-off V4 dump **before** `db:deploy` if it contains the schema; if it is data-only, run `db:deploy`
-first and then load it. Then:
+Set at least:
+
+```dotenv
+NODE_ENV=production
+API_HOST=127.0.0.1
+PORT=8080
+DATABASE_URL=mysql://aasb_app:<password>@127.0.0.1:3306/v4
+APP_WEB_URL=https://v4.aasbtech.com
+JWT_SECRET=<openssl rand -base64 48 on the server>
+APP_ENCRYPTION_KEY=<openssl rand -base64 32 on the server>
+
+MAIL_TRANSPORT=smtp
+SMTP_HOST=<test sink host>
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=<test sink user>
+SMTP_PASSWORD=<test sink password>
+SMTP_FROM="AASB UAT <no-reply@example.test>"
+
+DOCS_ROOT=/srv/aasb-uat-docs/merged
+DOCS_ACCEL_PREFIX=/internal-docs
+
+MERIMEN_ENABLED=false
+MERIMEN_SOURCE=local
+MERIMEN_LOCAL_ROOT=/var/www/application/csv_inbound_v4
+MERIMEN_SFTP_HOST=
+MERIMEN_SFTP_PORT=22
+MERIMEN_SFTP_USERNAME=
+MERIMEN_SFTP_PASSWORD=
+MERIMEN_SFTP_INCOMING_DIR=incoming/cases
+MERIMEN_SFTP_TEMP_DIR=temp
+MERIMEN_SFTP_PROCESSED_DIR=processed/cases
+MERIMEN_SFTP_ERROR_DIR=error/cases
+MERIMEN_INTERVAL_MS=3600000
+MERIMEN_MAX_FILE_BYTES=26214400
+```
+
+Never leave `MERIMEN_SFTP_PASSWORD` or the SMTP password in git. `NODE_ENV=production` rejects
+`MAIL_TRANSPORT=log`; use the test SMTP sink.
+
+## 6. Prepare the UAT document view (no 149 GB copy)
+
+Use an **overlay** so V4 reads the V3 document volume but writes only to its own upper layer. V3 files remain untouched.
+The production docs volume is flat, owner `paandian:paandian`, mode `775`.
 
 ```bash
+# The V4 process user needs the same group access V3 has.
+sudo usermod -aG paandian aasb
+
+sudo mkdir -p /srv/aasb-uat-docs/merged /srv/aasb-uat-docs/upper /srv/aasb-uat-docs/work
+
+sudo mount -t overlay overlay \
+  -o lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/srv/aasb-uat-docs/upper,workdir=/srv/aasb-uat-docs/work \
+  /srv/aasb-uat-docs/merged
+```
+
+If the merged root is not writable for the new upload directories, grant the UAT-only ACL (this copies up the root
+metadata; the lower files stay read-only):
+
+```bash
+sudo setfacl -m u:aasb:rwx /srv/aasb-uat-docs/merged
+```
+
+Persist the mount in `/etc/fstab` so a reboot does not remove the UAT documents:
+
+```fstab
+overlay /srv/aasb-uat-docs/merged overlay defaults,lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/srv/aasb-uat-docs/upper,workdir=/srv/aasb-uat-docs/work 0 0
+```
+
+```bash
+sudo mount -a
+sudo -u aasb test -r /srv/aasb-uat-docs/merged && echo "docs readable"
+sudo -u aasb test -w /srv/aasb-uat-docs/merged && echo "docs writable"
+```
+
+If the host kernel refuses overlay, use a full copy **only if** `df -h` shows at least 160 GB free:
+
+```bash
+sudo cp -a --reflink=auto /mnt/volume_sgp1_01/aasb/docs/. /srv/aasb-uat-docs/merged/
+sudo chown -R aasb:aasb /srv/aasb-uat-docs/merged
+```
+
+Check `df -h /srv /mnt/volume_sgp1_01` before choosing.
+
+## 7. Create the V4 database and restore the UAT data
+
+```bash
+sudo mysql -e "SHOW DATABASES LIKE 'v4';"
+```
+
+If `v4` does **not** exist:
+
+```bash
+sudo mysql <<'SQL'
+CREATE DATABASE v4 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'aasb_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_A_LONG_PASSWORD';
+GRANT ALL PRIVILEGES ON v4.* TO 'aasb_app'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+```
+
+If `v4` already exists, stop and inspect it before restoring anything. Do not drop or overwrite it blindly.
+
+Restore the signed-off **V4** dump (not the V3 `aasbtech` schema). Use the dump's documented order:
+
+```bash
+# Full V4 dump (contains schema): restore first, then apply forward migrations.
+mysql -u aasb_app -p v4 < /path/to/v4-uat.sql
+
+# Or data-only dump: run db:deploy first, then load the data.
+```
+
+```bash
+cd /var/www/aasbtech-app-v1
+sudo -u aasb pnpm install --frozen-lockfile
+sudo -u aasb pnpm db:generate
 sudo -u aasb pnpm db:deploy
 sudo -u aasb pnpm db:seed
 sudo -u aasb pnpm db:check
 sudo -u aasb pnpm exec prisma migrate status
 ```
 
-**Stop and check:** every migration applied, `parity check passed`, **41 permissions / 177 role_permissions**, and the
-tenant/branch/phase counts match the dump. Do not continue on a failed migration.
+**Stop and check:**
 
-### 6.6 Document root and Nginx
+- every migration is applied, including `20261201120000_merimen_ingest`;
+- `pnpm db:check` prints `parity check passed`;
+- seed reports **41 permissions / 181 role_permissions**;
+- the tenant/branch/phase counts match the dump.
 
-Point `DOCS_ROOT` and the Nginx `alias` at the UAT copy, never the production volume. Edit the copied site:
+If there is no known UAT account, set `SEED_ADMIN_EMAIL`, `SEED_ADMIN_USERNAME` and `SEED_ADMIN_PASSWORD` once, rerun
+`pnpm db:seed`, then remove those lines. Do not leave a seed password in `.env`.
+
+## 8. Nginx and TLS: add a new site, never edit `aasbtech`
+
+### 8.1 Temporary HTTP vhost for the challenge
 
 ```bash
-sudo cp deploy/nginx/aasb-staging.conf /etc/nginx/sites-available/aasb-v4
-sudo sed -i 's/staging\.example\.com/v4.aasbtech.com/g' /etc/nginx/sites-available/aasb-v4
-sudo sed -i 's#alias /mnt/volume_sgp1_01/aasb/docs/#alias /var/www/aasb-uat-docs/#' /etc/nginx/sites-available/aasb-v4
-sudo ln -s /etc/nginx/sites-available/aasb-v4 /etc/nginx/sites-enabled/aasb-v4
+sudo mkdir -p /var/www/letsencrypt/.well-known/acme-challenge
+sudo chown -R www-data:www-data /var/www/letsencrypt
+
+sudo tee /etc/nginx/sites-available/aasb-v4 >/dev/null <<'EOF'
+server {
+  listen 80;
+  listen [::]:80;
+  server_name v4.aasbtech.com;
+  root /var/www/letsencrypt;
+
+  location /.well-known/acme-challenge/ {
+    try_files $uri =404;
+  }
+
+  location / {
+    return 503;
+  }
+}
+EOF
+
+sudo ln -sfn /etc/nginx/sites-available/aasb-v4 /etc/nginx/sites-enabled/aasb-v4
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-`nginx -t` must pass before the reload. This does not restart V3.
+### 8.2 Certificate without stopping Nginx
 
-### 6.7 Start V4 and smoke-test
+```bash
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d v4.aasbtech.com
+```
+
+If Certbot asks for an account email, use the existing Certbot account or the owner's address. This does **not** touch
+the `aasbtech.com` certificate.
+
+### 8.3 Final V4 site
+
+```bash
+sudo cp /var/www/aasbtech-app-v1/deploy/nginx/aasb-staging.conf /etc/nginx/sites-available/aasb-v4
+sudo sed -i 's/staging\.example\.com/v4.aasbtech.com/g' /etc/nginx/sites-available/aasb-v4
+sudo sed -i 's#alias /mnt/volume_sgp1_01/aasb/docs/#alias /srv/aasb-uat-docs/merged/#' /etc/nginx/sites-available/aasb-v4
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The final block must have:
+
+- `server_name v4.aasbtech.com;`
+- `root /var/www/aasbtech-app-v1/apps/web/dist;`
+- proxy `/api/`, `/healthz` and `/readyz` to `127.0.0.1:8080`;
+- `location /internal-docs/` aliased to `/srv/aasb-uat-docs/merged/`;
+- `try_files $uri /index.html;` for the SPA.
+
+It must **not** proxy `/` to `do_app` (that is V3) and must not reuse the V3 `aasbtech` server block.
+
+Verify V3 still answers before starting V4:
+
+```bash
+curl -fsSI https://aasbtech.com/ | head -n 1
+sudo nginx -t
+```
+
+## 9. Start V4, health-check, and leave V3 alone
 
 ```bash
 cd /var/www/aasbtech-app-v1
 sudo -u aasb pm2 start deploy/ecosystem.config.cjs
 sudo -u aasb pm2 save
+sudo -u aasb pm2 ls
+
 curl -fsS https://v4.aasbtech.com/healthz
 curl -fsS https://v4.aasbtech.com/readyz
 ```
 
-`pm2 ls` should now show V3's process plus `aasb-api` and `aasb-worker`. If `readyz` fails, stop here and check
-`pm2 logs aasb-api --lines 100` and `.env` before changing anything.
+`pm2 ls` should show the existing V3 process plus `aasb-api` and `aasb-worker`. Do not use `pm2 restart all` or
+`pm2 delete all`.
 
-### 6.8 After the manual run is comfortable
-
-Use the automated release path for subsequent releases:
+Check the V4 logs:
 
 ```bash
-ARTIFACT_DIR=/tmp/aasb-build REF=origin/main bash scripts/deploy/release.sh
+sudo -u aasb pm2 logs aasb-api --lines 100
+sudo -u aasb pm2 logs aasb-worker --lines 100
 ```
 
-The script keeps the same safety order, backs up `dist`, runs `db:deploy` / `db:seed` / `db:check`, reloads PM2 and
-polls `/readyz`. The `REF` must be the same commit as the artifact; later docs-only commits are not part of the runtime
-release.
+## 10. UAT safety settings
 
-## 7. UAT safety settings (immediately after the release)
+Sign in as the UAT admin, then set **Admin -> System -> Settings -> Scheduled jobs**:
 
-Set these in **Admin → System → Settings → Scheduled jobs**, then verify the row in `setting`:
+| Setting                   | UAT value |
+| ------------------------- | --------- |
+| `jobs.claims.enabled`     | **false** |
+| `jobs.tat_alerts.enabled` | false     |
+| `jobs.merimen.enabled`    | false     |
 
-| Setting                   | UAT value | Why                                                     |
-| ------------------------- | --------- | ------------------------------------------------------- |
-| `jobs.claims.enabled`     | **false** | Freezes automatic 1/6/9/13 claim transitions during UAT |
-| `jobs.tat_alerts.enabled` | false     | V3 still sends the real 00:01 TAT alerts                |
-| `jobs.merimen.enabled`    | false     | V3 still consumes the production SFTP inbox             |
+`jobs.claims.enabled` defaults on; UAT must switch it off. The email outbox may stay on because SMTP points at the test
+sink. V3 keeps its own TAT and Merimen schedules.
 
-`jobs.claims.enabled` defaults to **true** so production behaviour does not change on deploy. UAT must switch it off;
-the claims screen and worker both honour it. Email stays on, but SMTP is redirected to the test sink.
+## 11. Merimen shadow run (no live SFTP)
 
-There is no manual "run claims calendar" admin button yet, so test the calendar by temporarily enabling the switch in a
-controlled window, observing the transition, then turning it off again.
+V4 uses a separate folder. V3 continues to own the live inbox.
 
-## 8. Smoke test
+```bash
+sudo install -d -o aasb -g aasb \
+  /var/www/application/csv_inbound_v4/incoming/cases \
+  /var/www/application/csv_inbound_v4/temp \
+  /var/www/application/csv_inbound_v4/processed/cases \
+  /var/www/application/csv_inbound_v4/error/cases
+
+# Copy one controlled sample CSV from the laptop/host, never from the live V3 inbox.
+sudo -u aasb cp /path/to/sample.csv /var/www/application/csv_inbound_v4/incoming/cases/
+sudo -u aasb chown aasb:aasb /var/www/application/csv_inbound_v4/incoming/cases/sample.csv
+
+cd /var/www/aasbtech-app-v1
+sudo -u aasb pnpm merimen:once
+sudo -u aasb pnpm merimen:housekeeping
+```
+
+`merimen:once` forces one local ingest even though `MERIMEN_ENABLED=false`; it does not open SFTP because
+`MERIMEN_SOURCE=local`. Verify:
+
+- a batch and the expected rows appear at `/integrations`;
+- the file moved to `processed/cases` (or `error/cases` with a readable error);
+- a re-send does not duplicate rows;
+- a manager or clerk can open Integrations; Admin stays hidden;
+- approving one row creates/links a casefile correctly.
+
+Do not run `merimen:housekeeping -- --apply` until the preview is reviewed. Do not connect V4 to the real Merimen SFTP
+today.
+
+## 12. Smoke test
 
 ```bash
 curl -fsS https://v4.aasbtech.com/healthz
 curl -fsS https://v4.aasbtech.com/readyz
 ```
 
-Then in the browser:
+Browser:
 
-1. Sign in as the UAT super admin, reload, sign out; sign in again and confirm the session survives a reload.
-2. Confirm `/welcome` is the landing page, the TAT dialog is acknowledgement-only, and **Show alerts** does not change
-   the saved login-alert preference.
-3. Open `/casefiles`, `/my-tasks`, `/listing`, `/reports`, `/claims`, `/profile` and `/director`.
-4. Confirm the workspace side nav, the icon top bar and the mobile drawer; no 404s on nested routes.
-5. Sign in as a manager and a clerk: **Integrations** appears in the workspace nav and top bar, `/integrations` opens,
-   and **Admin** does not appear. Sign in as an admin and confirm both the Admin area and Integrations still work.
-6. Open a casefile, download a document and compare its hash with the source file.
-7. Request a password reset and confirm it arrives only at the test sink.
-8. Check `pm2 logs aasb-api` and `pm2 logs aasb-worker` for errors, and `/readyz` for the database.
+1. Sign in as the UAT admin, reload, sign out, sign in again.
+2. Confirm `/welcome` is the landing page and the TAT dialog is acknowledgement-only.
+3. Open `/casefiles`, `/my-tasks`, `/listing`, `/reports`, `/claims`, `/profile`, `/director`, `/integrations`.
+4. Download a document and compare its hash with the UAT source file.
+5. Request a password reset and confirm it arrives only at the test sink.
+6. Check `pm2 logs` and `/readyz` after the smoke test.
 
-## 9. UAT matrix
+Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 
-Run with at least three real roles (adjuster, manager, clerk) and a director/admin for the dashboard:
+## 13. UAT matrix
 
-- Casefile list, filters, TAT colours, detail, activity.
-- One transition per stage, including branch handoff and acceptance.
-- Document upload, download and hash; claim attachment upload.
+- Casefile list, filters, TAT colours, detail and activity.
+- One transition per stage, branch handoff and acceptance.
+- Document upload/download/hash and claim attachment upload.
 - My Tasks bulk accept and per-row results.
-- Fraud status change with the required remark, and the read-only view for an unauthorised reader.
-- Listing drill-down into the queue, with the stage filter preserved.
-- Director cards/tables against the compliance report totals for the same period.
-- Monthly claims: current/active/pending lists, Section A/B/C totals, PDF report.
-- Reports: one report plus its `.xlsx` totals.
-- Profile: edit, avatar replace/remove, password change, MFA enrolment.
-- Session reload, sign-out, password reset via the test inbox, worker send to the test inbox.
+- Fraud status change with a required remark, plus the read-only view.
+- Listing drill-down; Director totals against the compliance reports.
+- Monthly claims current/active/pending, Section A/B/C, PDF.
+- One reports workbook and its totals.
+- Profile edit/avatar/password/MFA.
+- Merimen shadow: batch, row review, approve/create, duplicate skip, error file.
+- Session reload, sign-out, password reset, worker send to the test sink.
 
-Record total mismatches, console errors and any missing data against the dump timestamp.
+## 14. Rollback
 
-## 10. Rollback
+- **Bad V4 build:** restore the three `dist` folders from `/var/backups/aasb/<stamp>` and reload PM2.
+- **Bad V4 site:** remove `/etc/nginx/sites-enabled/aasb-v4`, `sudo nginx -t && sudo systemctl reload nginx`.
+- **Stop V4:** `sudo -u aasb pm2 stop aasb-api aasb-worker`; do not touch V3.
+- **Bad V4 data:** restore the pre-release `v4` dump. Migrations are forward-only; never edit an applied migration.
+- **Documents:** unmount `/srv/aasb-uat-docs/merged`; the production lower layer was never modified.
+- **V3:** no action. V3's Nginx file, PM2 process, schema, inbox and document volume are untouched.
 
-- **Bad build:** restore the three `dist` folders from the backup printed by `release.sh`, then
-  `pm2 startOrReload deploy/ecosystem.config.cjs`.
-- **Bad migration/data:** restore the pre-release `v4` dump and document manifest, then deploy the previous build.
-  Migrations are forward-only; never edit an applied migration.
-- UAT is isolated from V3 (separate schema, port, document copy, SMTP sink), so a UAT rollback never touches V3.
+## 15. Go/no-go
 
-## 11. Go/no-go for UAT
-
-- [ ] CI green on the release commit; artifact downloaded from that run.
-- [ ] Host, DNS and certificate ready; `v4.aasbtech.com` resolves to the host.
-- [ ] V4 dump and matching document copy loaded; timestamps recorded.
-- [ ] `db:deploy`, `db:seed`, `db:check` clean; 41 / 181.
-- [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` false.
-- [ ] SMTP redirect verified; no real recipients.
-- [ ] `/healthz`, `/readyz`, sign-in, reload and sign-out pass.
-- [ ] UAT users and the three-role matrix are agreed with the business owner.
-- [ ] Rollback backup path and the pre-release dump recorded in the UAT log.
+- [ ] DNS `v4` resolves to `152.42.220.232`; `aasbtech.com` still resolves and serves V3.
+- [ ] Certificate issued for `v4.aasbtech.com`; `nginx -t` passes.
+- [ ] V4 directory and artifact are from `a71e284`; `pm2 ls` shows V3 untouched.
+- [ ] `v4` schema restored; migrations applied; seed **41 / 181**; `db:check` passed.
+- [ ] `.env` points to `v4`, the overlay docs and the SMTP test sink; no secrets in git.
+- [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` are false.
+- [ ] Merimen shadow run passes; no live SFTP connection.
+- [ ] `/healthz`, `/readyz`, sign-in, reload, sign-out and the smoke matrix pass.

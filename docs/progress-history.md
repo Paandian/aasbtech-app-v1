@@ -224,6 +224,8 @@ test is the only deployment readiness gate left.
   `paandian` nvm PATH. Empty `pm2-root` was disabled. Dumps are saved for both.
 - The laptop is a tester/client, not a second deployment; testers use `https://v4.aasbtech.com` and an SSH tunnel only
   for Mailpit.
+- `2346c07` fixes the Listing group cards so stage chips no longer stretch to the bottom of a row; the live UAT host
+  still runs `a71e284` and needs the next green artifact to show it.
 
 **Pending:** actual midnight reboot test (V3/V4/Mailpit/overlay), Merimen shadow run, manager/clerk UAT users, full smoke
 matrix, real Merimen SFTP test.

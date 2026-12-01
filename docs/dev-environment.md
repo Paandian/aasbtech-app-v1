@@ -262,6 +262,23 @@ parity check passed
 On a portable Windows install (Option B) the `lower_case_table_names` line reads `warn … 1` instead of `ok … 0`,
 because NTFS cannot use 0 — see step 2. Every other line must match, and the check still exits 0.
 
+## Windows PowerShell 5.1 does not support `&&`
+
+The default Windows PowerShell 5.1 rejects `pnpm typecheck && pnpm lint && pnpm test && pnpm build` with
+`The token '&&' is not a valid statement separator in this version`. This is a shell limitation, not a repository
+problem.
+
+Run each command separately:
+
+```powershell
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm build
+```
+
+Or use PowerShell 7 (`pwsh`), where `&&` works. Do not switch the repository to `cmd` just for this.
+
 ## Browsing the database without SQL
 
 | Tool               | Start                                                            | Notes                                                                                                                                                                                               |

@@ -10,15 +10,15 @@ documents view, Merimen shadow folder and mail sink.
 
 ## 0. Release and safety
 
-| Item                | Value                                                               |
-| ------------------- | ------------------------------------------------------------------- |
-| Latest code         | `22752eb` (Merimen V4 parity and integration reviewer module)       |
-| Green deploy commit | `a71e284` (CI run `46481026352`, green)                             |
-| Gates               | 509 API + 58 web + 4 Playwright; typecheck, lint, build             |
-| Latest migrations   | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations |
-| Seed after deploy   | **41 permissions / 181 role_permissions**                           |
-| Public URL          | `https://v4.aasbtech.com`                                           |
-| V3 public URL       | `https://aasbtech.com` (unchanged)                                  |
+| Item              | Value                                                                 |
+| ----------------- | --------------------------------------------------------------------- |
+| Latest code       | `2346c07` (listing card height fix) after `22752eb` (Merimen parity)  |
+| Live UAT artifact | `a71e284` (CI run `46481026352`, green); listing fix not deployed yet |
+| Gates             | 509 API + 58 web + 4 Playwright plus the listing fix                  |
+| Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations   |
+| Seed after deploy | **41 permissions / 181 role_permissions**                             |
+| Public URL        | `https://v4.aasbtech.com`                                             |
+| V3 public URL     | `https://aasbtech.com` (unchanged)                                    |
 
 ## Live deployment log - 2026-12-01
 

@@ -5,7 +5,9 @@ test count, decision and earlier rationale — is in **`docs/progress-history.md
 does not carry the context you need.
 
 **Last updated:** 2026-12-01
-**Latest code:** `22752eb` (top-level integrations reviewer module and CI E2E fix) after `77ea5e6` (Merimen V4 parity).
+**Latest code:** `2346c07` (listing card height fix) after `22752eb` (top-level integrations reviewer module and CI E2E
+fix) and `77ea5e6` (Merimen V4 parity). The live UAT host still runs the `a71e284` artifact; the listing fix needs the
+next green CI artifact and release.
 **Next action:** the owner runs the **midnight reboot test** from `docs/uat-deployment.md` §16, then the Merimen shadow
 run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
 
@@ -28,7 +30,8 @@ run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at
 - **Mail:** Mailpit local `127.0.0.1:1025/8025`; no real recipients; SSH tunnel for the inbox.
 - **PM2:** V4 `pm2-aasb` + `v4pm2`; V3 `pm2-paandian`; `pm2-root` disabled.
 - **UAT admin:** `paandian.uat@aasbtech.com`; password file on the host, not in git.
-- **Status:** V4 and V3 healthy; **reboot test pending tonight**; Merimen shadow, manager/clerk users and smoke matrix pending.
+- **Status:** V4 runs the `a71e284` artifact and is healthy; **listing card fix `2346c07` is not deployed yet**. Reboot
+  test pending tonight; Merimen shadow, manager/clerk users and smoke matrix pending.
 
 ## 3. Merimen module
 

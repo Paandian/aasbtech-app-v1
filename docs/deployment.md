@@ -368,16 +368,17 @@ document volume is 149 GB and stays in place; its manifest and backup policy are
 
 ## 8. Troubleshooting
 
-| Symptom                       | Check                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------- |
-| 502 from Nginx                | `pm2 status`; `pm2 logs aasb-api --lines 100`; `curl -v http://127.0.0.1:8080/readyz`       |
-| `readyz` says database not ok | MySQL service, `DATABASE_URL`, `pnpm db:check`                                              |
-| Sign-in returns 500           | API log; `JWT_SECRET`/`APP_ENCRYPTION_KEY` present and valid                                |
-| Reset mail never arrives      | `MAIL_TRANSPORT`, SMTP credentials, provider logs; API log for `password reset mail failed` |
-| Notifications stuck           | `notification.status`, `attempts`, `last_error`; `job_run`; worker log                      |
-| Worker crashed mid-batch      | restart the worker; boot requeues `SENDING` rows                                            |
-| Login works, reload logs out  | refresh cookie `Secure` over http, or `APP_WEB_URL`/domain mismatch                         |
-| Nginx 404 on a client route   | `try_files $uri /index.html` missing                                                        |
+| Symptom                                                           | Check                                                                                                                                                                        |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 502 from Nginx                                                    | `pm2 status`; `pm2 logs aasb-api --lines 100`; `curl -v http://127.0.0.1:8080/readyz`                                                                                        |
+| `readyz` says database not ok                                     | MySQL service, `DATABASE_URL`, `pnpm db:check`                                                                                                                               |
+| API up, `/readyz` 503, log says `RSA public key is not available` | MySQL 8 `caching_sha2_password` cold auth after a restart; the pool must set `allowPublicKeyRetrieval: true` (`apps/api/src/db/connection.ts`), then rebuild/restart the API |
+| Sign-in returns 500                                               | API log; `JWT_SECRET`/`APP_ENCRYPTION_KEY` present and valid                                                                                                                 |
+| Reset mail never arrives                                          | `MAIL_TRANSPORT`, SMTP credentials, provider logs; API log for `password reset mail failed`                                                                                  |
+| Notifications stuck                                               | `notification.status`, `attempts`, `last_error`; `job_run`; worker log                                                                                                       |
+| Worker crashed mid-batch                                          | restart the worker; boot requeues `SENDING` rows                                                                                                                             |
+| Login works, reload logs out                                      | refresh cookie `Secure` over http, or `APP_WEB_URL`/domain mismatch                                                                                                          |
+| Nginx 404 on a client route                                       | `try_files $uri /index.html` missing                                                                                                                                         |
 
 Logs: `pm2 logs aasb-api`, `pm2 logs aasb-worker`, `/var/log/nginx/error.log`, `journalctl -u mysql`.
 

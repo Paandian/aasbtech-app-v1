@@ -23,7 +23,7 @@ holds the original unfiltered chronological log; open it only when an era entry 
 | 4. UI and feature completion         | 2026-11-30       | Fraud tri-state, profile, Welcome/TAT, My Tasks, Listing, Director, navigation |
 | 5. Merimen V4 parity                 | 2026-12-01       | Ingest, review/create, duplicates, bulk actions, housekeeping, SFTP adapter    |
 | 6. Reviewer access, CI and docs      | 2026-12-01       | Top-level integrations module, CI E2E fix, summary/history split               |
-| 7. UAT live and reboot readiness     | 2026-12-01       | V4 live on v4.aasbtech.com, V3 untouched; reboot test pending                  |
+| 7. UAT live and reboot passed        | 2026-12-01 to 02 | V4 live on v4.aasbtech.com, V3 untouched; reboot and cold-auth fix verified    |
 
 ---
 
@@ -208,10 +208,10 @@ in `docs/merimen-v4.md`.
 
 ---
 
-## Era 7 - UAT live and reboot readiness (2026-12-01, current)
+## Era 7 - UAT live and reboot passed (2026-12-01 to 02, current)
 
-**Outcome:** V4 is live on `v4.aasbtech.com` on the shared V3 host; V3 is still serving the apex. The midnight reboot
-test is the only deployment readiness gate left.
+**Outcome:** V4 is live on `v4.aasbtech.com` on the shared V3 host; V3 is still serving the apex. The reboot test passed
+on 2026-12-02; the remaining gate is the Merimen shadow run and the UAT user/smoke matrix.
 
 - DNS `v4` A record -> `152.42.220.232`; separate Nginx `aasb-v4` site; webroot certificate and a successful ACME
   renewal dry-run.
@@ -224,13 +224,16 @@ test is the only deployment readiness gate left.
   `paandian` nvm PATH. Empty `pm2-root` was disabled. Dumps are saved for both.
 - The laptop is a tester/client, not a second deployment; testers use `https://v4.aasbtech.com` and an SSH tunnel only
   for Mailpit.
-- `2346c07` fixes the Listing group cards so stage chips no longer stretch to the bottom of a row; the live UAT host
-  still runs `a71e284` and needs the next green artifact to show it.
+- Reboot on 2026-12-02: V3, V4, MySQL, Nginx, Mailpit, both PM2 units and the overlay returned. V3 served 200; V4
+  `/readyz` initially 503 because MySQL 8 `caching_sha2_password` needed the RSA public key after its auth cache went
+  cold. `c97c15b` sets `allowPublicKeyRetrieval: true`; after deploy `/readyz` was healthy and login worked.
+- `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
+- The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
 
-**Pending:** actual midnight reboot test (V3/V4/Mailpit/overlay), Merimen shadow run, manager/clerk UAT users, full smoke
-matrix, real Merimen SFTP test.
+**Pending:** Merimen shadow run, manager/clerk UAT users, full smoke matrix, real Merimen SFTP test.
 
-**Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1.
+**Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1 and the cold-auth
+troubleshooting row.
 
 ---
 

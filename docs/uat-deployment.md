@@ -1,8 +1,8 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** V4 is **live** on `https://v4.aasbtech.com`; V3 remains live on `https://aasbtech.com`. The midnight reboot
-test is pending (§16), followed by the Merimen shadow run and UAT users. The owner operates SSH; the agent has not
-connected to the host.
+**Status:** V4 is **live** on `https://v4.aasbtech.com`; V3 remains live on `https://aasbtech.com`. The reboot test
+passed on 2026-12-02. Next: the Merimen shadow run (§17) and the manager/clerk UAT users. The owner operates SSH; the
+agent has not connected to the host.
 
 This is the release-specific companion to **`docs/deployment.md`** and **`docs/migration-plan.md`**. The production V3
 site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
@@ -10,15 +10,15 @@ documents view, Merimen shadow folder and mail sink.
 
 ## 0. Release and safety
 
-| Item              | Value                                                                 |
-| ----------------- | --------------------------------------------------------------------- |
-| Latest code       | `2346c07` (listing card height fix) after `22752eb` (Merimen parity)  |
-| Live UAT artifact | `a71e284` (CI run `46481026352`, green); listing fix not deployed yet |
-| Gates             | 509 API + 58 web + 4 Playwright plus the listing fix                  |
-| Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations   |
-| Seed after deploy | **41 permissions / 181 role_permissions**                             |
-| Public URL        | `https://v4.aasbtech.com`                                             |
-| V3 public URL     | `https://aasbtech.com` (unchanged)                                    |
+| Item              | Value                                                               |
+| ----------------- | ------------------------------------------------------------------- |
+| Latest code       | `c97c15b` (MySQL cold-auth fix) after `2346c07` (listing fix)       |
+| Live UAT artifact | `c97c15b`; API and web bundles rebuilt and serving                  |
+| Gates             | 509 API + 58 web + 4 Playwright; typecheck, lint and build green    |
+| Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations |
+| Seed after deploy | **41 permissions / 181 role_permissions**                           |
+| Public URL        | `https://v4.aasbtech.com`                                           |
+| V3 public URL     | `https://aasbtech.com` (unchanged)                                  |
 
 ## Live deployment log - 2026-12-01
 
@@ -34,9 +34,15 @@ Completed on the host:
 - New Nginx site `aasb-v4`; webroot certificate; ACME renewal dry-run passed; V3 still HTTP 200.
 - V4 API/worker online; `pm2-aasb` unit corrected to the `aasb` nvm paths; `pm2 save` done.
 - V3 PM2 dump saved; `pm2-paandian` unit corrected to the `paandian` nvm path; empty `pm2-root` disabled.
-- Reboot not yet performed; use the §16 checklist at midnight.
+- Reboot performed on 2026-12-02: V3, V4, MySQL, Nginx, Mailpit, both PM2 units and the docs overlay returned; V3
+  `https://aasbtech.com` 200 and V4 `/readyz` healthy.
+- Post-reboot issue: V4 `/readyz` returned 503 and login 500 because MySQL 8 `caching_sha2_password` needed the server
+  RSA key after its auth cache went cold. Fixed in `c97c15b` by setting `allowPublicKeyRetrieval: true` on the V4 pool;
+  deployed and verified.
+- The stale UAT avatar key was removed, clearing the `/account/photo` 404s; the web bundle was rebuilt so the listing
+  card fix is live.
 
-Still pending: the reboot test, Merimen shadow run, manager/clerk UAT users, and the full smoke matrix.
+Still pending: the Merimen shadow run, manager/clerk UAT users, and the full smoke matrix.
 
 **Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
 `/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
@@ -560,7 +566,8 @@ Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 - [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` are false.
 - [ ] Merimen shadow run passes; no live SFTP connection.
 - [ ] `/healthz`, `/readyz`, sign-in, reload, sign-out and the smoke matrix pass.
-- [ ] Overlay remounts from fstab; `pm2-aasb` is enabled and `pm2 save` has run; V4 survives a reboot.
+- [x] Overlay remounts from fstab; `pm2-aasb` is enabled and `pm2 save` has run; V4 survives a reboot
+      (verified 2026-12-02).
 
 ## 16. Reboot night checklist (owner, laptop)
 

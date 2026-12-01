@@ -4,12 +4,12 @@
 test count, decision and earlier rationale — is in **`docs/progress-history.md`**. Open the history only when this summary
 does not carry the context you need.
 
-**Last updated:** 2026-12-01
-**Latest code:** `2346c07` (listing card height fix) after `22752eb` (top-level integrations reviewer module and CI E2E
-fix) and `77ea5e6` (Merimen V4 parity). The live UAT host still runs the `a71e284` artifact; the listing fix needs the
-next green CI artifact and release.
-**Next action:** the owner runs the **midnight reboot test** from `docs/uat-deployment.md` §16, then the Merimen shadow
-run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
+**Last updated:** 2026-12-02
+**Latest code:** `c97c15b` (MySQL cold-auth fix) after `2c5877e` (docs) and `2346c07` (listing card height fix), `22752eb`
+(top-level integrations reviewer module and CI E2E fix) and `77ea5e6` (Merimen V4 parity). The live UAT host now runs
+`c97c15b` with both the API and web bundles rebuilt.
+**Next action:** the Merimen shadow run from `docs/uat-deployment.md` §17, then the manager/clerk UAT users and smoke
+matrix. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
 
 ---
 
@@ -22,7 +22,7 @@ run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at
 - Monthly claims module (P5-08).
 - Merimen V4 parity: ingest, review, duplicate handling, casefile creation on approval and housekeeping.
 
-## 2. UAT environment (live 2026-12-01)
+## 2. UAT environment (live 2026-12-01, reboot passed 2026-12-02)
 
 - **V4:** `https://v4.aasbtech.com`, `/var/www/aasbtech-app-v1`, schema `v4`, API `127.0.0.1:8080`.
 - **V3:** `https://aasbtech.com`, `/var/www/application/aasbtech`, schema `aasbtech`, port 8090; untouched.
@@ -30,8 +30,10 @@ run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at
 - **Mail:** Mailpit local `127.0.0.1:1025/8025`; no real recipients; SSH tunnel for the inbox.
 - **PM2:** V4 `pm2-aasb` + `v4pm2`; V3 `pm2-paandian`; `pm2-root` disabled.
 - **UAT admin:** `paandian.uat@aasbtech.com`; password file on the host, not in git.
-- **Status:** V4 runs the `a71e284` artifact and is healthy; **listing card fix `2346c07` is not deployed yet**. Reboot
-  test pending tonight; Merimen shadow, manager/clerk users and smoke matrix pending.
+- **Status:** reboot test passed on 2026-12-02. V3, V4, MySQL, Nginx, Mailpit, both PM2 units and the docs overlay all
+  returned; V4 `/readyz` is healthy. The host now runs `c97c15b`, including the MySQL cold-auth fix and the listing card
+  fix (API and web rebuilt). The stale UAT avatar key was removed, clearing the `/account/photo` 404s.
+  Merimen shadow run, manager/clerk users and the smoke matrix remain.
 
 ## 3. Merimen module
 
@@ -57,13 +59,12 @@ admin-only. E2E now proves a manager can open Integrations and still cannot open
 
 ## 4. Owner next steps (UAT)
 
-1. **Midnight reboot test:** follow `docs/uat-deployment.md` §16. V3 uses `pm2-paandian`, V4 uses `pm2-aasb`, Mailpit
-   and the docs overlay are enabled/persisted. If V3 does not return, use the V3 recovery commands in §16.
-2. Merimen shadow run from `docs/fixtures/merimen-uat-sample.csv`; keep `MERIMEN_ENABLED=false` and
+1. **Merimen shadow run:** use `docs/fixtures/merimen-uat-sample.csv`; keep `MERIMEN_ENABLED=false` and
    `MERIMEN_SOURCE=local`. Run `pnpm merimen:once`, then the dry-run housekeeping.
-3. Create UAT adjuster/manager/clerk users and run the smoke matrix.
-4. Inspect the Integrations review page as manager/clerk; approve one shadow row.
-5. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
+2. Create UAT adjuster/manager/clerk users and run the smoke matrix.
+3. Inspect the Integrations review page as manager/clerk; approve one shadow row.
+4. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
+5. Continue the rest of `docs/uat-deployment.md` §17 and the smoke matrix.
 
 ## 5. Confirmed decisions
 
@@ -101,11 +102,9 @@ Seed reports **41 permissions / 181 role_permissions**.
 
 ## 7. Open items and risks
 
-- **Reboot test pending tonight.** V3/V4 PM2 units, Mailpit and the docs overlay are enabled; the real reboot has not
-  been executed. Use `docs/uat-deployment.md` §16 and the V3/V4 recovery commands.
-- Merimen shadow run and the real SFTP smoke test are pending; the SFTP path has not connected to the real server from
-  this workspace.
-- The first UAT users (adjuster/manager/clerk) and the smoke matrix are pending.
+- **Merimen shadow run pending.** The real SFTP path has not connected to the server from this workspace; the shadow
+  run uses the local folder and synthetic sample first.
+- The first UAT manager/clerk users and the smoke matrix are pending.
 - `docs/deployment.md` and `docs/uat-deployment.md` are the release runbooks.
 - Older V4-only features (delete-request notifications, full Merimen SRS scope) remain deferred.
 

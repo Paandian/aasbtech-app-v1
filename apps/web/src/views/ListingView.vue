@@ -379,11 +379,13 @@ h1 {
 .group-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  align-items: start;
   gap: var(--space-12);
 }
 
 .group-card {
   display: grid;
+  align-content: start;
   gap: 4px;
   padding: var(--space-16);
   border: 1px solid var(--color-hairline);

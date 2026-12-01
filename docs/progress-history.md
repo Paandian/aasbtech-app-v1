@@ -230,9 +230,12 @@ on 2026-12-02; the remaining gate is the Merimen shadow run and the UAT user/smo
 - `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
 - The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
 - Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
-  **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions. The row is pending for the manager approval.
+  **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions.
+- Manager/clerk review on 2026-12-02: `uat.manager` approved row **#172** by selecting a department; a new casefile was
+  created for `UAT-CLAIM-0001`. `uat.clerk` signed in and confirmed Integrations without Admin. The audit feed records
+  `INTEGRATION_ROW_APPROVED` by `uat.manager`.
 
-**Pending:** manager/clerk review checks, the remaining UAT users, full smoke matrix, real Merimen SFTP test.
+**Pending:** full UAT smoke matrix, real Merimen SFTP test.
 
 **Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1 and the cold-auth
 troubleshooting row.

@@ -37,12 +37,15 @@ matrix. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://
 
 ## 3. Merimen module
 
-**Status:** deployed on the UAT host; **shadow run passed on 2026-12-02**. No live SFTP connection has been made.
-Manager/clerk review checks remain. Parser, movement, idempotency, review/create and housekeeping are implemented and
-locally verified.
+**Status:** deployed on the UAT host; **shadow run and manager/clerk review passed on 2026-12-02**. No live SFTP
+connection has been made. Remaining: the full smoke matrix and the real SFTP test. Parser, movement, idempotency,
+review/create and housekeeping are implemented and locally verified.
 
 - Shadow result: one batch / one row ingested from `merimen-uat-sample.csv`; the re-sent file produced **0 rows / 1
-  skipped**; housekeeping dry run reported **0** deletions. The row is still pending until the manager approves it.
+  skipped**; housekeeping dry run reported **0** deletions.
+- Reviewer result: `uat.manager` approved row **#172** by selecting a department; a new casefile was created for
+  `UAT-CLAIM-0001`. `uat.clerk` signed in, saw Integrations without Admin, and opened the queue. The audit feed records
+  `INTEGRATION_ROW_APPROVED` by `uat.manager`.
 - Parser matches the V3 CSV contract and its date/time rules.
 - Files move `incoming/cases → temp → processed/cases` or `error/cases`, with V3-style names and collision suffixes.
 - Raw file copy, batch/row history and the idempotency key (`tenant + Merimen case + claim + action`).
@@ -62,11 +65,11 @@ admin-only. E2E now proves a manager can open Integrations and still cannot open
 
 ## 4. Owner next steps (UAT)
 
-1. **Manager/clerk smoke checks:** confirm Integrations is visible and Admin is hidden for both; approve the pending
-   shadow row as the manager and verify the created casefile; open the approved row as the clerk.
-2. Create any remaining UAT adjuster/manager/clerk users and run the rest of the smoke matrix.
+1. Run the full UAT smoke matrix in `docs/uat-deployment.md` §9: casefile list/filters/detail/transitions, documents,
+   My Tasks, fraud status, Listing drill-down, Director, claims and reports, profile/MFA, and session reload.
+2. Create any remaining UAT adjuster accounts needed by the matrix.
 3. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
-4. Continue the rest of `docs/uat-deployment.md` §17 and the smoke matrix.
+4. Record totals, console errors and any missing data against the dump timestamp.
 
 ## 5. Confirmed decisions
 
@@ -104,9 +107,10 @@ Seed reports **41 permissions / 181 role_permissions**.
 
 ## 7. Open items and risks
 
-- **Manager/clerk review checks pending.** The shadow row is ingested and pending; the manager approval and clerk access
-  checks are next. The real SFTP path has not connected to the server from this workspace.
-- The full UAT smoke matrix is pending.
+- **Full UAT smoke matrix pending.** The reboot, Merimen shadow run and manager/clerk review are complete; the wider
+  casefile/claims/reports/documents matrix is next.
+- **Real Merimen SFTP test pending.** It requires the owner’s UAT credential and approval; the shadow run used the local
+  folder only.
 - `docs/deployment.md` and `docs/uat-deployment.md` are the release runbooks.
 - Older V4-only features (delete-request notifications, full Merimen SRS scope) remain deferred.
 

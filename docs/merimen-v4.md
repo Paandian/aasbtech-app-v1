@@ -1,7 +1,8 @@
 ﻿# Merimen V4 parity plan — 2026-11-30
 
-**Status (2026-12-01):** ingest, review, duplicate handling and housekeeping are implemented locally. No live SFTP,
-V3 host or shadow folder has been touched; the owner performs the first UAT deployment manually.
+**Status (2026-12-02):** ingest, review, duplicate handling and housekeeping are implemented. The UAT shadow run and the
+manager/clerk review checks passed on 2026-12-02. No live SFTP connection has been made; the real SFTP smoke test remains
+owner-driven.
 
 The goal is to make V4 behave like V3 for the existing Merimen feed before UAT, not to implement the full Merimen SRS.
 V3 remains the production source of truth until the owner performs the manual UAT/cutover run.
@@ -20,6 +21,7 @@ V3 remains the production source of truth until the owner performs the manual UA
 | Housekeeping preview/run and daily job                    | done                   | `merimen-housekeeping.ts`, `scripts/merimen-housekeeping.ts`                                       |
 | Reviewer permissions                                      | done (seed)            | `integration.view`/`integration.approve` on clerk and manager bundles; removed from branch bundles |
 | Reviewer access                                           | done                   | top-level `/integrations` page + nav; Admin stays closed to integration-only reviewers             |
+| UAT shadow run and manager/clerk approval                 | done 2026-12-02        | 1 row; re-send skipped; `uat.manager` approved row #172 and created `UAT-CLAIM-0001`               |
 | SFTP smoke against Merimen                                | pending owner/UAT host | no live connection made                                                                            |
 
 Local verification: the 8,397-byte `PROCESSED_20260424_1607.csv` sample produced 28 rows and 1 in-file duplicate.

@@ -19,6 +19,11 @@ documents view, Merimen shadow folder and mail sink.
 | Public URL          | `https://v4.aasbtech.com`                                           |
 | V3 public URL       | `https://aasbtech.com` (unchanged)                                  |
 
+**Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
+`/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
+every V4 command must start with `source ~/.nvm/nvm.sh`. PM2 daemons are per user; V3's `paandian` list and V4's `aasb`
+list are separate. See `docs/deployment.md` §0.
+
 **Do not:**
 
 - edit or replace `/etc/nginx/sites-available/aasbtech`;
@@ -172,10 +177,12 @@ The production docs volume is flat, owner `paandian:paandian`, mode `775`.
 # The V4 process user needs the same group access V3 has.
 sudo usermod -aG paandian aasb
 
-sudo mkdir -p /srv/aasb-uat-docs/merged /srv/aasb-uat-docs/upper /srv/aasb-uat-docs/work
+sudo mkdir -p /srv/aasb-uat-docs/merged
+sudo mkdir -p /mnt/volume_sgp1_01/aasb/uat-overlay/upper
+sudo mkdir -p /mnt/volume_sgp1_01/aasb/uat-overlay/work
 
 sudo mount -t overlay overlay \
-  -o lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/srv/aasb-uat-docs/upper,workdir=/srv/aasb-uat-docs/work \
+  -o lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/mnt/volume_sgp1_01/aasb/uat-overlay/upper,workdir=/mnt/volume_sgp1_01/aasb/uat-overlay/work \
   /srv/aasb-uat-docs/merged
 ```
 
@@ -189,7 +196,7 @@ sudo setfacl -m u:aasb:rwx /srv/aasb-uat-docs/merged
 Persist the mount in `/etc/fstab` so a reboot does not remove the UAT documents:
 
 ```fstab
-overlay /srv/aasb-uat-docs/merged overlay defaults,lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/srv/aasb-uat-docs/upper,workdir=/srv/aasb-uat-docs/work 0 0
+overlay /srv/aasb-uat-docs/merged overlay defaults,x-systemd.requires-mounts-for=/mnt/volume_sgp1_01,lowerdir=/mnt/volume_sgp1_01/aasb/docs,upperdir=/mnt/volume_sgp1_01/aasb/uat-overlay/upper,workdir=/mnt/volume_sgp1_01/aasb/uat-overlay/work 0 0
 ```
 
 ```bash
@@ -337,9 +344,27 @@ V3 owner's `pm2 ls`; do not use `pm2 restart all`, `pm2 delete all` or `pm2 kill
 Check the V4 logs:
 
 ```bash
-sudo -u aasb pm2 logs aasb-api --lines 100
-sudo -u aasb pm2 logs aasb-worker --lines 100
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 logs aasb-api --lines 100'
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 logs aasb-worker --lines 100'
 ```
+
+### 9.1 Reboot registration
+
+After V4 is healthy, save its process list and install the `aasb` PM2 systemd unit:
+
+```bash
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 save'
+sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 startup systemd -u aasb --hp /home/aasb'
+```
+
+Run the exact `sudo ...` command printed by `pm2 startup`. Then verify:
+
+```bash
+systemctl is-enabled pm2-aasb
+systemctl status pm2-aasb --no-pager
+```
+
+The overlay is already persisted in `/etc/fstab`. Do not reboot until `pm2-aasb` is enabled and `pm2 save` has run.
 
 ## 10. UAT safety settings
 
@@ -437,3 +462,4 @@ Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 - [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` are false.
 - [ ] Merimen shadow run passes; no live SFTP connection.
 - [ ] `/healthz`, `/readyz`, sign-in, reload, sign-out and the smoke matrix pass.
+- [ ] Overlay remounts from fstab; `pm2-aasb` is enabled and `pm2 save` has run; V4 survives a reboot.

@@ -22,6 +22,34 @@ recipients or enable claim jobs during UAT; use a test SMTP sink and keep the cl
 the live V3 incoming folder; UAT uses the shadow folder and permission plan in **`docs/merimen-v4.md`**. The full stages,
 safety switches and cutover timeline are in **`docs/migration-plan.md`**.
 
+## 0. Runtime isolation and reboot (confirmed 2026-12-01)
+
+V3 and V4 use separate Node and PM2 installations on the same host:
+
+|            | V3                                           | V4                                             |
+| ---------- | -------------------------------------------- | ---------------------------------------------- |
+| OS user    | `paandian`                                   | `aasb`                                         |
+| Node       | nvm `v22.23.4` under `/home/paandian/.nvm`   | nvm `v22.23.4` under `/home/aasb/.nvm`         |
+| pnpm       | V3's own toolchain                           | corepack `pnpm@12.23.0`                        |
+| PM2 daemon | `paandian`'s daemon, app `aasbtech-20260808` | `aasb`'s daemon, apps `aasb-api`/`aasb-worker` |
+| API port   | 8090                                         | 8080                                           |
+
+- `/usr/bin/node` is **v18** and must not be used by V4. Although the `aasb` profile files source nvm,
+  `sudo -u aasb -H bash -lc '...'` still resolved `/usr/bin/node` on this host. **Always prefix V4 commands with
+  `source ~/.nvm/nvm.sh`**, or use an absolute nvm binary. Verify with `which node` (it must show
+  `/home/aasb/.nvm/versions/node/v22.23.4/bin/node`).
+- PM2 daemons are per OS user. `pm2 ls` as `paandian` does not show `aasb`'s apps and vice versa. Never use
+  `pm2 restart all`, `pm2 delete all` or `pm2 kill` across accounts.
+- **Reboot:** the UAT documents overlay is persisted in `/etc/fstab` with
+  `x-systemd.requires-mounts-for=/mnt/volume_sgp1_01` so it cannot mount before the volume. V4 is only reboot-safe after
+  its PM2 apps are started, `pm2 save` is run as `aasb`, and the `pm2-aasb` systemd unit is installed with:
+  `sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 startup systemd -u aasb --hp /home/aasb'`, followed by the
+  printed `sudo ...` command. V3 keeps its own existing PM2 startup. A real reboot test still needs a maintenance window
+  because it interrupts V3.
+- After a reboot verify, in this order:
+  `findmnt /srv/aasb-uat-docs/merged`, `sudo -u aasb -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'`, the V3 owner's
+  `pm2 ls`, `curl -fsS https://v4.aasbtech.com/readyz`, `curl -fsSI https://aasbtech.com/`.
+
 ## 1. Prerequisites
 
 - Ubuntu LTS, a DNS `A` record for the staging host, ports 22/80/443 open.

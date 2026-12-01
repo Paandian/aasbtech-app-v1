@@ -194,6 +194,9 @@ layered.
 - Browser E2E now proves the manager sees Integrations, opens it, and still cannot see Admin.
 - UAT runbook aligned to the live host: `v4` DNS record, a separate `aasb-v4` Nginx site, webroot certificate (no Nginx
   stop), overlay document root `/srv/aasb-uat-docs/merged`, the Merimen shadow folder and the SMTP test sink.
+- Runtime isolation confirmed: V4 uses `aasb`'s nvm Node 22.23.4, while `/usr/bin/node` is v18 and the login shell still
+  resolved it. V4 commands must `source ~/.nvm/nvm.sh`; PM2 daemons are per user. Reboot requires `pm2 save` plus the
+  `pm2-aasb` systemd unit, and the docs overlay is persisted in fstab.
 - Documentation hierarchy: `progress.md` (summary) → `progress-history.md` (eras) → `progress-history-archive.md` (raw).
 
 **Verification:** API **509** tests, web **58**, Browser E2E **4 passed**, typecheck/lint/build green. Commit `22752eb`

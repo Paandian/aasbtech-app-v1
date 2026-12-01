@@ -1,8 +1,8 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
 **Status:** V4 is **live** on `https://v4.aasbtech.com`; V3 remains live on `https://aasbtech.com`. The reboot test
-passed on 2026-12-02. Next: the Merimen shadow run (§17) and the manager/clerk UAT users. The owner operates SSH; the
-agent has not connected to the host.
+passed on 2026-12-02 and the Merimen shadow run passed the same night. Next: the manager/clerk review checks and the rest
+of the smoke matrix. The owner operates SSH; the agent has not connected to the host.
 
 This is the release-specific companion to **`docs/deployment.md`** and **`docs/migration-plan.md`**. The production V3
 site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
@@ -41,8 +41,10 @@ Completed on the host:
   deployed and verified.
 - The stale UAT avatar key was removed, clearing the `/account/photo` 404s; the web bundle was rebuilt so the listing
   card fix is live.
+- Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
+  **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions. The row is pending for the manager approval.
 
-Still pending: the Merimen shadow run, manager/clerk UAT users, and the full smoke matrix.
+Still pending: manager/clerk review checks, the remaining UAT users and the full smoke matrix.
 
 **Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
 `/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
@@ -564,7 +566,7 @@ Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 - [ ] `v4` schema restored; migrations applied; seed **41 / 181**; `db:check` passed.
 - [ ] `.env` points to `v4`, the overlay docs and the SMTP test sink; no secrets in git.
 - [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` are false.
-- [ ] Merimen shadow run passes; no live SFTP connection.
+- [x] Merimen shadow run passes; no live SFTP connection (verified 2026-12-02: 1 row, re-send skipped, housekeeping 0).
 - [ ] `/healthz`, `/readyz`, sign-in, reload, sign-out and the smoke matrix pass.
 - [x] Overlay remounts from fstab; `pm2-aasb` is enabled and `pm2 save` has run; V4 survives a reboot
       (verified 2026-12-02).
@@ -639,10 +641,13 @@ recovering.
 
 ## 17. After the reboot passes
 
-1. Merimen shadow run using the synthetic sample in `docs/fixtures/merimen-uat-sample.csv`.
+1. Merimen shadow run using the synthetic sample in `docs/fixtures/merimen-uat-sample.csv` — **passed 2026-12-02**:
+   1 batch / 1 row, the re-send skipped 1, housekeeping dry run 0.
 2. Create UAT adjuster/manager/clerk users from Admin -> Users.
-3. Run the UAT matrix and record totals/console errors.
-4. Only after that, test the real Merimen SFTP connection with the owner present.
+3. Manager/clerk review checks: Integrations visible, Admin hidden, manager approves the pending shadow row, clerk opens
+   the approved row.
+4. Run the UAT matrix and record totals/console errors.
+5. Only after that, test the real Merimen SFTP connection with the owner present.
 
 Merimen shadow commands:
 

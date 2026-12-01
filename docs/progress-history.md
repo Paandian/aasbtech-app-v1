@@ -229,8 +229,10 @@ on 2026-12-02; the remaining gate is the Merimen shadow run and the UAT user/smo
   cold. `c97c15b` sets `allowPublicKeyRetrieval: true`; after deploy `/readyz` was healthy and login worked.
 - `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
 - The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
+- Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
+  **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions. The row is pending for the manager approval.
 
-**Pending:** Merimen shadow run, manager/clerk UAT users, full smoke matrix, real Merimen SFTP test.
+**Pending:** manager/clerk review checks, the remaining UAT users, full smoke matrix, real Merimen SFTP test.
 
 **Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1 and the cold-auth
 troubleshooting row.

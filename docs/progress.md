@@ -37,9 +37,12 @@ matrix. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://
 
 ## 3. Merimen module
 
-**Status:** deployed on the UAT host; **Merimen shadow run pending**. No live SFTP connection has been made. Parser,
-movement, idempotency, review/create and housekeeping are implemented and locally verified.
+**Status:** deployed on the UAT host; **shadow run passed on 2026-12-02**. No live SFTP connection has been made.
+Manager/clerk review checks remain. Parser, movement, idempotency, review/create and housekeeping are implemented and
+locally verified.
 
+- Shadow result: one batch / one row ingested from `merimen-uat-sample.csv`; the re-sent file produced **0 rows / 1
+  skipped**; housekeeping dry run reported **0** deletions. The row is still pending until the manager approves it.
 - Parser matches the V3 CSV contract and its date/time rules.
 - Files move `incoming/cases → temp → processed/cases` or `error/cases`, with V3-style names and collision suffixes.
 - Raw file copy, batch/row history and the idempotency key (`tenant + Merimen case + claim + action`).
@@ -59,12 +62,11 @@ admin-only. E2E now proves a manager can open Integrations and still cannot open
 
 ## 4. Owner next steps (UAT)
 
-1. **Merimen shadow run:** use `docs/fixtures/merimen-uat-sample.csv`; keep `MERIMEN_ENABLED=false` and
-   `MERIMEN_SOURCE=local`. Run `pnpm merimen:once`, then the dry-run housekeeping.
-2. Create UAT adjuster/manager/clerk users and run the smoke matrix.
-3. Inspect the Integrations review page as manager/clerk; approve one shadow row.
-4. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
-5. Continue the rest of `docs/uat-deployment.md` §17 and the smoke matrix.
+1. **Manager/clerk smoke checks:** confirm Integrations is visible and Admin is hidden for both; approve the pending
+   shadow row as the manager and verify the created casefile; open the approved row as the clerk.
+2. Create any remaining UAT adjuster/manager/clerk users and run the rest of the smoke matrix.
+3. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
+4. Continue the rest of `docs/uat-deployment.md` §17 and the smoke matrix.
 
 ## 5. Confirmed decisions
 
@@ -102,9 +104,9 @@ Seed reports **41 permissions / 181 role_permissions**.
 
 ## 7. Open items and risks
 
-- **Merimen shadow run pending.** The real SFTP path has not connected to the server from this workspace; the shadow
-  run uses the local folder and synthetic sample first.
-- The first UAT manager/clerk users and the smoke matrix are pending.
+- **Manager/clerk review checks pending.** The shadow row is ingested and pending; the manager approval and clerk access
+  checks are next. The real SFTP path has not connected to the server from this workspace.
+- The full UAT smoke matrix is pending.
 - `docs/deployment.md` and `docs/uat-deployment.md` are the release runbooks.
 - Older V4-only features (delete-request notifications, full Merimen SRS scope) remain deferred.
 

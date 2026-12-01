@@ -40,6 +40,13 @@ V3 and V4 use separate Node and PM2 installations on the same host:
   `/home/aasb/.nvm/versions/node/v22.23.4/bin/node`).
 - PM2 daemons are per OS user. `pm2 ls` as `paandian` does not show `aasb`'s apps and vice versa. Never use
   `pm2 restart all`, `pm2 delete all` or `pm2 kill` across accounts.
+- **V3 reboot:** `pm2-paandian.service` is the V3 supervisor. On 2026-12-01 it was enabled but inactive because V3's
+  PM2 daemon had been started manually; the dump must be saved and the unit PATH must put
+  `/home/paandian/.nvm/versions/node/v22.23.4/bin` first. `pm2-root.service` was enabled but empty and should be
+  disabled. After a reboot, verify V3 with the `paandian` `pm2 ls` and `https://aasbtech.com` before trusting it.
+- **V4 reboot:** `pm2-aasb.service` is the V4 supervisor. Its known-good unit uses
+  `ExecStart=/home/aasb/.nvm/versions/node/v22.23.4/bin/pm2 resurrect`, the `aasb` nvm PATH and
+  `PM2_HOME=/home/aasb/.pm2`. Verify it with `systemctl status pm2-aasb`, `v4pm2 ls`, and the V4 health endpoints.
 - **Reboot:** the UAT documents overlay is persisted in `/etc/fstab` with
   `x-systemd.requires-mounts-for=/mnt/volume_sgp1_01` so it cannot mount before the volume. V4 is only reboot-safe after
   its PM2 apps are started, `pm2 save` is run as `aasb`, and the `pm2-aasb` systemd unit is installed. The generated

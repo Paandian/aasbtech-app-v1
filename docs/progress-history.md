@@ -23,6 +23,7 @@ holds the original unfiltered chronological log; open it only when an era entry 
 | 4. UI and feature completion         | 2026-11-30       | Fraud tri-state, profile, Welcome/TAT, My Tasks, Listing, Director, navigation |
 | 5. Merimen V4 parity                 | 2026-12-01       | Ingest, review/create, duplicates, bulk actions, housekeeping, SFTP adapter    |
 | 6. Reviewer access, CI and docs      | 2026-12-01       | Top-level integrations module, CI E2E fix, summary/history split               |
+| 7. UAT live and reboot readiness     | 2026-12-01       | V4 live on v4.aasbtech.com, V3 untouched; reboot test pending                  |
 
 ---
 
@@ -204,6 +205,30 @@ plus the progress-doc commit.
 
 **Next:** owner UAT deployment. The deployment runbook is `docs/uat-deployment.md`; the Merimen shadow/SFTP steps are
 in `docs/merimen-v4.md`.
+
+---
+
+## Era 7 - UAT live and reboot readiness (2026-12-01, current)
+
+**Outcome:** V4 is live on `v4.aasbtech.com` on the shared V3 host; V3 is still serving the apex. The midnight reboot
+test is the only deployment readiness gate left.
+
+- DNS `v4` A record -> `152.42.220.232`; separate Nginx `aasb-v4` site; webroot certificate and a successful ACME
+  renewal dry-run.
+- V4 runs as `aasb` from `/var/www/aasbtech-app-v1`, schema `v4`, API `127.0.0.1:8080`; 45,630 casefiles and 171 pending
+  Merimen rows restored from the V4 dump; seed **41 / 181**; `db:check` passed.
+- Documents are an overlay on `/srv/aasb-uat-docs/merged`; lower is the production docs volume (read-only), upper is on
+  `/mnt/volume_sgp1_01/aasb/uat-overlay`; fstab includes the volume dependency.
+- Mailpit is a local systemd service on `127.0.0.1:1025/8025`; the UAT admin is `paandian.uat@aasbtech.com`.
+- V4 PM2 is `pm2-aasb` with the `aasb` nvm paths and `/usr/local/bin/v4pm2`; V3 is `pm2-paandian` with the corrected
+  `paandian` nvm PATH. Empty `pm2-root` was disabled. Dumps are saved for both.
+- The laptop is a tester/client, not a second deployment; testers use `https://v4.aasbtech.com` and an SSH tunnel only
+  for Mailpit.
+
+**Pending:** actual midnight reboot test (V3/V4/Mailpit/overlay), Merimen shadow run, manager/clerk UAT users, full smoke
+matrix, real Merimen SFTP test.
+
+**Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1.
 
 ---
 

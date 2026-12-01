@@ -1,7 +1,8 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
-**Status:** ready to execute today, owner-driven. Merimen V4 parity is implemented and the latest `main` is green.
-The first run is manual with the owner operating SSH; the agent does not connect to the shared V3 host.
+**Status:** V4 is **live** on `https://v4.aasbtech.com`; V3 remains live on `https://aasbtech.com`. The midnight reboot
+test is pending (§16), followed by the Merimen shadow run and UAT users. The owner operates SSH; the agent has not
+connected to the host.
 
 This is the release-specific companion to **`docs/deployment.md`** and **`docs/migration-plan.md`**. The production V3
 site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
@@ -32,8 +33,10 @@ Completed on the host:
 - Mailpit installed as `mailpit.service` on `127.0.0.1:1025/8025`; `paandian.uat@aasbtech.com` created.
 - New Nginx site `aasb-v4`; webroot certificate; ACME renewal dry-run passed; V3 still HTTP 200.
 - V4 API/worker online; `pm2-aasb` unit corrected to the `aasb` nvm paths; `pm2 save` done.
+- V3 PM2 dump saved; `pm2-paandian` unit corrected to the `paandian` nvm path; empty `pm2-root` disabled.
+- Reboot not yet performed; use the §16 checklist at midnight.
 
-Still pending: Merimen shadow run, manager/clerk UAT users, full smoke matrix, and a controlled reboot test.
+Still pending: the reboot test, Merimen shadow run, manager/clerk UAT users, and the full smoke matrix.
 
 **Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
 `/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
@@ -558,3 +561,108 @@ Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 - [ ] Merimen shadow run passes; no live SFTP connection.
 - [ ] `/healthz`, `/readyz`, sign-in, reload, sign-out and the smoke matrix pass.
 - [ ] Overlay remounts from fstab; `pm2-aasb` is enabled and `pm2 save` has run; V4 survives a reboot.
+
+## 16. Reboot night checklist (owner, laptop)
+
+Run the pre-check **before** rebooting:
+
+```bash
+systemctl is-enabled pm2-paandian pm2-aasb mailpit
+sudo -u paandian -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'
+v4pm2 ls
+findmnt /srv/aasb-uat-docs/merged
+curl -fsSI https://aasbtech.com/ | head -n 1
+curl -fsS https://v4.aasbtech.com/readyz
+```
+
+Expected: both PM2 units enabled, V3 shows `aasbtech-20260808`, V4 shows `aasb-api` and `aasb-worker`, the overlay is
+mounted, and both sites answer.
+
+Reboot:
+
+```bash
+sudo reboot
+```
+
+Reconnect as `paandian` and run the post-reboot checks:
+
+```bash
+ssh paandian@aasbtech.com
+
+findmnt /srv/aasb-uat-docs/merged
+systemctl is-active nginx mysql mailpit pm2-paandian pm2-aasb
+systemctl status nginx mysql mailpit pm2-paandian pm2-aasb --no-pager
+
+sudo -u paandian -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'
+v4pm2 ls
+
+curl -fsSI https://aasbtech.com/ | head -n 1
+curl -fsS https://v4.aasbtech.com/healthz
+curl -fsS https://v4.aasbtech.com/readyz
+```
+
+If V3 is down:
+
+```bash
+sudo journalctl -u pm2-paandian -n 100 --no-pager
+sudo systemctl restart pm2-paandian
+sudo -u paandian -H bash -lc 'source ~/.nvm/nvm.sh && pm2 ls'
+sudo ss -ltnp | grep 8090
+```
+
+If V4 is down:
+
+```bash
+systemctl status pm2-aasb --no-pager
+v4pm2 ls
+v4pm2 logs aasb-api
+sudo systemctl restart pm2-aasb
+```
+
+If the overlay is missing:
+
+```bash
+sudo mount -a
+findmnt /srv/aasb-uat-docs/merged
+sudo journalctl -xe | tail -50
+```
+
+Do not modify the V3 Nginx file, the `aasbtech` schema, the production document volume, or the live Merimen folder while
+recovering.
+
+## 17. After the reboot passes
+
+1. Merimen shadow run using the synthetic sample in `docs/fixtures/merimen-uat-sample.csv`.
+2. Create UAT adjuster/manager/clerk users from Admin -> Users.
+3. Run the UAT matrix and record totals/console errors.
+4. Only after that, test the real Merimen SFTP connection with the owner present.
+
+Merimen shadow commands:
+
+```bash
+sudo install -d -o aasb -g aasb \
+  /var/www/application/csv_inbound_v4/incoming/cases \
+  /var/www/application/csv_inbound_v4/temp \
+  /var/www/application/csv_inbound_v4/processed/cases \
+  /var/www/application/csv_inbound_v4/error/cases
+
+# from the laptop
+scp D:\GitHub\aasbtech-app-v1\docs\fixtures\merimen-uat-sample.csv \
+  paandian@152.42.220.232:/tmp/merimen-uat-sample.csv
+
+# on the host
+sudo mv /tmp/merimen-uat-sample.csv \
+  /var/www/application/csv_inbound_v4/incoming/cases/
+sudo chown aasb:aasb \
+  /var/www/application/csv_inbound_v4/incoming/cases/merimen-uat-sample.csv
+
+cd /var/www/aasbtech-app-v1
+sudo -u aasb -H bash -lc \
+  'source ~/.nvm/nvm.sh && cd /var/www/aasbtech-app-v1 && pnpm merimen:once'
+sudo -u aasb -H bash -lc \
+  'source ~/.nvm/nvm.sh && cd /var/www/aasbtech-app-v1 && pnpm merimen:housekeeping'
+```
+
+Then open `/integrations` as the UAT admin, verify the batch/row, and approve one row. Re-run `merimen:once` to prove the
+idempotency key skips the re-sent file. Do not point V4 at the live `csv_inbound` folder or open the real SFTP connection
+during this shadow run.

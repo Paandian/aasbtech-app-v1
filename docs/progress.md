@@ -6,7 +6,8 @@ does not carry the context you need.
 
 **Last updated:** 2026-12-01
 **Latest code:** `22752eb` (top-level integrations reviewer module and CI E2E fix) after `77ea5e6` (Merimen V4 parity).
-**Next action:** the owner deploys UAT from **`docs/uat-deployment.md`**. No agent has touched the shared V3 host.
+**Next action:** the owner runs the **midnight reboot test** from `docs/uat-deployment.md` §16, then the Merimen shadow
+run and UAT users. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
 
 ---
 
@@ -19,9 +20,20 @@ does not carry the context you need.
 - Monthly claims module (P5-08).
 - Merimen V4 parity: ingest, review, duplicate handling, casefile creation on approval and housekeeping.
 
-## 2. Merimen module
+## 2. UAT environment (live 2026-12-01)
 
-**Status:** implemented and locally verified; **ready for UAT deployment, not deployed**.
+- **V4:** `https://v4.aasbtech.com`, `/var/www/aasbtech-app-v1`, schema `v4`, API `127.0.0.1:8080`.
+- **V3:** `https://aasbtech.com`, `/var/www/application/aasbtech`, schema `aasbtech`, port 8090; untouched.
+- **Documents:** overlay `/srv/aasb-uat-docs/merged` (lower = production docs, read-only; upper on the volume).
+- **Mail:** Mailpit local `127.0.0.1:1025/8025`; no real recipients; SSH tunnel for the inbox.
+- **PM2:** V4 `pm2-aasb` + `v4pm2`; V3 `pm2-paandian`; `pm2-root` disabled.
+- **UAT admin:** `paandian.uat@aasbtech.com`; password file on the host, not in git.
+- **Status:** V4 and V3 healthy; **reboot test pending tonight**; Merimen shadow, manager/clerk users and smoke matrix pending.
+
+## 3. Merimen module
+
+**Status:** deployed on the UAT host; **Merimen shadow run pending**. No live SFTP connection has been made. Parser,
+movement, idempotency, review/create and housekeeping are implemented and locally verified.
 
 - Parser matches the V3 CSV contract and its date/time rules.
 - Files move `incoming/cases → temp → processed/cases` or `error/cases`, with V3-style names and collision suffixes.
@@ -40,23 +52,17 @@ module to `/integrations` and removing integration permissions from the admin-ar
 under `/admin/integration`; a path-specific guard lets integration permissions through while the rest of `/admin` stays
 admin-only. E2E now proves a manager can open Integrations and still cannot open Admin.
 
-## 3. Owner next steps (UAT)
+## 4. Owner next steps (UAT)
 
-1. Add the DNS `A` record `v4` -> `152.42.220.232` (TTL 300); do not change the apex, `www`, NS or MX records.
-2. Deploy V4 on `127.0.0.1:8080` under a **new** Nginx server block `aasb-v4`; never edit the live `aasbtech` file.
-   Issue the `v4` certificate with the webroot method, not `--standalone`.
-3. Point `DOCS_ROOT`/the Nginx alias at the overlay `/srv/aasb-uat-docs/merged` (lower = production docs, upper = UAT);
-   do not copy 149 GB and do not write to the production volume.
-4. Restore the signed-off V4 dump into `v4`; run `db:deploy`, `db:seed` (**41 / 181**) and `db:check`.
-5. Deploy to the shadow Merimen folder `/var/www/application/csv_inbound_v4`; keep V3 processing the live folder.
-6. Keep `MERIMEN_ENABLED=false` and `MERIMEN_SOURCE=local` for the first shadow run.
-7. `sudo -u aasb pnpm merimen:once`; verify batch/rows and the processed file name.
-8. Run `sudo -u aasb pnpm merimen:housekeeping` (dry run) before any real retention run.
-9. Sign in as a manager and a clerk, confirm the **Integrations** menu and the review page.
-10. Run the SFTP smoke test only after the owner provides the UAT credential and approves the connection.
-11. Follow the rest of **`docs/uat-deployment.md`**.
+1. **Midnight reboot test:** follow `docs/uat-deployment.md` §16. V3 uses `pm2-paandian`, V4 uses `pm2-aasb`, Mailpit
+   and the docs overlay are enabled/persisted. If V3 does not return, use the V3 recovery commands in §16.
+2. Merimen shadow run from `docs/fixtures/merimen-uat-sample.csv`; keep `MERIMEN_ENABLED=false` and
+   `MERIMEN_SOURCE=local`. Run `pnpm merimen:once`, then the dry-run housekeeping.
+3. Create UAT adjuster/manager/clerk users and run the smoke matrix.
+4. Inspect the Integrations review page as manager/clerk; approve one shadow row.
+5. Run the real SFTP smoke test only after the owner provides the UAT credential and approves the connection.
 
-## 4. Confirmed decisions
+## 5. Confirmed decisions
 
 - Keep Merimen's existing folder and credentials; use modern SFTP KEX first and contact Merimen only if their server
   refuses it.
@@ -68,7 +74,7 @@ admin-only. E2E now proves a manager can open Integrations and still cannot open
 - Fraud status backfills to Genuine; full name is self-editable; Welcome is the post-login landing page.
 - Housekeeping defaults above; the job never removes pending rows or audit records.
 
-## 5. Commands and migrations
+## 6. Commands and migrations
 
 ```bash
 pnpm install --frozen-lockfile
@@ -90,15 +96,17 @@ Migrations on an older database may include:
 
 Seed reports **41 permissions / 181 role_permissions**.
 
-## 6. Open items and risks
+## 7. Open items and risks
 
-- The first UAT deployment and SFTP smoke test are owner-only and still pending.
+- **Reboot test pending tonight.** V3/V4 PM2 units, Mailpit and the docs overlay are enabled; the real reboot has not
+  been executed. Use `docs/uat-deployment.md` §16 and the V3/V4 recovery commands.
+- Merimen shadow run and the real SFTP smoke test are pending; the SFTP path has not connected to the real server from
+  this workspace.
+- The first UAT users (adjuster/manager/clerk) and the smoke matrix are pending.
 - `docs/deployment.md` and `docs/uat-deployment.md` are the release runbooks.
-- The Merimen SFTP path has not connected to the real server from this workspace.
-- The local development database contains sample Merimen batches from the parser check; they are development-only.
 - Older V4-only features (delete-request notifications, full Merimen SRS scope) remain deferred.
 
-## 7. Document map
+## 8. Document map
 
 | Document                           | Use                                                               |
 | ---------------------------------- | ----------------------------------------------------------------- |

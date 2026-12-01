@@ -33,12 +33,15 @@ V3 currently serves from `/var/www/application/aasbtech/app/views` on `aasbtech.
 ## 1. Prove V3 is healthy first
 
 ```bash
-sudo -u paandian pm2 ls
+# Run as the V3 owner (the process may be paandian or root, depending on the current host).
+pm2 ls
+
 curl -fsSI https://aasbtech.com/ | head -n 1
 sudo nginx -t
 ```
 
-Save the `pm2 ls` output. If V3 is not healthy, stop here.
+Save the `pm2 ls` output. If V3 is not healthy, stop here. V4 runs under a separate `aasb` PM2 daemon later, so the two
+process lists are intentionally separate.
 
 ## 2. DNS: add only the `v4` record
 
@@ -328,8 +331,8 @@ curl -fsS https://v4.aasbtech.com/healthz
 curl -fsS https://v4.aasbtech.com/readyz
 ```
 
-`pm2 ls` should show the existing V3 process plus `aasb-api` and `aasb-worker`. Do not use `pm2 restart all` or
-`pm2 delete all`.
+`sudo -u aasb pm2 ls` should show `aasb-api` and `aasb-worker`. V3 has its own PM2 daemon, so check it separately with the
+V3 owner's `pm2 ls`; do not use `pm2 restart all`, `pm2 delete all` or `pm2 kill` from either account.
 
 Check the V4 logs:
 
@@ -428,7 +431,7 @@ Run the UAT matrix in **§13** with at least adjuster, manager and clerk users.
 
 - [ ] DNS `v4` resolves to `152.42.220.232`; `aasbtech.com` still resolves and serves V3.
 - [ ] Certificate issued for `v4.aasbtech.com`; `nginx -t` passes.
-- [ ] V4 directory and artifact are from `a71e284`; `pm2 ls` shows V3 untouched.
+- [ ] V4 directory and artifact are from `a71e284`; V3's own PM2 list and `aasb`'s V4 PM2 list are separate and both healthy.
 - [ ] `v4` schema restored; migrations applied; seed **41 / 181**; `db:check` passed.
 - [ ] `.env` points to `v4`, the overlay docs and the SMTP test sink; no secrets in git.
 - [ ] `jobs.claims.enabled`, `jobs.tat_alerts.enabled`, `jobs.merimen.enabled` are false.

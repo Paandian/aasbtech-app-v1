@@ -254,6 +254,73 @@ The script:
 
 The artifact and `REF` must be the same commit. Keep the printed backup path.
 
+### 3.1 Private repository and the host deploy key
+
+The repository can be private. The server does not need a GitHub password; give it a **read-only deploy key** for V4:
+
+```bash
+sudo -u aasb mkdir -p /home/aasb/.ssh
+sudo -u aasb chmod 700 /home/aasb/.ssh
+sudo -u aasb ssh-keygen -t ed25519 -N '' \
+  -C 'aasb@aasbtech-final v4 deploy' \
+  -f /home/aasb/.ssh/id_ed25519_v4
+sudo cat /home/aasb/.ssh/id_ed25519_v4.pub
+```
+
+Add that public key in GitHub: repository -> Settings -> Deploy keys -> Add deploy key, with **read-only** access. Then
+configure the `aasb` SSH client and switch the remote from HTTPS to SSH:
+
+```bash
+sudo -u aasb tee /home/aasb/.ssh/config >/dev/null <<'EOF'
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/id_ed25519_v4
+  IdentitiesOnly yes
+EOF
+sudo -u aasb chmod 600 /home/aasb/.ssh/config
+
+sudo -u aasb ssh -o StrictHostKeyChecking=accept-new -T git@github.com || true
+sudo -u aasb git -C /var/www/aasbtech-app-v1 remote set-url origin git@github.com:Paandian/aasbtech-app-v1.git
+sudo -u aasb git -C /var/www/aasbtech-app-v1 fetch --prune origin
+```
+
+The first `ssh -T` should say the key authenticated but GitHub does not provide shell access. Only after that test passes,
+set the GitHub repository back to **private**. Do not toggle it public for future pulls.
+
+The laptop still downloads CI artifacts with its own authenticated `gh` session. The server only needs the deploy key
+for `git fetch`/`git checkout`.
+
+### 3.2 Releases are not automatic
+
+There is currently **no auto-deploy workflow**. CI only verifies and uploads the `build` artifact. A push does not
+change `v4.aasbtech.com`; the server does not poll GitHub.
+
+For the next V4 code fix:
+
+```bash
+# laptop
+git add ... && git commit -m "..." && git push origin main
+# wait for the CI run for that commit to be green
+gh run download <run-id> -n build -D build-artifact
+scp -r build-artifact paandian@152.42.220.232:/tmp/aasb-build
+
+# host, as paandian
+sudo chown -R aasb:aasb /tmp/aasb-build
+cd /var/www/aasbtech-app-v1
+sudo -u aasb -H bash -lc \
+  'source ~/.nvm/nvm.sh && ARTIFACT_DIR=/tmp/aasb-build REF=<same-commit> bash scripts/deploy/release.sh'
+```
+
+Do **not** only run `git pull`: the running processes use the built `dist` files. `release.sh` performs the tested sequence:
+fetch/checkout `REF`, install, back up `dist`, overlay the CI artifact, run `pnpm db:deploy` / `db:seed` / `db:check`,
+reload PM2 and wait for `/readyz`. `db:seed` is idempotent; never use `db:migrate` or `db:reset` on this host.
+
+If the environment file changed, reload with `--update-env` or restart through the script. V3 is unaffected.
+
+An automatic deploy job can be added later with a protected workflow, SSH deploy key and manual approval; it is deliberately
+not enabled during UAT.
+
 ## 4. Rollback
 
 - **Bad build, good schema:** copy the three `dist` folders back from the backup the script printed, then

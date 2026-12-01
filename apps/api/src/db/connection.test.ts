@@ -14,6 +14,7 @@ describe('poolConfigFromUrl', () => {
       database: 'v4',
       timezone: 'Z',
       initSql: UTC_SESSION_SQL,
+      allowPublicKeyRetrieval: true,
     });
   });
 

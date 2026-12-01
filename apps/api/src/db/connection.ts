@@ -9,7 +9,7 @@ export const UTC_SESSION_SQL = "SET time_zone = '+00:00'";
 
 export type V4PoolConfig = Pick<
   PoolConfig,
-  'host' | 'port' | 'user' | 'password' | 'database' | 'timezone' | 'initSql'
+  'host' | 'port' | 'user' | 'password' | 'database' | 'timezone' | 'initSql' | 'allowPublicKeyRetrieval'
 >;
 
 /**
@@ -17,6 +17,10 @@ export type V4PoolConfig = Pick<
  *
  * Parsed here instead of passing the URL straight to the driver because the session `initSql` and the driver
  * `timezone` are options, not URL parameters. Connection-pool tuning (if ever needed) belongs in this object too.
+ *
+ * `allowPublicKeyRetrieval` is required for MySQL 8 `caching_sha2_password` after the server restarts: the fast-auth
+ * cache is cold, so the first connection needs the server's RSA public key. The V4 database is local, so retrieving it
+ * over the same connection is safe. Without this, the API starts but every query fails with error 45028 / P2039.
  */
 export function poolConfigFromUrl(raw: string): V4PoolConfig {
   const url = new URL(raw);
@@ -35,5 +39,6 @@ export function poolConfigFromUrl(raw: string): V4PoolConfig {
     /** Date/time parsing is UTC; `initSql` makes the server agree. */
     timezone: 'Z',
     initSql: UTC_SESSION_SQL,
+    allowPublicKeyRetrieval: true,
   };
 }

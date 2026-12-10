@@ -73,6 +73,15 @@ The SSH test should authenticate but not provide a shell. Only then keep the Git
 
 ## 3. Back up first
 
+The release script runs as `aasb` and writes its `dist` backup under `/var/backups/aasb`. That directory must be
+writable by `aasb`; otherwise the release stops at `mkdir ... Permission denied`:
+
+```bash
+sudo install -d -m 750 -o aasb -g aasb /var/backups/aasb
+sudo chown -R aasb:aasb /var/backups/aasb
+sudo -u aasb touch /var/backups/aasb/.write-test && sudo -u aasb rm /var/backups/aasb/.write-test
+```
+
 The release script backs up the `dist` folders, but it does **not** replace a database backup. Before a schema-changing
 release:
 

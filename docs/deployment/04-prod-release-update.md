@@ -34,7 +34,16 @@ Do not deploy a commit whose CI is red. Do not deploy an artifact from a differe
 
 ## 2. Private repository deploy key
 
-The server can fetch a private repository with a read-only deploy key:
+**Why this exists:** your laptop is logged into GitHub, but the server is a different machine. When `release.sh` runs
+on the server it executes `git fetch` as the `aasb` service user. If the repository is private, that user needs its own
+credential. A **read-only deploy key** gives the server permission to read this one repository; it cannot push or access
+your other repositories.
+
+- Repository **public**: the fetch works without a key, but you must keep it public permanently or add the key later.
+- Repository **private**: add the key once; you no longer need to toggle the repository public for releases.
+- Do not copy your personal SSH key or GitHub password to the server.
+
+Generate the key as `aasb`:
 
 ```bash
 sudo -u aasb mkdir -p /home/aasb/.ssh
@@ -68,16 +77,28 @@ The release script backs up the `dist` folders, but it does **not** replace a da
 release:
 
 ```bash
+set -o pipefail
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-sudo mkdir -p "/var/backups/aasb/$STAMP"
+BACKUP="/var/backups/aasb/$STAMP"
+sudo install -d -m 700 -o root -g root "$BACKUP"
 
-# Database: use the v4 app user or a privileged account, never the V3 schema.
-mysqldump --no-tablespaces --single-transaction --routines --triggers \
-  -u aasb_app -p v4 | gzip > "/var/backups/aasb/$STAMP/v4.sql.gz"
+# Use the app user and TCP. Without -h, MySQL sees 'localhost' and the user is
+# defined as 'aasb_app'@'127.0.0.1'.
+V4_DB_PASS="$(sudo -u aasb cat /home/aasb/.v4_db_pass)"
+mysqldump --protocol=TCP -h 127.0.0.1 -u aasb_app -p"$V4_DB_PASS" \
+  --no-tablespaces --single-transaction --triggers v4 \
+  | gzip \
+  | sudo tee "$BACKUP/v4.sql.gz" >/dev/null
+
+sudo chmod 600 "$BACKUP/v4.sql.gz"
 
 # Verify the dump ends correctly.
-gunzip -c "/var/backups/aasb/$STAMP/v4.sql.gz" | tail -2
+sudo test -s "$BACKUP/v4.sql.gz" && echo "backup exists"
+sudo gunzip -c "$BACKUP/v4.sql.gz" | tail -2
 ```
+
+The last line must show `-- Dump completed`. The backup directory is `700` and the file `600`; the file contains PII.
+The `aasb_app` user has rights only on `v4`, never on the V3 `aasbtech` schema.
 
 Also confirm the document volume/overlay is healthy:
 

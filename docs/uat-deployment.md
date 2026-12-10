@@ -11,15 +11,15 @@ documents view, Merimen shadow folder and mail sink.
 
 ## 0. Release and safety
 
-| Item              | Value                                                                     |
-| ----------------- | ------------------------------------------------------------------------- |
-| Latest code       | `e76fdf3` (deployment docs) after `4f25d5f` (release docs)        |
-| Live UAT artifact | `4f25d5f`; API and web bundles deployed; Merit footer live       |
-| Gates             | 509 API + 58 web + 4 Playwright; typecheck, lint and build green          |
-| Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations       |
-| Seed after deploy | **41 permissions / 181 role_permissions**                                 |
-| Public URL        | `https://v4.aasbtech.com`                                                 |
-| V3 public URL     | `https://aasbtech.com` (unchanged)                                        |
+| Item              | Value                                                               |
+| ----------------- | ------------------------------------------------------------------- |
+| Latest code       | `e76fdf3` (deployment docs) after `4f25d5f` (release docs)          |
+| Live UAT artifact | `4f25d5f`; API and web bundles deployed; Merit footer live          |
+| Gates             | 509 API + 58 web + 4 Playwright; typecheck, lint and build green    |
+| Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations |
+| Seed after deploy | **41 permissions / 181 role_permissions**                           |
+| Public URL        | `https://v4.aasbtech.com`                                           |
+| V3 public URL     | `https://aasbtech.com` (unchanged)                                  |
 
 ## Live deployment log - 2026-12-01
 

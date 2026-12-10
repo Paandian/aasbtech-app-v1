@@ -119,10 +119,21 @@ Do not release on a failed or unverified backup.
 
 ## 4. Download the tested artifact
 
+`<run-id>` is a placeholder; never type the angle brackets. In a browser it is the number at the end of the Actions
+run URL (`.../actions/runs/48503952162`). In a terminal it is the `ID` column:
+
+```bash
+gh run list --branch main --limit 10
+gh run view <run-id> --json headSha,status,conclusion
+```
+
+The current example is run **48503952162**, commit **4f25d5f**. Use the run whose `headSha` matches the commit you are
+releasing.
+
 On the laptop:
 
 ```bash
-gh run download <run-id> -n build -D build-artifact
+gh run download 48503952162 -n build -D build-artifact
 scp -r build-artifact paandian@152.42.220.232:/tmp/aasb-build
 ```
 
@@ -137,11 +148,16 @@ ls -ld /tmp/aasb-build/apps/api/dist \
 
 ## 5. Run the release
 
+The `REF` must be the **same commit** as the artifact. For the current example:
+
 ```bash
 cd /var/www/aasbtech-app-v1
 sudo -u aasb -H bash -lc \
-  'source ~/.nvm/nvm.sh && ARTIFACT_DIR=/tmp/aasb-build REF=<same-commit> bash scripts/deploy/release.sh'
+  'source ~/.nvm/nvm.sh && cd /var/www/aasbtech-app-v1 && ARTIFACT_DIR=/tmp/aasb-build REF=4f25d5f bash scripts/deploy/release.sh'
 ```
+
+For a future release, replace `4f25d5f` with that release's commit. Do not type `<same-commit>`; it is a placeholder,
+not a command. The `cd` inside the `sudo` shell matters because `sudo -u aasb` otherwise starts in `/home/aasb`.
 
 `release.sh`:
 

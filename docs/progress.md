@@ -4,12 +4,11 @@
 test count, decision and earlier rationale — is in **`docs/progress-history.md`**. Open the history only when this summary
 does not carry the context you need.
 
-**Last updated:** 2026-12-02
-**Latest code:** `c97c15b` (MySQL cold-auth fix) after `2c5877e` (docs) and `2346c07` (listing card height fix), `22752eb`
-(top-level integrations reviewer module and CI E2E fix) and `77ea5e6` (Merimen V4 parity). The live UAT host now runs
-`c97c15b` with both the API and web bundles rebuilt.
-**Next action:** the Merimen shadow run from `docs/uat-deployment.md` §17, then the manager/clerk UAT users and smoke
-matrix. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
+**Last updated:** 2026-12-10
+**Latest code:** `86c77bf` (approved Merit Techlab footer) after `c97c15b` (MySQL cold-auth fix), `2346c07` (listing card
+height fix) and `22752eb` (Merimen parity). The live UAT host runs `c97c15b`; the footer is not deployed yet.
+**Next action:** the full UAT smoke matrix from `docs/uat-deployment.md`, then the real Merimen SFTP test with owner
+approval. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
 
 ---
 
@@ -31,9 +30,9 @@ matrix. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://
 - **PM2:** V4 `pm2-aasb` + `v4pm2`; V3 `pm2-paandian`; `pm2-root` disabled.
 - **UAT admin:** `paandian.uat@aasbtech.com`; password file on the host, not in git.
 - **Status:** reboot test passed on 2026-12-02. V3, V4, MySQL, Nginx, Mailpit, both PM2 units and the docs overlay all
-  returned; V4 `/readyz` is healthy. The host now runs `c97c15b`, including the MySQL cold-auth fix and the listing card
-  fix (API and web rebuilt). The stale UAT avatar key was removed, clearing the `/account/photo` 404s.
-  Merimen shadow run, manager/clerk users and the smoke matrix remain.
+  returned; V4 `/readyz` is healthy. The host runs `c97c15b` (MySQL cold-auth and listing card fixes). The stale UAT
+  avatar key was removed. Merimen shadow and manager/clerk review passed; the full smoke matrix and real SFTP test
+  remain. The approved Merit footer (`86c77bf`) is committed but not deployed to UAT yet.
 
 ## 3. Merimen module
 

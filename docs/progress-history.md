@@ -210,8 +210,8 @@ in `docs/merimen-v4.md`.
 
 ## Era 7 - UAT live and reboot passed (2026-12-01 to 02, current)
 
-**Outcome:** V4 is live on `v4.aasbtech.com` on the shared V3 host; V3 is still serving the apex. The reboot test passed
-on 2026-12-02; the remaining gate is the Merimen shadow run and the UAT user/smoke matrix.
+**Outcome:** V4 is live on `v4.aasbtech.com` on the shared V3 host; V3 is still serving the apex. The reboot test and the
+Merimen shadow/reviewer checks passed; the remaining gate is the full UAT smoke matrix and the real SFTP test.
 
 - DNS `v4` A record -> `152.42.220.232`; separate Nginx `aasb-v4` site; webroot certificate and a successful ACME
   renewal dry-run.
@@ -228,6 +228,8 @@ on 2026-12-02; the remaining gate is the Merimen shadow run and the UAT user/smo
   `/readyz` initially 503 because MySQL 8 `caching_sha2_password` needed the RSA public key after its auth cache went
   cold. `c97c15b` sets `allowPublicKeyRetrieval: true`; after deploy `/readyz` was healthy and login worked.
 - `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
+- `86c77bf` replaces the retired orange Merit logo/link with the approved inline `Built by merit Techlab` footer credit
+  (no link, 18px desktop / 16px narrow). It is committed but not deployed to UAT.
 - The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
 - Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
   **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions.

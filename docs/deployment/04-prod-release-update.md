@@ -120,22 +120,36 @@ Do not release on a failed or unverified backup.
 ## 4. Download the tested artifact
 
 `<run-id>` is a placeholder; never type the angle brackets. In a browser it is the number at the end of the Actions
-run URL (`.../actions/runs/48503952162`). In a terminal it is the `ID` column:
+run URL (`.../actions/runs/48510837597`). In a terminal it is the `ID` column:
 
 ```bash
 gh run list --branch main --limit 10
 gh run view <run-id> --json headSha,status,conclusion
 ```
 
-The current example is run **48503952162**, commit **4f25d5f**. Use the run whose `headSha` matches the commit you are
+The current example is run **48510837597**, commit **e76fdf3**. Use the run whose `headSha` matches the commit you are
 releasing.
 
-On the laptop:
+On the host, remove the previous staging directory first. It is owned by `aasb`, so `paandian` cannot overwrite it:
 
 ```bash
-gh run download 48503952162 -n build -D build-artifact
+sudo rm -rf /tmp/aasb-build
+```
+
+On the laptop, use a fresh download directory. **`gh` belongs on the laptop, not the production host.** Production only
+receives the extracted artifact with `scp`; it does not need GitHub CLI.
+
+```powershell
+Remove-Item -Recurse -Force build-artifact -ErrorAction SilentlyContinue
+gh run download 48510837597 -n build -D build-artifact
 scp -r build-artifact paandian@152.42.220.232:/tmp/aasb-build
 ```
+
+If the laptop does not have `gh`, open the CI run in GitHub → **Artifacts** → download `build`, extract it, and `scp`
+the resulting `apps`/`packages` tree.
+
+`scp` copies the source directory **inside** the target if the target already exists. Removing `/tmp/aasb-build` first
+ensures the artifact lands as `/tmp/aasb-build/apps/...`, not `/tmp/aasb-build/build-artifact/apps/...`.
 
 On the host:
 
@@ -153,10 +167,10 @@ The `REF` must be the **same commit** as the artifact. For the current example:
 ```bash
 cd /var/www/aasbtech-app-v1
 sudo -u aasb -H bash -lc \
-  'source ~/.nvm/nvm.sh && cd /var/www/aasbtech-app-v1 && ARTIFACT_DIR=/tmp/aasb-build REF=4f25d5f bash scripts/deploy/release.sh'
+  'source ~/.nvm/nvm.sh && cd /var/www/aasbtech-app-v1 && ARTIFACT_DIR=/tmp/aasb-build REF=e76fdf3 bash scripts/deploy/release.sh'
 ```
 
-For a future release, replace `4f25d5f` with that release's commit. Do not type `<same-commit>`; it is a placeholder,
+For a future release, replace `e76fdf3` with that release's commit. Do not type `<same-commit>`; it is a placeholder,
 not a command. The `cd` inside the `sudo` shell matters because `sudo -u aasb` otherwise starts in `/home/aasb`.
 
 `release.sh`:

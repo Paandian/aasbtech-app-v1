@@ -1,8 +1,9 @@
 # UAT deployment runbook - `v4.aasbtech.com`
 
 **Status:** V4 is **live** on `https://v4.aasbtech.com`; V3 remains live on `https://aasbtech.com`. The reboot test
-passed on 2026-12-02, the Merimen shadow run passed the same night, and the manager/clerk review checks passed. Next: the
-full smoke matrix and the real SFTP test. The owner operates SSH; the agent has not connected to the host.
+passed on 2026-12-02, the Merimen shadow run and manager/clerk review passed, and the host now runs `4f25d5f`
+(Merit footer, listing fix, cold-auth fix); sign-in is verified. Next: the full smoke matrix and the real SFTP test.
+The owner operates SSH; the agent has not connected to the host.
 
 This is the release-specific companion to **`docs/deployment/README.md`** and **`docs/migration-plan.md`**. The production V3
 site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
@@ -12,8 +13,8 @@ documents view, Merimen shadow folder and mail sink.
 
 | Item              | Value                                                                     |
 | ----------------- | ------------------------------------------------------------------------- |
-| Latest code       | `86c77bf` (Merit footer) after `c97c15b` (cold-auth), `2346c07` (listing) |
-| Live UAT artifact | `c97c15b`; API and web bundles rebuilt; Merit footer not deployed yet     |
+| Latest code       | `e76fdf3` (deployment docs) after `4f25d5f` (release docs)        |
+| Live UAT artifact | `4f25d5f`; API and web bundles deployed; Merit footer live       |
 | Gates             | 509 API + 58 web + 4 Playwright; typecheck, lint and build green          |
 | Latest migrations | `20261201120000_merimen_ingest` plus the claim/fraud/TAT migrations       |
 | Seed after deploy | **41 permissions / 181 role_permissions**                                 |

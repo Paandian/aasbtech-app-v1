@@ -5,8 +5,9 @@ test count, decision and earlier rationale — is in **`docs/progress-history.md
 does not carry the context you need.
 
 **Last updated:** 2026-12-10
-**Latest code:** `86c77bf` (approved Merit Techlab footer) after `c97c15b` (MySQL cold-auth fix), `2346c07` (listing card
-height fix) and `22752eb` (Merimen parity). The live UAT host runs `c97c15b`; the footer is not deployed yet.
+**Latest code:** `e76fdf3` (deployment docs) after `4f25d5f` (deploy docs), `86c77bf` (Merit footer), `c97c15b` (MySQL
+cold-auth fix), `2346c07` (listing card height fix) and `22752eb` (Merimen parity). The live UAT host runs `4f25d5f`;
+the Merit footer and listing fix are live. Sign-in verified.
 **Next action:** the full UAT smoke matrix from `docs/uat-deployment.md`, then the real Merimen SFTP test with owner
 approval. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https://aasbtech.com**.
 
@@ -30,9 +31,9 @@ approval. V4 is live at **https://v4.aasbtech.com**; V3 remains live at **https:
 - **PM2:** V4 `pm2-aasb` + `v4pm2`; V3 `pm2-paandian`; `pm2-root` disabled.
 - **UAT admin:** `paandian.uat@aasbtech.com`; password file on the host, not in git.
 - **Status:** reboot test passed on 2026-12-02. V3, V4, MySQL, Nginx, Mailpit, both PM2 units and the docs overlay all
-  returned; V4 `/readyz` is healthy. The host runs `c97c15b` (MySQL cold-auth and listing card fixes). The stale UAT
-  avatar key was removed. Merimen shadow and manager/clerk review passed; the full smoke matrix and real SFTP test
-  remain. The approved Merit footer (`86c77bf`) is committed but not deployed to UAT yet.
+  returned; V4 `/readyz` is healthy. The host now runs `4f25d5f` (Merit footer, listing card fix, MySQL cold-auth fix).
+  Sign-in verified. The stale UAT avatar key was removed. Merimen shadow and manager/clerk review passed; the full smoke
+  matrix and real SFTP test remain.
 
 ## 3. Merimen module
 

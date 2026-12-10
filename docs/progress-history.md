@@ -229,7 +229,8 @@ Merimen shadow/reviewer checks passed; the remaining gate is the full UAT smoke 
   cold. `c97c15b` sets `allowPublicKeyRetrieval: true`; after deploy `/readyz` was healthy and login worked.
 - `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
 - `86c77bf` replaces the retired orange Merit logo/link with the approved inline `Built by merit Techlab` footer credit
-  (no link, 18px desktop / 16px narrow). It is committed but not deployed to UAT.
+  (no link, 18px desktop / 16px narrow). It was deployed to UAT with `4f25d5f`; sign-in verified after the release.
+- Release update on 2026-12-10: host moved from `c97c15b` to `4f25d5f`; the footer and listing fix are live.
 - Documentation compaction on 2026-12-10 moved the raw log, completed admin/feature briefs, the Merimen patch plan and
   the superseded claims assumptions into `docs/archive/` with an index; no content was deleted.
 - Deployment documentation split into the four pathways under `docs/deployment/` (dev/prod, fresh/update), with a

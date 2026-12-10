@@ -1,7 +1,7 @@
 # Migration and cutover plan — V3 → V4
 
 **Status:** agreed direction; Phase 4 (the ETL) has not started. V3 remains live on `aasbtech.com`.
-**Companions:** `docs/deployment.md` (how V4 runs), `srs/to-be/03-migration-execution.md` (the 22 load steps and gates),
+**Companions:** `docs/deployment/README.md` (how V4 runs), `srs/to-be/03-migration-execution.md` (the 22 load steps and gates),
 `srs/09-migration-risk-register.md` (per-table risks).
 
 ## 1. Principles

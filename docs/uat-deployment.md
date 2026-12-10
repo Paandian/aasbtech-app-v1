@@ -4,7 +4,7 @@
 passed on 2026-12-02, the Merimen shadow run passed the same night, and the manager/clerk review checks passed. Next: the
 full smoke matrix and the real SFTP test. The owner operates SSH; the agent has not connected to the host.
 
-This is the release-specific companion to **`docs/deployment.md`** and **`docs/migration-plan.md`**. The production V3
+This is the release-specific companion to **`docs/deployment/README.md`** and **`docs/migration-plan.md`**. The production V3
 site stays live and untouched throughout. V4 gets its own directory, schema, port, Nginx server block, PM2 apps,
 documents view, Merimen shadow folder and mail sink.
 
@@ -52,7 +52,7 @@ Still pending: the full UAT smoke matrix and the real SFTP test.
 **Toolchain rule (confirmed on the live host):** V4 runs as `aasb` under its own nvm Node `v22.23.4`; the system
 `/usr/bin/node` is v18 and must not be used. `sudo -u aasb -H bash -lc` still resolved `/usr/bin/node` on this host, so
 every V4 command must start with `source ~/.nvm/nvm.sh`. PM2 daemons are per user; V3's `paandian` list and V4's `aasb`
-list are separate. See `docs/deployment.md` §0.
+list are separate. See `docs/deployment/README.md` and `docs/deployment/03-prod-fresh-deployment.md`.
 
 **Do not:**
 

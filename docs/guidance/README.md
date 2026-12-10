@@ -12,4 +12,4 @@ reasoning stays in the docs they link to.
 | [Testing the TAT digest](tat-testing.md)        | previewing the email, enabling the job safely, and verifying job runs and notifications |
 
 Related, but longer: `docs/dev-environment.md` (which database to run where), `docs/migration-plan.md` (Phase 4),
-`docs/deployment.md` (staging and production).
+`docs/deployment/README.md` (the four deployment pathways).

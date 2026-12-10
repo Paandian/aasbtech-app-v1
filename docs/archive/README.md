@@ -10,6 +10,7 @@ development or UAT work. Start with **`docs/progress.md`**, then `docs/progress-
 | `next-implementation.md`      | Completed 2026-11-30 UI/feature brief; all items shipped.                                           |
 | `merimen-v4-plan.md`          | Superseded by the implemented module and `docs/merimen-v4.md`.                                      |
 | `claims-assumptions.md`       | Explicitly superseded by the authoritative `docs/claims-v4.md`.                                     |
+| `deployment-pre-pack.md`      | Pre-2026-12-10 combined deployment guide; replaced by `docs/deployment/`.                           |
 
 Canonical active documents:
 

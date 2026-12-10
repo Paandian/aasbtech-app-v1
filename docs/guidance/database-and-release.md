@@ -1,7 +1,7 @@
 # Database, migration and release
 
 A plain-language card for "which command do I run?". The long versions are in `docs/dev-environment.md` (local database),
-`docs/guidance/commands.md` (everyday list) and `docs/deployment.md` (staging/production).
+`docs/guidance/commands.md` (everyday list) and `docs/deployment/README.md` (the four deployment pathways).
 
 ## The four layers
 

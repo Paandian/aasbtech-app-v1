@@ -232,6 +232,9 @@ Merimen shadow/reviewer checks passed; the remaining gate is the full UAT smoke 
   (no link, 18px desktop / 16px narrow). It is committed but not deployed to UAT.
 - Documentation compaction on 2026-12-10 moved the raw log, completed admin/feature briefs, the Merimen patch plan and
   the superseded claims assumptions into `docs/archive/` with an index; no content was deleted.
+- Deployment documentation split into the four pathways under `docs/deployment/` (dev/prod, fresh/update), with a
+  release checklist and the live UAT runbook as an appendix. The no-direct-SSH rule is recorded in `AGENTS.md` and the
+  deployment pack.
 - The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
 - Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
   **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions.
@@ -241,7 +244,7 @@ Merimen shadow/reviewer checks passed; the remaining gate is the full UAT smoke 
 
 **Pending:** full UAT smoke matrix, real Merimen SFTP test.
 
-**Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment.md` §0-0.1 and the cold-auth
+**Detail:** `docs/uat-deployment.md` §16-17 and the live deployment log; `docs/deployment/README.md` and `docs/deployment/04-prod-release-update.md`; the cold-auth
 troubleshooting row.
 
 ---
@@ -258,12 +261,12 @@ troubleshooting row.
 
 ## Where to find detail
 
-| Need                                          | Open                                           |
-| --------------------------------------------- | ---------------------------------------------- |
-| Current state, next action, commands          | `docs/progress.md`                             |
-| Durable decisions and era outcomes            | this file                                      |
-| Exact old test counts, bugs, superseded plans | `docs/archive/README.md`, then the linked file |
-| Merimen scope and UAT strategy                | `docs/merimen-v4.md`                           |
-| Release/UAT steps                             | `docs/uat-deployment.md`, `docs/deployment.md` |
-| Migration and cutover safety                  | `docs/migration-plan.md`                       |
-| Technical decisions with alternatives         | `docs/decisions.md`                            |
+| Need                                          | Open                                                  |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Current state, next action, commands          | `docs/progress.md`                                    |
+| Durable decisions and era outcomes            | this file                                             |
+| Exact old test counts, bugs, superseded plans | `docs/archive/README.md`, then the linked file        |
+| Merimen scope and UAT strategy                | `docs/merimen-v4.md`                                  |
+| Release/UAT steps                             | `docs/deployment/README.md`, `docs/uat-deployment.md` |
+| Migration and cutover safety                  | `docs/migration-plan.md`                              |
+| Technical decisions with alternatives         | `docs/decisions.md`                                   |

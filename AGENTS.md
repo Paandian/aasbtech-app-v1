@@ -12,4 +12,6 @@
   progress log.
 - Run the database commands from `docs/progress.md`; never run `db:reset`, `migrate-v3*` or authoring migrations on a
   shared/hosted database.
-- The first UAT deployment is manual by the owner. Do not automate SSH or connect to the shared V3 host for that run.
+- The first UAT deployment is manual by the owner. **Do not SSH into or run commands on a shared/production host unless
+  the owner explicitly asks for that in the turn.** The default is to provide copy-paste steps and wait for the owner's
+  output. Never automate SSH, deployment, database changes or secret handling on the owner's host.

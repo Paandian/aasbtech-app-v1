@@ -110,7 +110,7 @@ Seed reports **41 permissions / 181 role_permissions**.
   casefile/claims/reports/documents matrix is next.
 - **Real Merimen SFTP test pending.** It requires the owner’s UAT credential and approval; the shadow run used the local
   folder only.
-- `docs/deployment.md` and `docs/uat-deployment.md` are the release runbooks.
+- `docs/deployment/README.md` is the deployment pack; `docs/uat-deployment.md` is the live UAT appendix.
 - Older V4-only features (delete-request notifications, full Merimen SRS scope) remain deferred.
 
 ## 8. Document map
@@ -123,6 +123,6 @@ Seed reports **41 permissions / 181 role_permissions**.
 | `docs/archive/progress-history-archive.md` | Original chronological log; only for exact historical detail. |
 | `docs/merimen-v4.md`                       | Merimen parity scope, permissions, UAT strategy and cutover.  |
 | `docs/uat-deployment.md`                   | Release-specific UAT runbook.                                 |
-| `docs/deployment.md`                       | Host setup and every-release steps.                           |
+| `docs/deployment/README.md`                | Deployment pack: dev/prod, fresh/update.                      |
 | `docs/migration-plan.md`                   | V3-to-V4 migration and cutover safety.                        |
 | `docs/archive/next-implementation.md`      | Archived completed brief; not a progress log.                 |

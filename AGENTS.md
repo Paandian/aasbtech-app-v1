@@ -6,9 +6,9 @@
 - Check permissions, never role names, for access decisions. Never read scope, roles or a user id from the request query
   or body.
 - **Read `docs/progress.md` first** — it is the short current-state summary. **`docs/progress-history.md`** is the
-  era-organised history for durable decisions and outcomes; **`docs/progress-history-archive.md`** is the raw log and
+  era-organised history for durable decisions and outcomes; **`docs/archive/progress-history-archive.md`** is the raw log and
   should only be opened for exact historical detail. Keep the summary current with each slice and append new work to the
-  current era rather than starting a new top-level section. `docs/next-implementation.md` is the brief for a pass, not a
+  current era rather than starting a new top-level section. `docs/archive/next-implementation.md` is the brief for a pass, not a
   progress log.
 - Run the database commands from `docs/progress.md`; never run `db:reset`, `migrate-v3*` or authoring migrations on a
   shared/hosted database.

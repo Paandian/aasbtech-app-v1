@@ -18,7 +18,7 @@ complete investigation are built. The final UI direction is the **ADJors corpora
 Design-02 body), now ported into Vue with the shared header/footer, sortable queue, collapsible detail cards and unified
 dialogs; **`design.md` is the canonical design system**. **Admin ADM-0 through ADM-8 are complete** (layout, overview,
 users, roles, master data, global audit, system operations, integrations, tenant profile, bulletins and the committed
-Playwright flow; see `docs/admin-dashboard-plan.md`). **New casefile creation and branch handoff are complete** (the
+Playwright flow; see `docs/archive/admin-dashboard-plan.md`). **New casefile creation and branch handoff are complete** (the
 V3 Add Case field set, `POST /casefiles`, the REGISTERED event, HQ-only create, the full-record Assign branch without
 Assign TO, and branch acceptance by an adjuster from the same branch). A global toast host now confirms every casefile action; short numeric breadcrumbs with a prominent full reference,
 the reliable Open documents button and grouped Active sessions are also live. **Role rules are final:** only branch
@@ -34,7 +34,7 @@ complete:** the agreed V4 workflow is documented in **`docs/claims-v4.md`** (act
 The PRE-DRAFT forecast, full Section A/B/C editors, casefile lookup, the Section A minimum warning, the 1/6/9/13
 calendar/stage locks, the manager/payroll-clerk unlock/correction loop, targeted correction messages/email and manual
 holds, PENDING line transfer, claim documents, the PDF report and bookkeeping are live on `/claims`; P5-08 is complete.
-**P5-07 is complete:** all 17 compliance reports and the server-side acknowledgement letter are live. The **fraud tri-state, profile/avatar, Welcome/TAT summary, My Tasks, Listing, Director dashboard and the navigation shell are complete**, which closes the 2026-11-30 UI/feature pass in `docs/next-implementation.md`. **The next task is the Merimen integration patch** in `docs/merimen-v4-plan.md`; the UAT deployment follows only after that is signed off and CI is green. Deferred V4-only features (delete-request notifications,
+**P5-07 is complete:** all 17 compliance reports and the server-side acknowledgement letter are live. The **fraud tri-state, profile/avatar, Welcome/TAT summary, My Tasks, Listing, Director dashboard and the navigation shell are complete**, which closes the 2026-11-30 UI/feature pass in `docs/archive/next-implementation.md`. **The next task is the Merimen integration patch** in `docs/archive/merimen-v4-plan.md`; the UAT deployment follows only after that is signed off and CI is green. Deferred V4-only features (delete-request notifications,
 remaining product modules) are listed in `docs/parity.md`.
 **Spec baseline:** `Paandian/srs` @ `ae59511` (see `docs/README.md`)
 **Database:** MySQL 8.0.46 — Docker on this machine, portable MySQL 8 on others (`docs/dev-environment.md`)
@@ -223,7 +223,7 @@ are the next slices; comments/audit (P5-06) and admin users (ADM-1) are done.
 | ADM-7 live check     | Created four notices through the API (everyone, manager, adjuster, scheduled) and one through the dialog. The sign-in board showed only the everyone notice; a manager's workspace feed showed the everyone and manager notices but not the adjuster one; the public payload had no author or audience. Status filtering, a foreign branch (422), an unknown tenant (404) and dialog deactivation were verified. Audit rows appeared; temporary notices, users and audit rows were removed.                                                                                                                |
 | ADM-8 live check     | `pnpm test:e2e` passed 4 Playwright specs against the real API, Vue app and MySQL: super admin created a user, a bulletin and a new casefile through the UI, the audit feed showed `ADMIN_BULLETIN_CREATED`, the public board showed everyone notices only, the manager feed was role-scoped, and super-only routes returned 403 while a permissioned route returned 200. Global teardown removed every `zz_e2e_` user, `E2E ` notice, `E2E-` casefile and `E2E-HQ` branch.                                                                                                                                |
 | Tests                | **499 API + 58 web + 4 Playwright**; typecheck, lint, changed-file Prettier and both production builds pass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Next                 | The 2026-11-30 UI/feature pass is complete. Next: the Merimen integration patch (`docs/merimen-v4-plan.md`), then UAT deployment and the Phase 4 close-out.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Next                 | The 2026-11-30 UI/feature pass is complete. Next: the Merimen integration patch (`docs/archive/merimen-v4-plan.md`), then UAT deployment and the Phase 4 close-out.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ### UI/UX mockups (2026-11-26)
 
@@ -350,7 +350,7 @@ exercise TLS, PM2 startup, migrations and a real SMTP provider.
 | P3-15 | Staging deploy script                                        | done (scripts); first run pending |
 
 Phase 4 stage 1 exists in `scripts/migrate-v3/`; Phase 5 is in progress (see Â§Phase 5). The admin dashboard has started
-ahead of the original Phase 6 order (`docs/admin-dashboard-plan.md`):
+ahead of the original Phase 6 order (`docs/archive/admin-dashboard-plan.md`):
 
 | Slice | Scope                                                        | Status                            |
 | ----- | ------------------------------------------------------------ | --------------------------------- |
@@ -447,7 +447,7 @@ lists, a PRE-DRAFT forecast that becomes the next active claim, the configurable
 manager/payroll correction, PENDING accumulation, the RM 20,000 **Section A** minimum warning, the PDF report and the
 bookkeeping register. The migrated Section A component backfill has been run. **P5-07 is complete:** all 17
 V3 compliance reports are live at `/reports`, each with its V3 `.xlsx` template and filename, and the V3 acknowledgement
-letter is generated server-side from the casefile. **The Merimen integration patch is next** (`docs/merimen-v4-plan.md`);
+letter is generated server-side from the casefile. **The Merimen integration patch is next** (`docs/archive/merimen-v4-plan.md`);
 the Phase 4 close-out follows the UAT deployment.
 housekeeping, not a product slice. Deferred V4-only features stay on hold unless the owner asks for them.
 
@@ -460,7 +460,7 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
    Integrations, system operations, global audit, master data, user management, tenant profile, bulletins, comments/audit
    and the committed browser flow are done. The UI direction is final and ported; `design.md` is canonical.
 2. **Patch and verify the Merimen integration first.** The V4 review surface exists; the SFTP fetch/parse pipeline,
-   idempotent staging and create-on-approve mapping are still missing. Work from **`docs/merimen-v4-plan.md`**, the
+   idempotent staging and create-on-approve mapping are still missing. Work from **`docs/archive/merimen-v4-plan.md`**, the
    original SRS `aasbtech-v3/srs/03-functional-spec/15-merimen.md` and the V3 modules it lists. Do not start UAT before
    this is complete.
 3. **UAT deployment** after Merimen sign-off and a green CI artifact — deploy `v4.aasbtech.com`, load a restored dump,
@@ -473,7 +473,7 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
 
 ### Next implementation backlog (documented 2026-11-30)
 
-**Spec:** `docs/next-implementation.md`. These are genuine V3 gaps or owner-requested V4 features, not part of P5-07.
+**Spec:** `docs/archive/next-implementation.md`. These are genuine V3 gaps or owner-requested V4 features, not part of P5-07.
 
 | #   | Slice                    | Why it is open                                                                                                                                  | Main work                                                                                           |
 | --- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -486,14 +486,14 @@ housekeeping, not a product slice. Deferred V4-only features stay on hold unless
 | 7   | Navigation shell         | **Done 2026-11-30** - labelled workspace side nav (236â†”72px) and icon top bar; mobile drawer is the only primary nav                          | Permission-aware links, active states, My Tasks badge, hover/aria labels, drawer closes on navigate |
 
 Order: fraud â†’ profile â†’ welcome â†’ My Tasks â†’ Listing â†’ Director â†’ navigation, **all complete**. **Next:** Merimen
-integration patch (`docs/merimen-v4-plan.md`), then the UAT deployment and Phase 4 close-out.
+integration patch (`docs/archive/merimen-v4-plan.md`), then the UAT deployment and Phase 4 close-out.
 
 ### Merimen integration (next task)
 
 V4 already stores archived `integration_batch` rows and has the admin review/approve/reject screen. It does **not** fetch
 from SFTP, parse the CSV, upsert idempotently, create a casefile on approval or expose file/row errors. The patch plan,
 including the original SRS and V3 file references, field mapping, security fixes, open owner decisions and acceptance
-tests, is **`docs/merimen-v4-plan.md`**. Start there; check CI for `c4f60e5` first.
+tests, is **`docs/archive/merimen-v4-plan.md`**. Start there; check CI for `c4f60e5` first.
 
 **Confirmed 2026-11-30:** fraud status may be changed by clerks/branch clerks as well as admin/super admin/manager/branch
 manager; the V3 fraud feature was never used, so every existing casefile backfills to Genuine and new files default to
@@ -594,7 +594,7 @@ creates that development account once, with the `super_admin` role. Leave them u
   for `c4f60e5` at the start of the next task before writing code.
 - **Merimen is the next functional gap.** V4 has the batch/row review surface but no SFTP fetch/parser or worker, and
   approval only links an existing casefile. The patch scope, SRS/V3 references and open owner decisions are in
-  **`docs/merimen-v4-plan.md`**.
+  **`docs/archive/merimen-v4-plan.md`**.
 - The staging scripts and **`docs/uat-deployment.md`** are written but have not run on a host; SMTP has not been
   exercised against a real provider. The first UAT run is deliberately manual on the shared V3 host; deployment starts
   only after the Merimen patch is signed off and the release artifact is green.
@@ -636,7 +636,7 @@ creates that development account once, with the `super_admin` role. Leave them u
   the code before department filters and URLs depend on it.
 - Claims contracts now cover groups, lines, transitions, notes and receipts (P5-08 first slice).
 - **Next task:** patch the Merimen integration from the original SRS and V3 modules; scope and open decisions are in
-  **`docs/merimen-v4-plan.md`**. The UAT deployment follows after that, using **`docs/uat-deployment.md`**.
+  **`docs/archive/merimen-v4-plan.md`**. The UAT deployment follows after that, using **`docs/uat-deployment.md`**.
 - The Prisma CLI's `migrate dev` hangs after applying on this machine; `db:migration` (create-only â†’ normalise â†’
   apply) and `db:deploy` both work.
 
@@ -813,6 +813,6 @@ The full new-machine sequence (portable MySQL 8 init, restore, `.env`, ETL, veri
 
 ### Then
 
-The 2026-11-30 UI/feature pass in `docs/next-implementation.md` is complete. **Next: patch the Merimen integration**
-(`docs/merimen-v4-plan.md`). When that is signed off, prepare the UAT deployment (`docs/uat-deployment.md`). Phase 5
+The 2026-11-30 UI/feature pass in `docs/archive/next-implementation.md` is complete. **Next: patch the Merimen integration**
+(`docs/archive/merimen-v4-plan.md`). When that is signed off, prepare the UAT deployment (`docs/uat-deployment.md`). Phase 5
 parity close-out and Phase 4 (orphan-file decisions, staging rehearsal, G1-G13) follow before cutover.

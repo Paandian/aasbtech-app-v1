@@ -1,7 +1,7 @@
 # Progress — era history
 
 **Read `docs/progress.md` first.** That is the short current-state summary. This file is the middle layer: the build
-grouped into eras, with each era's outcome, durable decisions and verification. **`docs/progress-history-archive.md`**
+grouped into eras, with each era's outcome, durable decisions and verification. **`docs/archive/progress-history-archive.md`**
 holds the original unfiltered chronological log; open it only when an era entry points you there for exact detail.
 
 **How to maintain this file**
@@ -95,7 +95,7 @@ holds the original unfiltered chronological log; open it only when an era entry 
 **Verification:** unit tests, the admin Playwright flow and the first CI/E2E fixture correction (the reference endpoint
 was empty without a V3 ETL run).
 
-**Detail:** archive `### Phase 5 - read-only casefiles`, `### Admin dashboard`, `### Web`; `docs/admin-dashboard-plan.md`.
+**Detail:** archive `### Phase 5 - read-only casefiles`, `### Admin dashboard`, `### Web`; `docs/archive/admin-dashboard-plan.md`.
 
 ## Era 3 — Claims, notifications and reports (2026-11-28 to 30)
 
@@ -127,7 +127,7 @@ was empty without a V3 ETL run).
 - Notifications remain one switch for both bell and email.
 
 **Detail:** archive `## 1. Completed` table rows for claims, notifications and reports; `docs/claims-v4.md`,
-`docs/admin-dashboard-plan.md`.
+`docs/archive/admin-dashboard-plan.md`.
 
 ## Era 4 — UI and feature completion (2026-11-30)
 
@@ -230,6 +230,8 @@ Merimen shadow/reviewer checks passed; the remaining gate is the full UAT smoke 
 - `2346c07` fixes the Listing group cards; the web bundle was rebuilt on the host and the fix is live.
 - `86c77bf` replaces the retired orange Merit logo/link with the approved inline `Built by merit Techlab` footer credit
   (no link, 18px desktop / 16px narrow). It is committed but not deployed to UAT.
+- Documentation compaction on 2026-12-10 moved the raw log, completed admin/feature briefs, the Merimen patch plan and
+  the superseded claims assumptions into `docs/archive/` with an index; no content was deleted.
 - The UAT admin’s stale avatar key was removed; the `/account/photo` 404s stopped.
 - Merimen shadow run on 2026-12-02: `merimen-uat-sample.csv` produced 1 batch / 1 row; the re-sent copy produced
   **0 rows / 1 skipped**; housekeeping dry run reported **0** deletions.
@@ -260,7 +262,7 @@ troubleshooting row.
 | --------------------------------------------- | ---------------------------------------------- |
 | Current state, next action, commands          | `docs/progress.md`                             |
 | Durable decisions and era outcomes            | this file                                      |
-| Exact old test counts, bugs, superseded plans | `docs/progress-history-archive.md`             |
+| Exact old test counts, bugs, superseded plans | `docs/archive/README.md`, then the linked file |
 | Merimen scope and UAT strategy                | `docs/merimen-v4.md`                           |
 | Release/UAT steps                             | `docs/uat-deployment.md`, `docs/deployment.md` |
 | Migration and cutover safety                  | `docs/migration-plan.md`                       |

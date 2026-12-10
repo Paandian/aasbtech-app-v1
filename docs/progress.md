@@ -115,13 +115,14 @@ Seed reports **41 permissions / 181 role_permissions**.
 
 ## 8. Document map
 
-| Document                           | Use                                                               |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| `docs/progress.md`                 | This summary; start here.                                         |
-| `docs/progress-history.md`         | Era-organised history; durable decisions and outcomes.            |
-| `docs/progress-history-archive.md` | Original chronological log; only for exact historical detail.     |
-| `docs/merimen-v4.md`               | Merimen parity scope, permissions, UAT strategy and cutover.      |
-| `docs/uat-deployment.md`           | Release-specific UAT runbook.                                     |
-| `docs/deployment.md`               | Host setup and every-release steps.                               |
-| `docs/migration-plan.md`           | V3-to-V4 migration and cutover safety.                            |
-| `docs/next-implementation.md`      | The brief for a specific implementation pass, not a progress log. |
+| Document                                   | Use                                                           |
+| ------------------------------------------ | ------------------------------------------------------------- |
+| `docs/progress.md`                         | This summary; start here.                                     |
+| `docs/progress-history.md`                 | Era-organised history; durable decisions and outcomes.        |
+| `docs/archive/README.md`                   | Index and reason for every archived document.                 |
+| `docs/archive/progress-history-archive.md` | Original chronological log; only for exact historical detail. |
+| `docs/merimen-v4.md`                       | Merimen parity scope, permissions, UAT strategy and cutover.  |
+| `docs/uat-deployment.md`                   | Release-specific UAT runbook.                                 |
+| `docs/deployment.md`                       | Host setup and every-release steps.                           |
+| `docs/migration-plan.md`                   | V3-to-V4 migration and cutover safety.                        |
+| `docs/archive/next-implementation.md`      | Archived completed brief; not a progress log.                 |

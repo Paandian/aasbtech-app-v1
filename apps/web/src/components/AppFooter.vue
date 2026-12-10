@@ -2,8 +2,9 @@
 import { computed } from 'vue';
 
 import aasbLogo from '../assets/brand/aasb-logo.svg';
-import meritLogo from '../assets/brand/merit-logo.svg';
 import { useTenantBranding } from '../composables/useTenantBranding';
+
+import BrandCredit from './BrandCredit.vue';
 
 withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: false });
 
@@ -28,19 +29,7 @@ const orgLogo = computed(() => tenant.value?.logo_url ?? aasbLogo);
         </span>
       </div>
 
-      <div class="build">
-        <span>Built by</span>
-        <a
-          class="build-link"
-          href="https://www.merit.edu.my/tech"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Merit Techlab"
-        >
-          <img class="build-logo" :src="meritLogo" alt="" />
-          <span>Techlab</span>
-        </a>
-      </div>
+      <BrandCredit />
     </div>
   </footer>
 </template>
@@ -97,36 +86,6 @@ const orgLogo = computed(() => tenant.value?.logo_url ?? aasbLogo);
 .org-note {
   color: var(--color-ash-gray);
   font-size: 11px;
-}
-
-.build {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-ash-gray);
-  font-size: 11px;
-}
-
-.build-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-graphite);
-  font-size: 11px;
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-}
-
-.build-link:hover {
-  color: var(--color-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.build-logo {
-  display: block;
-  width: auto;
-  height: 22px;
 }
 
 @media (max-width: 720px) {
